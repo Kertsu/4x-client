@@ -1,0 +1,13 @@
+# Changelog
+
+The top entry is the version in this folder.
+
+## 0.1.0
+
+The first version. Played through against 4x-engine at commit `78a89ab`.
+
+- Sign in with the engine's developer sign-in, and continue the same base after a restart.
+- Ask for resources, building levels, units, running jobs and time left, and for the cost of an upgrade or a training order and everything that is missing for it.
+- Upgrade a building and train units.
+- Listen for finished jobs, a changed base, and the connection going away and coming back.
+- Run on a fake server inside the game, in any state you want to see.

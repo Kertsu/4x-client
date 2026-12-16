@@ -21,6 +21,7 @@ Each file covers one topic, so read only the one you need.
 
 | Topic                                                            | File                                         |
 | ---------------------------------------------------------------- | -------------------------------------------- |
+| Installing and updating the add-on in a game, releasing versions | [docs/installing.md](docs/installing.md)     |
 | Using the client in a game: ask, do, listen                      | [docs/client.md](docs/client.md)             |
 | The fake server and the states it can be put in                  | [docs/fake-server.md](docs/fake-server.md)   |
 | Running the sample, the tests and the checks                     | [docs/development.md](docs/development.md)   |
