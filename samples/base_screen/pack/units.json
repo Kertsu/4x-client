@@ -1,0 +1,15 @@
+[
+    {
+        "id": "guard",
+        "trainCost": { "food": 20 },
+        "trainSeconds": 3,
+        "trainedIn": "barracks"
+    },
+    {
+        "id": "archer",
+        "trainCost": { "food": 30, "planks": 10 },
+        "trainSeconds": 5,
+        "trainedIn": "barracks",
+        "requires": [{ "buildingId": "barracks", "level": 2 }]
+    }
+]

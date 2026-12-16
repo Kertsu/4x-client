@@ -1,0 +1,74 @@
+extends FourXConnection
+## The line between a client and a server, for a test to listen in on and to disturb.
+
+const Clock := preload("res://addons/4x_client/time/clock.gd")
+const RequestScript := preload("res://addons/4x_client/connection/request.gd")
+
+## Every request that was sent, oldest first. One that was sent again is here again.
+var sent: Array[Request] = []
+## While true, nothing gets to the server.
+var is_cut := false
+## How many of the next answers get lost on the way back. The server has done its work by then.
+var lost_answers := 0
+## How long answers are on their way back. The server gave them before that.
+var seconds_back := 0.0
+## Whether the server may tell the client that something has changed.
+var has_doorbell := false
+
+var _server: FourXConnection
+var _clock: Clock
+var _unanswered := 0
+
+
+func _init(server: FourXConnection, clock: Clock) -> void:
+	_server = server
+	_clock = clock
+	server.doorbell_rang.connect(_on_doorbell_rang)
+
+
+## Puts another server behind the line, such as one that has lost its database.
+func switch_to(server: FourXConnection) -> void:
+	_server = server
+
+
+func address() -> String:
+	return "line"
+
+
+func send(request: Request) -> Answer:
+	sent.append(request)
+	if is_cut:
+		return Answer.none()
+
+	_unanswered += 1
+	var answer: Answer = await _server.send(request)
+	if seconds_back > 0.0:
+		var arrival := _clock.alarm_in(seconds_back)
+		await arrival.rang
+	_unanswered -= 1
+	if lost_answers > 0:
+		lost_answers -= 1
+		return Answer.none()
+	return answer
+
+
+## Whether the server still has something to answer.
+func is_waiting() -> bool:
+	return _unanswered > 0
+
+
+func sent_to(path_end: String) -> Array[Request]:
+	return sent.filter(func(request: Request) -> bool: return request.path.ends_with(path_end))
+
+
+func reads() -> int:
+	return (
+		sent
+		. filter(func(request: Request) -> bool: return request.method == RequestScript.GET)
+		. size()
+	)
+
+
+func _on_doorbell_rang() -> void:
+	if has_doorbell:
+		doorbell_rang.emit()

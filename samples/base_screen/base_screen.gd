@@ -1,0 +1,146 @@
+extends Control
+## A plain base screen: everything a game can ask, do and listen for, with Godot's own controls.
+##
+## It uses only the add-on's public classes, so a game could start from a copy. The panel at the top
+## isn't part of the screen. It is there to try the screen on different servers.
+
+const BuildingRow := preload("building_row.gd")
+const OrderRow := preload("order_row.gd")
+const ServerPanel := preload("server_panel.gd")
+const UnitRow := preload("unit_row.gd")
+const Wording := preload("wording.gd")
+
+const PACK_FOLDER := "res://samples/base_screen/pack"
+
+## The client works amounts and countdowns out when asked, so a screen decides how often it asks.
+const SECONDS_BETWEEN_REDRAWS := 0.25
+
+const NEWS_LINES := 5
+
+var _client: FourXClient
+var _resource_labels: Dictionary[String, Label] = {}
+var _rows: Array[OrderRow] = []
+var _news: PackedStringArray = []
+
+@onready var _server_panel: ServerPanel = %ServerPanel
+@onready var _status: Label = %Status
+@onready var _try_again: Button = %TryAgain
+@onready var _news_label: Label = %News
+@onready var _base: Control = %Base
+@onready var _resources: Container = %Resources
+@onready var _jobs: Label = %Jobs
+@onready var _buildings: Container = %Buildings
+@onready var _units: Container = %Units
+
+
+func _ready() -> void:
+	var redraw := Timer.new()
+	redraw.wait_time = SECONDS_BETWEEN_REDRAWS
+	redraw.autostart = true
+	redraw.timeout.connect(_redraw)
+	add_child(redraw)
+
+	_try_again.pressed.connect(_sign_in)
+	_server_panel.server_chosen.connect(_play_on)
+	_server_panel.new_player_pressed.connect(_play_as_new_player)
+	_server_panel.choose_fake_server()
+
+
+## Signs in on the server behind `connection` and leaves the one before it.
+func _play_on(connection: FourXConnection) -> void:
+	if _client:
+		_client.queue_free()
+	_client = FourXClient.new(connection, FourXPackFolder.new(PACK_FOLDER))
+	add_child(_client)
+
+	_client.base_changed.connect(_redraw)
+	_client.build_finished.connect(_on_build_finished)
+	_client.training_finished.connect(_on_training_finished)
+	_client.connection_lost.connect(_tell.bind("The connection is gone."))
+	_client.connection_restored.connect(_tell.bind("The connection is back."))
+
+	@warning_ignore("missing_await")
+	_sign_in()
+
+
+func _play_as_new_player() -> void:
+	_client.sign_out()
+
+	@warning_ignore("missing_await")
+	_sign_in()
+
+
+func _sign_in() -> void:
+	_clear_rows()
+	_try_again.hide()
+	_status.text = "Signing in…"
+
+	var client := _client
+	var result := await client.sign_in()
+	if client != _client:
+		return
+	if not result.ok:
+		_status.text = "Can't sign in: %s" % result.reason
+		_try_again.show()
+		return
+
+	_clear_rows()
+	_add_rows()
+	_redraw()
+
+
+func _on_build_finished(build: FourXBuild) -> void:
+	_tell("The %s is now level %d." % [build.building_id, build.level])
+
+
+func _on_training_finished(training: FourXTraining) -> void:
+	_tell("%d × %s trained." % [training.count, training.unit_id])
+
+
+## One row for each resource, building and unit in the game's pack.
+func _add_rows() -> void:
+	for resource_id: String in _client.resource_ids():
+		var label := Label.new()
+		_resources.add_child(label)
+		_resource_labels[resource_id] = label
+
+	for building_id: String in _client.building_ids():
+		_add_row(BuildingRow.new(_client, building_id), _buildings)
+	for unit_id: String in _client.unit_ids():
+		_add_row(UnitRow.new(_client, unit_id), _units)
+
+	_base.show()
+
+
+func _add_row(row: OrderRow, container: Container) -> void:
+	row.refused.connect(_tell)
+	container.add_child(row)
+	_rows.append(row)
+
+
+func _clear_rows() -> void:
+	_base.hide()
+	for label: Label in _resource_labels.values():
+		label.queue_free()
+	for row: OrderRow in _rows:
+		row.queue_free()
+	_resource_labels.clear()
+	_rows.clear()
+
+
+func _redraw() -> void:
+	if not _client.is_signed_in():
+		return
+
+	_status.text = "Online" if _client.is_online() else "No connection. Trying again…"
+	_jobs.text = Wording.running_jobs(_client)
+	for resource_id: String in _resource_labels:
+		_resource_labels[resource_id].text = Wording.resource(_client, resource_id)
+	for row: OrderRow in _rows:
+		row.redraw()
+
+
+func _tell(text: String) -> void:
+	_news.insert(0, "%s  %s" % [Time.get_time_string_from_system(), text])
+	_news = _news.slice(0, NEWS_LINES)
+	_news_label.text = "\n".join(_news)
