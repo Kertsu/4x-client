@@ -1,0 +1,50 @@
+extends FourXConnection
+## The real engine as `run_on_engine.mjs` starts it. It lives in the time of a test.
+
+const HandClock := preload("../support/hand_clock.gd")
+const RequestScript := preload("res://addons/4x_client/connection/request.gd")
+
+const MS_PER_SECOND := 1000
+
+const MOST_TRIES := 3
+
+var is_busy := false
+
+var _engine := FourXHttpConnection.new(OS.get_environment("FOUR_X_ENGINE_URL"))
+var _control := FourXHttpConnection.new(OS.get_environment("FOUR_X_ENGINE_CONTROL_URL"))
+var _clock: HandClock
+var _ahead_of_ticks_ms: int
+
+
+func _init(clock: HandClock) -> void:
+	_clock = clock
+	_ahead_of_ticks_ms = clock.wall_ms() - clock.ticks_ms()
+
+
+## Moves the engine's time on, and not the phone's.
+func skip(seconds: float) -> void:
+	_ahead_of_ticks_ms += roundi(seconds * MS_PER_SECOND)
+
+
+func address() -> String:
+	return _engine.address()
+
+
+func send(request: Request) -> Answer:
+	var state := {"nowMs": _clock.ticks_ms() + _ahead_of_ticks_ms, "isBusy": is_busy}
+	var answer := await _reach(_control, RequestScript.action("/state", state))
+	assert(answer.is_ok(), "The engine can't be set.")
+
+	return await _reach(_engine, request)
+
+
+## Godot fails to open a connection now and then, about once in a thousand times. That says nothing
+## about the engine.
+func _reach(connection: FourXConnection, request: Request) -> Answer:
+	var answer := Answer.none()
+	for attempt: int in MOST_TRIES:
+		answer = await connection.send(request)
+		if answer.status != Answer.NO_STATUS:
+			break
+
+	return answer
