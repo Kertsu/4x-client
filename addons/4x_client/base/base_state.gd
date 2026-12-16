@@ -1,0 +1,184 @@
+extends RefCounted
+## The base as one answer of the server describes it, and what follows from that by the clock.
+##
+## It never changes: a newer answer makes a new one. What depends on time is worked out for the
+## moment you ask about, on the server's clock. Jobs that have ended by then count as done.
+
+const BaseState := preload("base_state.gd")
+const JsonRecord := preload("../shared/json_record.gd")
+
+const MS_PER_HOUR := 3_600_000.0
+
+## Amounts arrive rounded down, so a resource can hold up to this much more than it says.
+const ROUNDED_OFF := 1.0
+
+## For a base in which nothing is going to change.
+const NEVER_MS := 9_223_372_036_854_775_807
+
+var id: String
+## When it was like this.
+var as_of_ms: int
+## Jobs that may run at once. Training counts per building.
+var build_queues: int
+var training_queues: int
+
+var _amounts: Dictionary[String, float] = {}
+## `INF` for a resource without a limit.
+var _storages: Dictionary[String, float] = {}
+var _per_hour: Dictionary[String, float] = {}
+var _levels: Dictionary[String, int] = {}
+var _units: Dictionary[String, int] = {}
+var _items: Dictionary[String, int] = {}
+var _research: Dictionary[String, int] = {}
+## Oldest first.
+var _builds: Array[FourXBuild] = []
+var _trainings: Array[FourXTraining] = []
+
+
+## Reads a base view, the engine's answer to everything about a base.
+static func of(view: JsonRecord) -> BaseState:
+	var state := BaseState.new()
+	state.id = view.text("id")
+	state.as_of_ms = view.moment_ms("asOf")
+
+	var limits := view.record("queueLimits")
+	state.build_queues = limits.whole_number("build")
+	state.training_queues = limits.whole_number("training")
+
+	var resources := view.record("resources")
+	for resource_id: String in resources.names():
+		var resource := resources.record(resource_id)
+		state._amounts[resource_id] = resource.number("amount")
+		state._storages[resource_id] = resource.number("cap", INF)
+		state._per_hour[resource_id] = resource.number("perHour")
+
+	# A list per building, for the day a base can have several of one. Today it has one.
+	var buildings := view.record("buildings")
+	for building_id: String in buildings.names():
+		for level: Variant in buildings.list(building_id).slice(0, 1):
+			state._levels[building_id] = type_convert(level, TYPE_INT)
+
+	state._units = view.whole_numbers("units")
+	state._items = view.whole_numbers("items")
+	state._research = view.whole_numbers("research")
+
+	for job: JsonRecord in view.records("buildQueue"):
+		state._builds.append(
+			FourXBuild.new(
+				job.text("id"),
+				job.moment_ms("endsAt"),
+				job.text("buildingId"),
+				job.whole_number("targetLevel")
+			)
+		)
+	for job: JsonRecord in view.records("trainingQueue"):
+		state._trainings.append(
+			FourXTraining.new(
+				job.text("id"),
+				job.moment_ms("endsAt"),
+				job.text("unitId"),
+				job.whole_number("count")
+			)
+		)
+
+	return state
+
+
+## Every job in the answer, also one that has ended since.
+func jobs() -> Array[FourXJob]:
+	var all: Array[FourXJob] = []
+	all.append_array(_builds)
+	all.append_array(_trainings)
+	return all
+
+
+func builds_at(now_ms: int) -> Array[FourXBuild]:
+	return _builds.filter(func(build: FourXBuild) -> bool: return build.ends_ms > now_ms)
+
+
+func trainings_at(now_ms: int) -> Array[FourXTraining]:
+	return _trainings.filter(
+		func(training: FourXTraining) -> bool: return training.ends_ms > now_ms
+	)
+
+
+## Goes up to the storage limit and down to zero. What was above the limit already, stays.
+func amount_at(resource_id: String, now_ms: int) -> float:
+	var amount: float = _amounts.get(resource_id, 0.0)
+	var change := rate_of(resource_id) * (now_ms - as_of_ms) / MS_PER_HOUR
+	if change > 0.0:
+		return maxf(amount, minf(amount + change, storage_of(resource_id)))
+
+	return maxf(0.0, amount + change)
+
+
+func storage_of(resource_id: String) -> float:
+	return _storages.get(resource_id, 0.0)
+
+
+## Per hour, below zero when the buildings use more than they make.
+func rate_of(resource_id: String) -> float:
+	return _per_hour.get(resource_id, 0.0)
+
+
+func level_at(building_id: String, now_ms: int) -> int:
+	var level: int = _levels.get(building_id, 0)
+	for build: FourXBuild in _builds:
+		if build.building_id == building_id and build.ends_ms <= now_ms:
+			level = build.level
+
+	return level
+
+
+func units_at(unit_id: String, now_ms: int) -> int:
+	var count: int = _units.get(unit_id, 0)
+	for training: FourXTraining in _trainings:
+		if training.unit_id == unit_id and training.ends_ms <= now_ms:
+			count += training.count
+
+	return count
+
+
+func items_of(item_id: String) -> int:
+	return _items.get(item_id, 0)
+
+
+func research_level_of(research_id: String) -> int:
+	return _research.get(research_id, 0)
+
+
+## The first moment after `now_ms` at which a job ends, or `NEVER_MS`.
+func next_job_end_after(now_ms: int) -> int:
+	var next_ms := NEVER_MS
+	for job: FourXJob in jobs():
+		if job.ends_ms > now_ms:
+			next_ms = mini(next_ms, job.ends_ms)
+
+	return next_ms
+
+
+## When some resource is sure to have filled up or run out, or `NEVER_MS`. A full store stops the
+## buildings that fill it and an empty one those that use it, so from then on the rates of other
+## resources can be different too.
+func next_limit_ms() -> int:
+	var next_ms := NEVER_MS
+	for resource_id: String in _amounts:
+		next_ms = mini(next_ms, _limit_of(resource_id))
+
+	return next_ms
+
+
+func _limit_of(resource_id: String) -> int:
+	var amount := _amounts[resource_id]
+	var rate := rate_of(resource_id)
+	var storage := storage_of(resource_id)
+	# A full store with room for 100.5 arrives as 100 too.
+	var room := storage - amount if amount < floorf(storage) else 0.0
+
+	var hours := INF
+	if rate > 0.0 and room > 0.0:
+		hours = room / rate
+	elif rate < 0.0:
+		hours = (amount + ROUNDED_OFF) / -rate
+
+	return NEVER_MS if is_inf(hours) else as_of_ms + ceili(hours * MS_PER_HOUR)
