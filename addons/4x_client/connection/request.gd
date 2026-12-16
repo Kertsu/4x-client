@@ -1,0 +1,41 @@
+extends RefCounted
+## One request to the engine.
+
+const Request := preload("request.gd")
+const Uuid := preload("../shared/uuid.gd")
+
+const GET := "GET"
+const POST := "POST"
+
+var method: String
+var path: String
+## Null for a request without one.
+var body: Variant
+## Lets the server see that a request sent again is the same one, so that it runs only once.
+var key: String
+## Who is asking. The courier fills it in.
+var token: String
+
+
+## Asks for something and changes nothing.
+static func read(read_path: String) -> Request:
+	var request := Request.new()
+	request.method = GET
+	request.path = read_path
+	return request
+
+
+## Changes something. Every action has a key of its own, also when it looks like one before it.
+static func action(
+	action_path: String, action_body: Variant = null, action_key: String = Uuid.random()
+) -> Request:
+	var request := Request.new()
+	request.method = POST
+	request.path = action_path
+	request.body = action_body
+	request.key = action_key
+	return request
+
+
+func is_action() -> bool:
+	return method != GET

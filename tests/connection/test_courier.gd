@@ -1,0 +1,384 @@
+extends GutTest
+
+const Answer := preload("res://addons/4x_client/connection/answer.gd")
+const Courier := preload("res://addons/4x_client/connection/courier.gd")
+const HandClock := preload("res://tests/support/hand_clock.gd")
+const Request := preload("res://addons/4x_client/connection/request.gd")
+const ScriptedConnection := preload("res://tests/support/scripted_connection.gd")
+
+var clock: HandClock
+var connection: ScriptedConnection
+var courier: Courier
+## What `deliver` gave, in the order it did.
+var given: Array[Answer]
+
+
+## Answers at once, like a server inside the game, or not at all.
+class QuickConnection:
+	extends FourXConnection
+	var is_silent := false
+
+	func address() -> String:
+		return "quick"
+
+	func send(request: Request) -> Answer:
+		if is_silent:
+			return Answer.none()
+		return Answer.of(200, JSON.stringify({"for": request.path}))
+
+
+func before_each() -> void:
+	clock = HandClock.new()
+	connection = ScriptedConnection.new()
+	courier = Courier.new(connection, clock)
+	given = []
+	watch_signals(courier)
+
+
+func test_gives_the_answer() -> void:
+	_start(Request.read("/a"))
+	connection.answer(200, {"x": 1})
+
+	assert_eq(given[0].status, 200)
+	assert_eq(given[0].body, {"x": 1.0})
+
+
+func test_sends_the_token_along_once_it_has_one() -> void:
+	_start(Request.read("/a"))
+	assert_eq(connection.sent[0].token, "")
+	connection.answer(200)
+
+	courier.token = "secret"
+	_start(Request.read("/b"))
+	assert_eq(connection.sent[1].token, "secret")
+
+
+func test_says_when_the_request_left_and_the_answer_came() -> void:
+	var sent_ms := clock.ticks_ms()
+	_start(Request.read("/a"))
+	clock.advance(0.25)
+	connection.answer(200)
+
+	assert_eq(given[0].sent_ticks_ms, sent_ms)
+	assert_eq(given[0].received_ticks_ms, sent_ms + 250)
+
+
+func test_has_one_request_on_its_way_at_a_time() -> void:
+	_start(Request.action("/a"))
+	_start(Request.action("/b"))
+	assert_eq(_sent_paths(), ["/a"])
+
+	connection.answer(200)
+	assert_eq(_sent_paths(), ["/a", "/b"])
+	assert_eq(connection.pending_count(), 1)
+
+
+## Otherwise whoever waits for the newer answer gets it first, and the older one replaces it.
+func test_gives_an_answer_before_the_next_request_leaves() -> void:
+	var quick := QuickConnection.new()
+	courier = Courier.new(quick, clock)
+	quick.is_silent = true
+	_start(Request.read("/read"), INF)
+	quick.is_silent = false
+	_start(Request.action("/action"))
+	assert_eq(given.size(), 1)
+	assert_eq(given[0].body, {"for": "/action"})
+
+	clock.advance(0)
+	assert_eq(given.size(), 2)
+	assert_eq(given[1].body, {"for": "/read"})
+
+
+func test_sends_an_action_before_a_read_that_waits() -> void:
+	_start(Request.read("/on-its-way"))
+	_start(Request.read("/read"))
+	_start(Request.action("/action"))
+
+	connection.answer(200)
+	connection.answer(200)
+	assert_eq(_sent_paths(), ["/on-its-way", "/action", "/read"])
+
+
+func test_sends_the_same_request_again_until_it_is_answered() -> void:
+	_start(Request.action("/a"))
+	connection.answer_nothing()
+	clock.advance(1)
+	connection.answer_nothing()
+	clock.advance(2)
+	connection.answer(201)
+
+	assert_eq(_sent_paths(), ["/a", "/a", "/a"])
+	assert_eq(_sent_keys()[0].length(), 36)
+	assert_eq(_sent_keys(), [_sent_keys()[0], _sent_keys()[0], _sent_keys()[0]])
+	assert_eq(given.size(), 1)
+
+
+func test_gives_every_action_its_own_key() -> void:
+	_start(Request.action("/a"))
+	connection.answer(201)
+	_start(Request.action("/a"))
+
+	assert_ne(_sent_keys()[0], _sent_keys()[1])
+
+
+func test_waits_longer_after_every_failed_try() -> void:
+	_start(Request.read("/a"), INF)
+
+	for seconds: float in [1, 2, 4, 8, 15, 15]:
+		var sent := connection.sent.size()
+		connection.answer_nothing()
+		clock.advance(seconds - 0.001)
+		assert_eq(connection.sent.size(), sent, "still waits after %s s" % seconds)
+		clock.advance(0.001)
+		assert_eq(connection.sent.size(), sent + 1, "tries again after %s s" % seconds)
+
+
+func test_starts_with_a_short_wait_again_after_an_answer() -> void:
+	_start(Request.read("/a"))
+	connection.answer_nothing()
+	clock.advance(1)
+	connection.answer_nothing()
+	clock.advance(2)
+	connection.answer(200)
+
+	_start(Request.read("/b"))
+	connection.answer_nothing()
+	clock.advance(1)
+	assert_eq(_sent_paths(), ["/a", "/a", "/a", "/b", "/b"])
+
+
+func test_tells_once_that_the_connection_is_lost_and_once_that_it_is_back() -> void:
+	_start(Request.read("/a"))
+	connection.answer_nothing()
+	assert_signal_emit_count(courier, "connection_lost", 1)
+	assert_false(courier.is_online)
+
+	clock.advance(1)
+	connection.answer_nothing()
+	assert_signal_emit_count(courier, "connection_lost", 1)
+	assert_signal_not_emitted(courier, "connection_restored")
+
+	clock.advance(2)
+	connection.answer(200)
+	assert_signal_emit_count(courier, "connection_restored", 1)
+	assert_true(courier.is_online)
+
+
+func test_tries_at_once_for_something_new_when_the_connection_was_lost() -> void:
+	_start(Request.read("/a"), INF)
+	connection.answer_nothing()
+	_start(Request.action("/b"))
+
+	assert_eq(_sent_paths(), ["/a", "/b"])
+
+
+func test_waits_as_long_as_a_busy_server_asks() -> void:
+	_start(Request.action("/a"))
+	connection.answer(503, {"error": "SERVER_BUSY"}, "2")
+
+	clock.advance(1.999)
+	assert_eq(connection.sent.size(), 1)
+	clock.advance(0.001)
+	assert_eq(connection.sent.size(), 2)
+	assert_eq(_sent_keys()[0], _sent_keys()[1])
+
+	connection.answer(201)
+	assert_eq(given[0].status, 201)
+
+
+func test_does_not_bother_a_busy_server_with_something_new() -> void:
+	_start(Request.action("/a"))
+	connection.answer(503, {"error": "SERVER_BUSY"}, "2")
+	_start(Request.action("/b"))
+	courier.hurry()
+
+	clock.advance(1.999)
+	assert_eq(connection.sent.size(), 1)
+	clock.advance(0.001)
+	assert_eq(connection.sent.size(), 2)
+
+
+func test_a_busy_server_is_not_a_lost_connection() -> void:
+	_start(Request.read("/a"))
+	connection.answer(503, {"error": "SERVER_BUSY"}, "2")
+
+	assert_true(courier.is_online)
+	assert_signal_not_emitted(courier, "connection_lost")
+
+
+func test_waits_when_it_sends_too_much() -> void:
+	_start(Request.action("/a"))
+	connection.answer(429, {"error": "RATE_LIMITED"}, "5")
+	assert_eq(given.size(), 0)
+
+	clock.advance(5)
+	connection.answer(201)
+	assert_eq(given[0].status, 201)
+
+
+## The engine also refuses with 429 for good, without saying when to try again.
+func test_takes_a_429_that_names_no_time_as_a_refusal() -> void:
+	_start(Request.action("/a"))
+	connection.answer(429, {"error": "ANNOUNCEMENT_RATE_LIMITED"})
+
+	assert_eq(given[0].code(), "ANNOUNCEMENT_RATE_LIMITED")
+
+
+func test_sends_again_after_an_error_of_the_server() -> void:
+	_start(Request.action("/a"))
+	connection.answer(500, {"error": "INTERNAL"})
+	clock.advance(1)
+	connection.answer_text(502, "<html>Bad Gateway</html>")
+	clock.advance(2)
+	connection.answer(201)
+
+	assert_eq(_sent_keys(), [_sent_keys()[0], _sent_keys()[0], _sent_keys()[0]])
+	assert_eq(given[0].status, 201)
+	assert_signal_not_emitted(courier, "connection_lost")
+
+
+func test_does_not_send_a_refused_request_again() -> void:
+	_start(Request.action("/a"))
+	connection.answer(409, {"error": "QUEUE_BUSY", "message": "all queues are taken"})
+	clock.advance(60)
+
+	assert_eq(connection.sent.size(), 1)
+	assert_eq(given[0].code(), "QUEUE_BUSY")
+	assert_eq(given[0].message(), "all queues are taken")
+
+
+func test_gives_up_on_an_action_nobody_answers() -> void:
+	_start(Request.action("/a"))
+	for step: int in 400:
+		if connection.pending_count() > 0:
+			connection.answer_nothing()
+		if given.is_empty():
+			clock.advance(0.1)
+
+	assert_eq(given.size(), 1)
+	assert_eq(given[0].code(), FourXResult.NO_ANSWER)
+	assert_eq(connection.pending_count(), 0)
+	assert_almost_eq(clock.ticks_ms() - 77_000, 30_000, 100)
+
+
+func test_gives_up_on_a_busy_server_with_what_it_said() -> void:
+	_start(Request.action("/a"))
+	connection.answer(503, {"error": "SERVER_BUSY"}, "3600")
+
+	clock.advance(29.9)
+	assert_eq(given.size(), 0)
+	clock.advance(0.1)
+	assert_eq(given[0].code(), "SERVER_BUSY")
+
+
+func test_gives_up_on_an_action_that_never_left() -> void:
+	_start(Request.read("/a"), INF)
+	_start(Request.action("/b"))
+	clock.advance(30)
+	connection.answer_nothing()
+
+	assert_eq(given.size(), 1)
+	assert_eq(given[0].code(), FourXResult.NO_ANSWER)
+	assert_eq(_sent_paths(), ["/a"])
+
+
+func test_says_that_the_server_is_busy_to_what_never_left() -> void:
+	_start(Request.action("/a"))
+	connection.answer(503, {"error": "SERVER_BUSY"}, "3600")
+	_start(Request.action("/b"))
+	clock.advance(30)
+
+	assert_eq(_sent_paths(), ["/a"])
+	assert_eq(given[0].code(), "SERVER_BUSY")
+	assert_eq(given[1].code(), "SERVER_BUSY")
+
+
+func test_does_not_take_the_answer_to_something_else() -> void:
+	_start(Request.action("/a"))
+	_start(Request.action("/b"))
+	clock.advance(30)
+	connection.answer(201)
+
+	assert_eq(given[0].status, 201)
+	assert_eq(given[1].code(), FourXResult.NO_ANSWER)
+
+
+## Sent again a day later, an action could run twice: the engine forgets its key by then.
+func test_counts_a_sleep_of_the_phone_as_time_spent() -> void:
+	_start(Request.action("/a"))
+	connection.answer_nothing()
+	clock.sleep(3600)
+	clock.advance(1)
+
+	assert_eq(connection.sent.size(), 1)
+	assert_eq(given[0].code(), FourXResult.NO_ANSWER)
+
+
+func test_never_gives_up_on_a_read_in_the_background() -> void:
+	_start(Request.read("/a"), INF)
+	for minutes: int in 60:
+		connection.answer_nothing()
+		clock.advance(60)
+
+	assert_eq(given.size(), 0)
+	connection.answer(200)
+	assert_eq(given.size(), 1)
+
+
+func test_takes_the_page_of_a_hotel_network_as_no_answer() -> void:
+	_start(Request.action("/a"), INF)
+	for status: int in [200, 302, 403, 404]:
+		connection.answer_text(status, "<html>Welcome! Please sign in.</html>")
+		assert_false(courier.is_online)
+		assert_eq(given.size(), 0, "sends again after a %d" % status)
+		clock.advance(8)
+
+	connection.answer(201)
+	assert_eq(given[0].status, 201)
+
+
+func test_drops_what_is_on_its_way_and_what_waits() -> void:
+	_start(Request.action("/a"))
+	_start(Request.read("/b"), INF)
+	courier.drop_everything()
+	assert_eq(given.size(), 2)
+	assert_eq(given[0].code(), FourXResult.NO_ANSWER)
+
+	connection.answer(201)
+	clock.advance(60)
+	assert_eq(_sent_paths(), ["/a"])
+	assert_eq(given.size(), 2)
+
+
+func test_goes_on_after_dropping_everything() -> void:
+	_start(Request.action("/a"))
+	courier.drop_everything()
+	_start(Request.action("/b"))
+
+	connection.answer(201, {"for": "a"})
+	connection.answer(201, {"for": "b"})
+	assert_eq(given[1].body, {"for": "b"})
+
+
+## Delivers without waiting, so that the test can go on.
+func _start(request: Request, patience_seconds: float = Courier.PATIENCE_SECONDS) -> void:
+	@warning_ignore("missing_await")
+	_deliver(request, patience_seconds)
+
+
+func _deliver(request: Request, patience_seconds: float) -> void:
+	given.append(await courier.deliver(request, patience_seconds))
+
+
+func _sent_paths() -> Array[String]:
+	var paths: Array[String] = []
+	for request: Request in connection.sent:
+		paths.append(request.path)
+	return paths
+
+
+func _sent_keys() -> Array[String]:
+	var keys: Array[String] = []
+	for request: Request in connection.sent:
+		keys.append(request.key)
+	return keys
