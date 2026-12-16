@@ -1,0 +1,64 @@
+# Architecture
+
+`FourXClient` is the only class a game has to know. Behind it, every folder has one subject and only uses the folders named here:
+
+| Folder                   | What is in it                                         | Uses                           |
+| ------------------------ | ----------------------------------------------------- | ------------------------------ |
+| `shared/`                | Results, reading JSON, ids                            |                                |
+| `time/`                  | The clock, the time on the server, how long to wait   |                                |
+| `pack/`                  | The game's content                                    | `shared`                       |
+| `connection/`            | Requests and answers, and sending until it is decided | `shared`, `time`               |
+| `base/`                  | What the base is like, and keeping that true          | `shared`, `time`, `connection` |
+| `order/`                 | What every order costs and requires                   | `base`, `pack`                 |
+| `building/`, `training/` | The rules of one order each                           | `base`, `order`, `pack`        |
+| `session/`               | Signing in, and remembering the player                | `shared`, `connection`         |
+| `fake/`                  | The fake server                                       | all of the above but `session` |
+| `four_x_client.gd`       | What a game can ask, do and listen to                 | all of the above but `fake`    |
+
+## How it works
+
+- **A question** is worked out when it is asked: from the last base the server sent, and the time on the server now. Nothing runs in between, which saves battery. `base_state.gd` never changes; a newer answer makes a new one.
+- **An order** goes from the client to `base_keeper.gd`, which hands it to `courier.gd`. That sends it until it is decided. The answer is the new base.
+- **News** starts with an alarm. `base_keeper.gd` sets one for the next moment something happens by itself: a job ends, a store fills up, a resource runs out. Then it tells the game and reads the base again.
+
+These choices carry the rest, and each is easy to undo by accident:
+
+- **The server's time comes from its answers only.** `server_clock.gd` counts on from them with the ticks of the phone, which nobody can change. It starts from the earliest time an answer allows, so a job that has ended here has also ended on the server.
+- **One request is on its way at a time.** So every answer is newer than the one before it, and a late one can't bring back an old base. The base has no version number to sort answers by, and its `asOf` isn't one: a read that overlaps an order can have a later `asOf` and still lack the order.
+- **An order keeps its key** for as long as it is sent. The engine runs a key once, so sending again is always safe.
+- **A sleep shows when the phone's clock runs ahead of its ticks,** because ticks stop while it sleeps. Long waits are cut into pieces of 5 seconds to notice it. A changed clock looks the same; then the base is read once too often, and that is all.
+- **Amounts arrive rounded down.** So a store counts as full, or empty, up to one unit late rather than early, when the server surely agrees.
+
+## What can be replaced
+
+| Behind                            | Today                                    | Later                                                                                                             |
+| --------------------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `connection/four_x_connection.gd` | `FourXHttpConnection`, `FourXFakeServer` | Live updates ([#186](https://github.com/Kertsu/4x-engine/issues/186)): emit `doorbell_rang`, and the base is read |
+| `pack/pack_source.gd`             | `FourXPackFolder`                        | The pack from the server ([#226](https://github.com/Kertsu/4x-engine/issues/226)), with the folder as a start     |
+| `session/session_store.gd`        | Files, or memory for the fake server     |                                                                                                                   |
+| `time/clock.gd`                   | The phone's clock, or a test's           |                                                                                                                   |
+| `session/sign_in.gd`              | The developer sign-in                    | Guest sign-in ([#178](https://github.com/Kertsu/4x-engine/issues/178))                                            |
+
+None of these changes a game's code. `sign_in.gd` has no interface of its own, because there is only one way to sign in at a time. It is the only file that knows how.
+
+## The check
+
+GDScript lets any script use any other. `tests/architecture/` holds the table above, and a test fails when a script uses a folder it may not, also through a global class name.
+
+The same test keeps rules and state free of nodes, HTTP and files. A script may only use `RefCounted`, `JSON` and `RegEx` of Godot's classes, unless it is listed as one that touches the outside, with the classes it needs. Samples may only use the add-on's global classes, like a game.
+
+## Adding an order
+
+Sending again, waiting, refusals and the new base come for free. Research would take:
+
+1. The order in `four_x_client.gd`: a path under the base, its body, and the job it starts.
+
+    ```gdscript
+    func research(research_id: String) -> FourXResult:
+    	var job := FourXResearch.new("", 0, research_id, research_level_of(research_id) + 1)
+    	return await _give_order("research", {"researchId": research_id}, job)
+    ```
+
+2. The job in `base/four_x_research.gd`, with what makes two of them the same. `base_state.gd` reads the running ones from the base, and the client gets a signal for a finished one.
+3. A `research/` folder with the rules: its cost and everything that is missing, in the order in which the engine checks it. `order/order_rules.gd` has the parts all orders share.
+4. The same in the fake server, and a scenario recorded on the real engine.

@@ -23,4 +23,5 @@ Each file covers one topic, so read only the one you need.
 | ---------------------------------------------------------------- | -------------------------------------------- |
 | Using the client in a game: ask, do, listen                      | [docs/client.md](docs/client.md)             |
 | The fake server and the states it can be put in                  | [docs/fake-server.md](docs/fake-server.md)   |
+| How the add-on is built, and how to add an order                 | [docs/architecture.md](docs/architecture.md) |
 | Code layout, naming, errors, commits, branches                   | [docs/conventions.md](docs/conventions.md)   |
