@@ -1,0 +1,93 @@
+extends GutTest
+
+const Session := preload("res://addons/4x_client/session/session.gd")
+const SessionFiles := preload("res://addons/4x_client/session/session_files.gd")
+
+const FOLDER := "user://test_sessions"
+const ADDRESS := "https://play.example.com:8443"
+
+var sessions: SessionFiles
+
+
+func before_each() -> void:
+	sessions = SessionFiles.new(FOLDER)
+
+
+func after_each() -> void:
+	for file: String in DirAccess.get_files_at(FOLDER):
+		DirAccess.remove_absolute(FOLDER.path_join(file))
+	DirAccess.remove_absolute(FOLDER)
+
+
+func test_finds_what_was_saved_after_a_restart() -> void:
+	var session := Session.new("secret")
+	session.base_id = "base-1"
+	sessions.save_session(ADDRESS, session)
+
+	var found := SessionFiles.new(FOLDER).find_session(ADDRESS)
+	assert_eq(found.token, "secret")
+	assert_eq(found.base_id, "base-1")
+	assert_eq(found.founding_key, session.founding_key)
+
+
+func test_keeps_one_for_every_server() -> void:
+	sessions.save_session(ADDRESS, Session.new("here"))
+	sessions.save_session("http://127.0.0.1:3000", Session.new("there"))
+
+	assert_eq(sessions.find_session(ADDRESS).token, "here")
+	assert_eq(sessions.find_session("http://127.0.0.1:3000").token, "there")
+	assert_null(sessions.find_session("https://other.example.com"))
+
+
+func test_saves_over_the_one_before() -> void:
+	sessions.save_session(ADDRESS, Session.new("old"))
+	sessions.save_session(ADDRESS, Session.new("new"))
+
+	assert_eq(sessions.find_session(ADDRESS).token, "new")
+	assert_eq(DirAccess.get_files_at(FOLDER).size(), 1)
+
+
+func test_forgets() -> void:
+	sessions.forget_session(ADDRESS)
+	sessions.save_session(ADDRESS, Session.new("secret"))
+	sessions.forget_session(ADDRESS)
+
+	assert_null(sessions.find_session(ADDRESS))
+
+
+func test_a_crash_while_saving_leaves_the_old_one() -> void:
+	sessions.save_session(ADDRESS, Session.new("old"))
+	var path := FOLDER.path_join(DirAccess.get_files_at(FOLDER)[0])
+	var half := FileAccess.open(path + ".new", FileAccess.WRITE)
+	half.store_string('{"token": "n')
+	half.close()
+	assert_eq(sessions.find_session(ADDRESS).token, "old")
+
+	sessions.save_session(ADDRESS, Session.new("new"))
+	assert_eq(sessions.find_session(ADDRESS).token, "new")
+
+
+## A folder in its place stands in for a phone that can't write the new file.
+func test_a_save_that_fails_leaves_the_old_one() -> void:
+	sessions.save_session(ADDRESS, Session.new("old"))
+	var path := FOLDER.path_join(DirAccess.get_files_at(FOLDER)[0])
+	DirAccess.make_dir_absolute(path + ".new")
+	sessions.save_session(ADDRESS, Session.new("new"))
+	DirAccess.remove_absolute(path + ".new")
+
+	assert_push_error("can't store the session")
+	assert_eq(sessions.find_session(ADDRESS).token, "old")
+
+
+func test_a_broken_file_is_not_the_same_as_none() -> void:
+	assert_false(sessions.has_session(ADDRESS))
+	sessions.save_session(ADDRESS, Session.new("secret"))
+	var path := FOLDER.path_join(DirAccess.get_files_at(FOLDER)[0])
+	var broken := FileAccess.open(path, FileAccess.WRITE)
+	broken.store_string('{"token": 7')
+	broken.close()
+
+	assert_null(sessions.find_session(ADDRESS))
+	assert_true(sessions.has_session(ADDRESS))
+	sessions.forget_session(ADDRESS)
+	assert_false(sessions.has_session(ADDRESS))
