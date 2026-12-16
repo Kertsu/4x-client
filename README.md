@@ -1,0 +1,20 @@
+# 4x-client
+
+The client half of [4x-engine](https://github.com/Kertsu/4x-engine): a Godot add-on that every game on the engine can install. It talks to the server, knows what is true right now, and tells the game when something changes. It draws nothing. A new game is its own screens, art and content pack on top of this add-on, not a copy of another game's client code.
+
+## Principles
+
+- **No look.** The add-on has no screens, art, sounds, colours or text for players. If two games would want something done differently, it belongs to the game. If a different answer would be a bug, it belongs here.
+- **Ask, do, listen.** A game asks what is true and gets the answer at once, from what the client already knows. It does something with one call and gets back ok or a reason; resending, waiting for a busy server and signing in happen inside. It listens for news, such as a finished build, and decides how that looks.
+- **The server is authoritative.** The client shows what the server decided and what follows from that by the clock, such as a timer that ends or a resource that fills up. It never makes up a result.
+- **Generic nouns only.** Like the engine, the add-on says base, resource, building, unit and march. A species, biome or theme name in it is a bug.
+- **Samples come first.** Nothing goes into the add-on before a sample or a game needs it. A sample uses only the public methods, as a game would.
+- **Every state without a server.** A fake server can put the client in any state, so a screen can be built and tested without running the backend.
+
+## Docs
+
+Each file covers one topic, so read only the one you need.
+
+| Topic                                          | File                                       |
+| ---------------------------------------------- | ------------------------------------------ |
+| Code layout, naming, errors, commits, branches | [docs/conventions.md](docs/conventions.md) |
