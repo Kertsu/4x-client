@@ -1,0 +1,174 @@
+extends RefCounted
+## A base on the fake server, kept by the engine's rules.
+
+const BaseState := preload("../base/base_state.gd")
+const BuildingLevel := preload("../pack/building_level.gd")
+const Economy := preload("economy.gd")
+const FakeBase := preload("fake_base.gd")
+const IsoTime := preload("../shared/iso_time.gd")
+const JsonRecord := preload("../shared/json_record.gd")
+const Pack := preload("../pack/pack.gd")
+const Uuid := preload("../shared/uuid.gd")
+
+const SECONDS_PER_HOUR := 3600.0
+
+## The engine rounds the rates it tells to this many parts of one per hour.
+const RATE_PRECISION := 1e6
+
+var id := Uuid.random()
+var amounts: Dictionary[String, float] = {}
+var levels: Dictionary[String, int] = {}
+var units: Dictionary[String, int] = {}
+var items: Dictionary[String, int] = {}
+var research: Dictionary[String, int] = {}
+var builds: Array[FourXBuild] = []
+var trainings: Array[FourXTraining] = []
+
+var _pack: Pack
+## When everything above was like this.
+var _as_of_ms: int
+
+
+## A new base with what the pack gives everybody.
+static func founded(pack: Pack, now_ms: int) -> FakeBase:
+	var base := FakeBase.new()
+	base._pack = pack
+	base._as_of_ms = now_ms
+	for resource_id: String in pack.resources:
+		base.amounts[resource_id] = pack.resources[resource_id].starting
+	for building_id: String in pack.buildings:
+		base.levels[building_id] = pack.buildings[building_id].starting_level
+
+	return base
+
+
+## The same base later on: jobs end in the order of their time, and everything is produced at the
+## rates in force in between. This one stays as it is.
+func settled_to(now_ms: int) -> FakeBase:
+	var settled := _copy()
+
+	var due: Array[FourXJob] = []
+	due.append_array(builds)
+	due.append_array(trainings)
+	due = due.filter(func(job: FourXJob) -> bool: return job.ends_ms <= now_ms)
+	due.sort_custom(
+		func(left: FourXJob, right: FourXJob) -> bool: return left.ends_ms < right.ends_ms
+	)
+	for job: FourXJob in due:
+		settled._produce_until(job.ends_ms)
+		settled._finish(job)
+
+	settled._produce_until(now_ms)
+	return settled
+
+
+func pay(cost: Dictionary[String, float], item_cost: Dictionary[String, int], count: int) -> void:
+	for resource_id: String in cost:
+		amounts[resource_id] -= cost[resource_id] * count
+	for item_id: String in item_cost:
+		items[item_id] -= item_cost[item_id] * count
+
+
+## The base view the engine would send, with the fields this client reads.
+func to_view() -> Dictionary:
+	var view := _to_exact_view()
+	for resource_id: String in amounts:
+		view.resources[resource_id].amount = floorf(amounts[resource_id])
+
+	return view
+
+
+## The base for the rules of the client, which then decide like the engine: by the exact amounts.
+func to_state() -> BaseState:
+	return BaseState.of(JsonRecord.of(_to_exact_view(), "", []))
+
+
+func _to_exact_view() -> Dictionary:
+	var storages := Economy.storages(_pack, levels)
+	var rates := Economy.rates(_pack, levels, amounts)
+	var resources := {}
+	for resource_id: String in amounts:
+		var per_hour := rates[resource_id] * SECONDS_PER_HOUR
+		resources[resource_id] = {
+			"amount": amounts[resource_id],
+			"cap": null,
+			"perHour": floorf(per_hour * RATE_PRECISION + 0.5) / RATE_PRECISION,
+		}
+		if not is_inf(storages[resource_id]):
+			resources[resource_id].cap = storages[resource_id]
+
+	var buildings := {}
+	for building_id: String in levels:
+		buildings[building_id] = [levels[building_id]]
+
+	return {
+		"id": id,
+		"asOf": IsoTime.from_unix_ms(_as_of_ms),
+		"resources": resources,
+		"buildings": buildings,
+		"buildQueue": builds.map(_build_to_view),
+		"units": units,
+		"trainingQueue": trainings.map(_training_to_view),
+		"items": items,
+		"research": research,
+		"queueLimits": _queue_limits(),
+	}
+
+
+func _build_to_view(build: FourXBuild) -> Dictionary:
+	return {
+		"id": build.id,
+		"buildingId": build.building_id,
+		"targetLevel": build.level,
+		"endsAt": IsoTime.from_unix_ms(build.ends_ms),
+	}
+
+
+func _training_to_view(training: FourXTraining) -> Dictionary:
+	return {
+		"id": training.id,
+		"unitId": training.unit_id,
+		"count": training.count,
+		"endsAt": IsoTime.from_unix_ms(training.ends_ms),
+	}
+
+
+func _queue_limits() -> Dictionary:
+	var limits := {"build": _pack.build_queues, "training": _pack.training_queues}
+	for level: BuildingLevel in Economy.built(_pack, levels):
+		limits.build += level.build_queues
+		limits.training += level.training_queues
+
+	return limits
+
+
+func _copy() -> FakeBase:
+	var copy := FakeBase.new()
+	copy.id = id
+	copy.amounts = amounts.duplicate()
+	copy.levels = levels.duplicate()
+	copy.units = units.duplicate()
+	copy.items = items.duplicate()
+	copy.research = research.duplicate()
+	copy.builds = builds.duplicate()
+	copy.trainings = trainings.duplicate()
+	copy._pack = _pack
+	copy._as_of_ms = _as_of_ms
+	return copy
+
+
+func _produce_until(moment_ms: int) -> void:
+	if moment_ms > _as_of_ms:
+		amounts = Economy.advanced(_pack, levels, amounts, _as_of_ms, moment_ms)
+		_as_of_ms = moment_ms
+
+
+func _finish(job: FourXJob) -> void:
+	if job is FourXBuild:
+		var build: FourXBuild = job
+		levels[build.building_id] = build.level
+		builds.erase(build)
+	elif job is FourXTraining:
+		var training: FourXTraining = job
+		units[training.unit_id] = units.get(training.unit_id, 0) + training.count
+		trainings.erase(training)
