@@ -73,6 +73,17 @@ func test_gives_the_daily_reward_and_the_next_one_a_day_later() -> void:
 	)
 
 
+func test_starts_over_as_a_new_player() -> void:
+	await _until(func() -> bool: return _text_of("%Status") == "Online")
+	_press("5 of every item")
+	await _until(func() -> bool: return _texts_in("%Items").contains("food-crate, 5 here"))
+
+	_press("New player")
+	await _until(func() -> bool: return _texts_in("%Items").contains("food-crate, 0 here"))
+	_press("5 of every item")
+	await _until(func() -> bool: return _texts_in("%Items").contains("food-crate, 5 here"))
+
+
 func test_lets_the_player_come_back_from_another_phone() -> void:
 	await _until(func() -> bool: return _text_of("%Status") == "Online")
 

@@ -18,21 +18,27 @@ const SECONDS_PER_DAY := 24 * SECONDS_PER_HOUR
 ## In real time. Only a server that has crashed takes this long.
 const LONGEST_ANSWER_MS := 20_000
 
-var transcript: Transcript
+var server: FourXConnection
+## One of every player.
+var transcripts: Array[Transcript]
+## Everybody's lines, the first player's too.
+var lines: Array[Line]
 var results: Array[FourXResult]
 
 
 func before_each() -> void:
 	super()
-	transcript = Transcript.new(start_server())
-	line.switch_to(transcript)
+	server = start_server()
+	transcripts = [Transcript.new(server)]
+	line.switch_to(transcripts[0])
+	lines = [line]
 	results = []
 
 
 func after_each() -> void:
 	await until_answered()
 	var scenario: String = gut.get_current_test_object().name
-	compare_answers(scenario, transcript.lines)
+	compare_answers(scenario, Transcript.lines_of(transcripts))
 
 
 func compare_answers(scenario: String, answers: Array[String]) -> void:
@@ -848,7 +854,7 @@ func pass_time(seconds: float) -> void:
 	var end_ms := clock.ticks_ms() + roundi(seconds * HandClock.MS_PER_SECOND)
 	await until_answered()
 	while clock.ring_next_alarm(end_ms):
-		if line.is_waiting():
+		if is_anybody_waiting():
 			await until_answered()
 	clock.advance(float(end_ms - clock.ticks_ms()) / HandClock.MS_PER_SECOND)
 
@@ -865,9 +871,14 @@ func until_answered() -> void:
 	# A result comes while the client is still at work, so let it go on first.
 	await get_tree().process_frame
 	var give_up_ms := Time.get_ticks_msec() + LONGEST_ANSWER_MS
-	while line.is_waiting() and Time.get_ticks_msec() < give_up_ms:
+	while is_anybody_waiting() and Time.get_ticks_msec() < give_up_ms:
 		await get_tree().process_frame
-	assert_false(line.is_waiting(), "the server answers")
+	assert_false(is_anybody_waiting(), "the server answers")
+
+
+## Whether the server still has something to answer to anybody.
+func is_anybody_waiting() -> bool:
+	return lines.any(func(each: Line) -> bool: return each.is_waiting())
 
 
 ## The server refuses for the first thing that the client said was missing.

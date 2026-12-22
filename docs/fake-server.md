@@ -33,6 +33,14 @@ Set it up before signing in, or change it while playing, with calls such as `Cli
 
 It forgets everything when the game closes, so every run starts with a new base.
 
+## Several players
+
+Every client that signs in is a player with a base, a session and orders of their own, as on the engine. Two clients on one `FourXFakeServer` play side by side. They don't see each other yet.
+
+The calls that change a base, an order or a session, such as `set_amount()`, `add_research()`, `set_streak()` and `end_session()`, act on **the player who signed in last**. Before anybody has signed in, they act on the next new player. A client that goes on with a session it still has, such as after a restart in a test, doesn't sign in anew, so it changes nothing about that. The rest is the same for everybody, because it is one server: `is_reachable`, `is_busy`, `answer_delay_seconds`, `lose_next_answer()` and `skip()`.
+
+After `sign_out()` and `sign_in()` a client is a new player, and the calls act on that one.
+
 ## How far it goes
 
 It decides by the engine's rules and answers with the engine's codes, for everything the client can do so far: signing in as a guest, production, storage, upgrades, training, research, the daily reward, and the items the client can use. [Tests](development.md#the-fake-server-and-the-real-engine) hold its answers to those of the real engine.

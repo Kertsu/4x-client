@@ -2,13 +2,20 @@ class_name FourXFakeServer
 extends FourXConnection
 ## A server inside the game, to build and try screens without running 4x-engine.
 ##
-## It keeps one player's base by the engine's rules, with what the client can do so far. Put it in
+## It keeps every player's base by the engine's rules, with what the client can do so far. Put it in
 ## the state you want to see, before or while playing: the client hears about it and reads the base
 ## again. Nothing is stored, so every run starts with a new base.
+##
+## Every [FourXClient] on it is a player with a base of their own. Calls that change a base, an
+## order or a session, such as [method set_amount], act on the player who signed in last. Going on
+## with a session that is still there doesn't count. Before anybody has signed in, they act on the
+## next new player. The time and the connection, such as [method skip] and [member is_reachable],
+## are the same for everybody.
 
 const BaseState := preload("../base/base_state.gd")
 const Clock := preload("../time/clock.gd")
 const FakeBase := preload("fake_base.gd")
+const FakePlayer := preload("fake_player.gd")
 const FakeSessions := preload("fake_sessions.gd")
 const FakeStreak := preload("fake_streak.gd")
 const GameDay := preload("../time/game_day.gd")
@@ -52,16 +59,13 @@ var _clock: Clock
 ## How far the server's time is ahead of the ticks of the clock.
 var _ahead_of_ticks_ms: int
 
-var _base: FakeBase
-var _is_founded := false
 var _sessions := FakeSessions.new()
-## The keys of everything that has run.
-var _done_keys: Array[String] = []
-## What was answered to those that don't show the base, by their key.
-var _results: Dictionary[String, Dictionary] = {}
+## Everybody who has signed in, by their secret.
+var _players: Dictionary[String, FakePlayer] = {}
+## Whom the calls act on: the one who signed in last, or before that the one who will be the first.
+var _last_player: FakePlayer
 
 var _is_next_answer_lost := false
-var _next_refusal := ""
 
 
 ## [param pack] is the pack to play with, the same one the client gets.
@@ -72,7 +76,7 @@ func _init(pack: PackSource, clock: Clock = null) -> void:
 
 	_clock = clock if clock else SystemClock.new()
 	_ahead_of_ticks_ms = _clock.wall_ms() - _clock.ticks_ms()
-	_base = FakeBase.founded(_pack, _now_ms())
+	_last_player = FakePlayer.new(_pack, _now_ms())
 
 
 ## It forgets everybody when the game is closed.
@@ -106,7 +110,7 @@ func set_amount(resource_id: String, amount: float) -> void:
 
 ## Fills every store to its limit.
 func fill_storage() -> void:
-	var resources := _base.settled_to(_now_ms()).to_state()
+	var resources := _last_player.base.settled_to(_now_ms()).to_state()
 	for resource_id: String in _pack.resources:
 		if not is_inf(resources.storage_of(resource_id)):
 			set_amount(resource_id, resources.storage_of(resource_id))
@@ -173,20 +177,20 @@ func skip(seconds: float) -> void:
 	doorbell_rang.emit()
 
 
-## The next request still runs, but its answer gets lost on the way back.
+## The next request still runs, whoever sends it, but its answer gets lost on the way back.
 func lose_next_answer() -> void:
 	_is_next_answer_lost = true
 
 
-## Refuses the next order with [param code], to see what a screen makes of it.
+## Refuses the player's next order with [param code], to see what a screen makes of it.
 func refuse_next_order(code: String) -> void:
-	_next_refusal = code
+	_last_player.next_refusal = code
 
 
 ## Ends the player's session for one of the engine's reasons. By default they continued on another
 ## phone.
 func end_session(reason: String = "signed-in-elsewhere") -> void:
-	_sessions.end(reason)
+	_sessions.end(_last_player, reason)
 	doorbell_rang.emit()
 
 
@@ -199,8 +203,8 @@ func _ms_in(seconds: float) -> int:
 
 
 func _change(change: Callable) -> void:
-	_base = _base.settled_to(_now_ms())
-	change.call(_base)
+	_last_player.base = _last_player.base.settled_to(_now_ms())
+	change.call(_last_player.base)
 	doorbell_rang.emit()
 
 
@@ -212,63 +216,70 @@ func _handle(request: Request) -> Answer:
 		return _sessions.refresh(refresh_token, _now_ms())
 
 	var refusal := _sessions.find_refusal(request.token, _now_ms())
-	return refusal if refusal else _handle_player(request)
+	return refusal if refusal else _handle_player(_sessions.get_player(request.token), request)
 
 
-func _handle_player(request: Request) -> Answer:
+func _handle_player(player: FakePlayer, request: Request) -> Answer:
 	var steps := request.path.split("/", false)
 	if request.method == Request.POST and request.path == "/bases":
-		return _found_base(request)
+		return _found_base(player, request)
 	if request.path == "/accounts/me/bases":
-		return _list_bases()
-	if steps.size() < 2 or steps[0] != "bases" or steps[1] != _base.id or not _is_founded:
+		return _list_bases(player)
+	if (
+		steps.size() < 2
+		or steps[0] != "bases"
+		or steps[1] != player.base.id
+		or not player.is_founded
+	):
 		return _refuse(NOT_FOUND, "NOT_FOUND", "base not found")
 	if request.method == Request.GET and steps[-1] == "sign-in":
-		return _give(FakeStreak.to_view(_pack, _base, _now_ms()))
+		return _give(FakeStreak.to_view(_pack, player.base, _now_ms()))
 	if request.method == Request.GET:
-		return _show_base(FOUND)
+		return _show_base(FOUND, player.base)
 
-	return _take_order(request, steps.slice(2))
+	return _take_order(player, request, steps.slice(2))
 
 
-## A new player gets a new base, and the one before is gone.
+## The first player gets what was prepared before anybody signed in.
 func _sign_in(request: Request) -> Answer:
 	var guest_secret: String = request.body.credential
-	if _is_founded and not _sessions.knows(guest_secret):
-		_base = FakeBase.founded(_pack, _now_ms())
-		_is_founded = false
+	var is_new := guest_secret not in _players
+	if is_new:
+		var is_first := _players.is_empty()
+		_players[guest_secret] = _last_player if is_first else FakePlayer.new(_pack, _now_ms())
 
-	return _sessions.sign_in(guest_secret, _now_ms())
+	_last_player = _players[guest_secret]
+	return _sessions.sign_in(_last_player, is_new, _now_ms())
 
 
-func _found_base(request: Request) -> Answer:
-	if _is_founded and request.key not in _done_keys:
+func _found_base(player: FakePlayer, request: Request) -> Answer:
+	if player.is_founded and request.key not in player.done_keys:
 		return _refuse(CONFLICT, "BASE_LIMIT_REACHED", "this account already has a base")
 
-	_is_founded = true
-	_done_keys.append(request.key)
-	return _show_base(CREATED)
+	player.is_founded = true
+	player.done_keys.append(request.key)
+	return _show_base(CREATED, player.base)
 
 
-func _list_bases() -> Answer:
-	var bases := [{"baseId": _base.id}] if _is_founded else []
+func _list_bases(player: FakePlayer) -> Answer:
+	var bases := [{"baseId": player.base.id}] if player.is_founded else []
 	return Answer.of(FOUND, JSON.stringify({"bases": bases}))
 
 
 ## `steps` is the path under the base.
-func _take_order(request: Request, steps: PackedStringArray) -> Answer:
+func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray) -> Answer:
 	var order := steps[0]
 	var done := FOUND if order == "items" else CREATED
-	if request.key in _results:
-		return _give(_results[request.key])
-	if request.key in _done_keys:
-		return _show_base(done)
-	if _next_refusal:
-		var code := _next_refusal
-		_next_refusal = ""
+	if request.key in player.results:
+		return _give(player.results[request.key])
+	if request.key in player.done_keys:
+		return _show_base(done, player.base)
+	if player.next_refusal:
+		var code := player.next_refusal
+		player.next_refusal = ""
 		return _refuse(CONFLICT, code, "refused on request")
 
-	var settled := _base.settled_to(_now_ms())
+	var settled := player.base.settled_to(_now_ms())
 	var body: Dictionary = request.body if request.body else {}
 	var refusal: Answer
 	match order:
@@ -285,18 +296,18 @@ func _take_order(request: Request, steps: PackedStringArray) -> Answer:
 		"items":
 			refusal = _use_item(settled, steps[1], body)
 		"sign-in":
-			refusal = _claim_daily_reward(settled, request.key)
+			refusal = _claim_daily_reward(player, settled, request.key)
 		_:
 			refusal = _refuse(NOT_FOUND, "Not Found", "Route POST:%s not found" % request.path)
 	if refusal:
 		return refusal
 
-	_base = settled
-	_done_keys.append(request.key)
-	if request.key in _results:
-		return _give(_results[request.key])
+	player.base = settled
+	player.done_keys.append(request.key)
+	if request.key in player.results:
+		return _give(player.results[request.key])
 	# Like the engine, it shows a job that takes no time as one that ends right now.
-	return _show(done, _base)
+	return _show(done, settled)
 
 
 ## Null when it has started.
@@ -373,13 +384,13 @@ func _find_target(base: BaseState, body: Dictionary) -> FourXJob:
 
 
 ## Null when it was given.
-func _claim_daily_reward(base: FakeBase, key: String) -> Answer:
+func _claim_daily_reward(player: FakePlayer, base: FakeBase, key: String) -> Answer:
 	var problem := FakeStreak.problem(_pack, base, _now_ms())
 	if problem:
 		var status := NOT_FOUND if problem == "SIGN_IN_DISABLED" else CONFLICT
 		return _refuse(status, problem, "refused for the daily reward")
 
-	_results[key] = FakeStreak.claim(_pack, base, _now_ms())
+	player.results[key] = FakeStreak.claim(_pack, base, _now_ms())
 	return null
 
 
@@ -387,8 +398,8 @@ func _give(content: Dictionary) -> Answer:
 	return Answer.of(FOUND, JSON.stringify(content))
 
 
-func _show_base(status: int) -> Answer:
-	return _show(status, _base.settled_to(_now_ms()))
+func _show_base(status: int, base: FakeBase) -> Answer:
+	return _show(status, base.settled_to(_now_ms()))
 
 
 func _show(status: int, base: FakeBase) -> Answer:

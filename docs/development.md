@@ -34,7 +34,11 @@ It starts on the fake server. The buttons at the top put that in the states a pl
 
 `tests/scenarios/scenarios.gd` plays what a game can do, from the first start on, with nothing but orders and time. `scripts/test.sh` plays it on the fake server and `scripts/test_engine.sh` on the real engine.
 
+Every scenario has a world to itself, so nobody in it meets the players of another one. The runner opens it on the engine before the first request, and the fake server is a new one each time.
+
 `engine_answers.json` has everything the engine answered. The fake has to answer the same, down to the last number, so a difference also shows without an engine to ask.
+
+Scenarios with two players are in `two_player_scenarios.gd`, where `join()` brings the second one. The recorded answers have everything of the first player and then everything of the second, because two servers can answer two players in a different order. So a scenario in which one player waits for what the other did has to await that first.
 
 When a scenario changes, or the add-on moves on to a newer engine:
 
