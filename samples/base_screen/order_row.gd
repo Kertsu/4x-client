@@ -18,6 +18,7 @@ func _init(client: FourXClient, order_name: String) -> void:
 	_client = client
 
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_cost.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_missing.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_button.text = order_name
 	_button.pressed.connect(_on_pressed)

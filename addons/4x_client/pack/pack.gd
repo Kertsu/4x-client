@@ -101,6 +101,11 @@ func _init(source: PackSource) -> void:
 	)
 
 
+## Only one perk of a group runs at a time. One that the pack doesn't have is a group of its own.
+func perk_group_of(item_id: String) -> String:
+	return items[item_id].group if item_id in items and items[item_id].group else item_id
+
+
 ## A kind that is one object. Empty when the pack doesn't have it.
 func _read_settings(source: PackSource, kind: String) -> JsonRecord:
 	var settings: Variant = source.read_kind(kind, problems)

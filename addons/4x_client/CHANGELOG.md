@@ -15,5 +15,6 @@ The first version. Played through against 4x-engine at commit `fd8ebd6`.
 - Ask for the quests, how far the player is and how many rewards wait, and claim them with `client.quests`. The base also has what the server pays by itself at the end of a day or a week.
 - Ask for the map around the base with `client.map`: other players' bases, hostile armies with their reward, and places to gather from, for any area a camera shows.
 - Ask for the roles of the pack, what they give and which one the player has, and choose one.
-- Listen for finished jobs, a changed base, and the connection going away and coming back.
+- Use perks, one at a time: ask which ones are running and for how long, what they give, and which one the next would end. The queues they give count until the moment they end.
+- Listen for finished jobs, perks that ended, a changed base, and the connection going away and coming back.
 - Run on a fake server inside the game, in any state you want to see, with one player or several side by side who see each other on the map.

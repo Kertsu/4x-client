@@ -11,16 +11,17 @@ const ScriptedConnection := preload("res://tests/support/scripted_connection.gd"
 var clock: HandClock
 var connection: ScriptedConnection
 var keeper: BaseKeeper
-## The jobs it told, by id.
+## The jobs it told, by id, and the perks, by their item.
 var told: Array[String]
 
 
 func before_each() -> void:
 	clock = HandClock.new()
 	connection = ScriptedConnection.new()
-	keeper = BaseKeeper.new(Courier.new(connection, clock), clock)
+	keeper = BaseKeeper.new(Courier.new(connection, clock), clock, Callable(), _group_of)
 	told = []
 	keeper.job_finished.connect(_note)
+	keeper.perk_ended.connect(func(perk: FourXPerk) -> void: told.append(perk.item_id))
 
 
 ## Both orders are for three guards. The first still trains, so the second one is what has ended.
@@ -133,6 +134,62 @@ func test_knows_a_research_it_ordered_by_another_level() -> void:
 	assert_eq(told, [])
 
 
+## Such as a shield, when the player attacks somebody. No game can do that through the client yet,
+## and neither can the fake server.
+func test_tells_a_perk_that_ended_before_its_time_and_when_that_was() -> void:
+	keeper.adopt(_answer({"perks": [BaseViews.perk("shield", -10, 600)]}))
+	var ends: Array[int] = []
+	keeper.perk_ended.connect(func(perk: FourXPerk) -> void: ends.append(perk.ends_ms))
+	keeper.adopt(_answer({"perks": [BaseViews.perk("small tent", 0, 600)]}))
+	keeper.adopt(_answer({}))
+
+	assert_eq(told, ["shield", "small tent"])
+	assert_eq(ends, [BaseViews.AS_OF_MS, BaseViews.AS_OF_MS], "they don't end in the future")
+
+
+func test_does_not_tell_a_perk_that_another_one_of_its_group_replaced() -> void:
+	keeper.adopt(_answer({"perks": [BaseViews.perk("small tent", -10, 600)]}))
+	keeper.adopt(_answer({"perks": [BaseViews.perk("big tent", 0, 900)]}))
+	keeper.adopt(_answer({"perks": [BaseViews.perk("big tent", 0, 900)]}))
+	assert_eq(told, [])
+
+	# The next one began at the very moment at which this one ended by itself.
+	var next := BaseViews.perk("big tent", 900, 990)
+	keeper.adopt(_answer({"asOf": "2027-01-15T08:15:00.000Z", "perks": [next]}))
+	assert_eq(told, ["big tent"])
+
+
+## The answer to the order came so late that the first perk would be over too by then.
+func test_does_not_tell_a_perk_that_was_replaced_a_while_ago() -> void:
+	keeper.adopt(_answer({"perks": [BaseViews.perk("small tent", -10, 5)]}))
+	var perks := [BaseViews.perk("big tent", 3, 900)]
+	keeper.adopt(_answer({"asOf": "2027-01-15T08:00:30.000Z", "perks": perks}))
+
+	assert_eq(told, [])
+
+
+## A pack that was changed can have put two that are running in one group.
+func test_a_perk_that_began_long_ago_replaces_nothing() -> void:
+	var small := BaseViews.perk("small tent", -10, 20)
+	var big := BaseViews.perk("big tent", -20, 600)
+	keeper.adopt(_answer({"perks": [big, small]}))
+	keeper.adopt(_answer({"asOf": "2027-01-15T08:00:30.000Z", "perks": [big]}))
+
+	assert_eq(told, ["small tent"])
+
+
+func test_tells_jobs_and_perks_in_the_order_they_ended() -> void:
+	var build := BaseViews.build("build", "hall", 2, 5)
+	var training := BaseViews.training("training", "guard", 3, 20)
+	var fields := {"buildQueue": [build], "trainingQueue": [training]}
+	keeper.adopt(_answer(fields.merged({"perks": [BaseViews.perk("shield", -10, 10)]})))
+	clock.advance(10)
+	assert_eq(told, ["build", "shield"])
+	keeper.adopt(_answer({"asOf": "2027-01-15T08:00:30.000Z"}))
+
+	assert_eq(told, ["build", "shield", "training"])
+
+
 func test_says_when_it_can_not_read_the_answer_to_an_order() -> void:
 	keeper.adopt(_answer({}))
 	var results: Array[FourXResult] = []
@@ -217,6 +274,19 @@ func test_things_move_on_when_a_job_is_gone_or_an_order_is_decided() -> void:
 	assert_eq(moves.size(), 2)
 
 
+## The server counts perks when they are used, and not when they end.
+func test_nothing_moves_on_when_a_perk_ends() -> void:
+	var moves: Array[bool] = []
+	keeper.adopt(_answer({"perks": [BaseViews.perk("shield", -10, 5)]}))
+	keeper.moved_on.connect(func() -> void: moves.append(true))
+	clock.advance(5)
+	assert_eq(told, ["shield"])
+	connection.answer(200, _view_after(5))
+	clock.advance(70)
+
+	assert_eq(moves, [])
+
+
 func test_reads_the_base_again_when_the_server_may_have_paid() -> void:
 	_keep_with_payments_every(60)
 	keeper.adopt(_answer({}))
@@ -242,6 +312,10 @@ func test_reads_once_more_when_the_answer_is_from_before_the_payment() -> void:
 	assert_eq(connection.sent.size(), 1)
 	clock.advance(0.1)
 	assert_eq(connection.sent.size(), 2)
+
+
+func _group_of(item_id: String) -> String:
+	return "tents" if item_id.ends_with("tent") else item_id
 
 
 func _note(job: FourXJob) -> void:

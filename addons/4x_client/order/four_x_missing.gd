@@ -12,6 +12,8 @@ extends RefCounted
 ## [br]- [code]BAD_REQUEST[/code]: [member id] is the unit or item, [member needed] how many were
 ## asked for and [member available] the most the server takes in one order. It takes no fewer
 ## than 1. For a slot below 0, [member id] is the building and [member needed] the slot.
+## [br]- [code]INVALID_COUNT[/code]: [member id] is a perk, [member needed] how many were asked for
+## and [member available] is 1, because a perk is used one at a time.
 ## [br]- [code]UNKNOWN_SLOT[/code]: [member id] is the building, [member needed] the slot asked for
 ## and [member available] how many the pack has. The first one is 0.
 ## [br]- [code]QUEUE_BUSY[/code], [code]TRAINING_BUSY[/code], [code]RESEARCH_BUSY[/code]:

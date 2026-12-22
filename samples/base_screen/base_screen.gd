@@ -69,6 +69,7 @@ func _play_on(connection: FourXConnection) -> void:
 	_client.build_finished.connect(_on_build_finished)
 	_client.training_finished.connect(_on_training_finished)
 	_client.research_finished.connect(_on_research_finished)
+	_client.perk_ended.connect(_on_perk_ended)
 	_client.daily_reward.changed.connect(_redraw)
 	_client.quests.changed.connect(_redraw)
 	_client.connection_lost.connect(_tell.bind("The connection is gone."))
@@ -130,6 +131,10 @@ func _on_research_finished(job: FourXResearch) -> void:
 	_tell("Research of %s reached level %d." % [job.research_id, job.level])
 
 
+func _on_perk_ended(perk: FourXPerk) -> void:
+	_tell("The %s doesn't work any more." % perk.item_id)
+
+
 ## One row for each resource, role, item, unit and research in the game's pack, and for each
 ## building the base may have.
 func _add_rows() -> void:
@@ -186,7 +191,7 @@ func _redraw() -> void:
 		return
 
 	_status.text = "Online" if _client.is_online() else "No connection. Trying again…"
-	_jobs.text = Wording.running_jobs(_client)
+	_jobs.text = Wording.all_running(_client)
 	for resource_id: String in _resource_labels:
 		_resource_labels[resource_id].text = Wording.resource(_client, resource_id)
 	if _daily_reward_row:

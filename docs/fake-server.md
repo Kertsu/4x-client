@@ -26,6 +26,7 @@ Set it up before signing in, or change it while playing, with calls such as `Cli
 | Days in a row, with today's reward waiting     | `set_streak(6)`                                                               |
 | A quest with something to claim                | `set_quest_points("daily-work", 0, 3)`, or `set_level()` for one about levels |
 | A job about to end                             | `add_build("hall", 5)`, `add_training("guard", 10, 5)`: they end in 5 seconds |
+| A perk about to end                            | `add_perk("second-builder", 5)`                                               |
 | Research about to end                          | `add_research("archery", 5)`                                                  |
 | Other players on the map                       | `add_player("Ada")`, or at a tile: `add_player("Ada", Vector2i(4, 0))`        |
 | What a player shows of themselves              | `set_profile(id, "avatar", "frame", "motto", "TAG")`                          |
@@ -58,4 +59,4 @@ It decides by the engine's rules and answers with the engine's codes, for everyt
 
 Quests count what the client can do: builds, training, research, items, daily rewards and claims of quests. A step that counts anything else, such as a march or a VIP level, stays where it is.
 
-It doesn't have what the client can't show or change yet, such as VIP levels and points, what research and roles give besides the number of queues, or troops on the map: nobody gathers there or fights unless you say so with the calls above. A pack that has them still loads.
+It doesn't have what the client can't show or change yet, such as VIP levels and points, what research, roles and perks give besides the number of queues, or troops on the map: nobody gathers there or fights unless you say so with the calls above. A pack that has them still loads.

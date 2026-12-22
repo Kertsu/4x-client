@@ -5,6 +5,7 @@ const BaseState := preload("../base/base_state.gd")
 const BuildingLevel := preload("../pack/building_level.gd")
 const OrderRules := preload("../order/order_rules.gd")
 const Pack := preload("../pack/pack.gd")
+const QueueLimits := preload("../order/queue_limits.gd")
 const UnitDefinition := preload("../pack/unit_definition.gd")
 
 ## Most units the engine takes in one order.
@@ -32,10 +33,9 @@ static func missing(
 
 	var unit := pack.units[unit_id]
 	var running := _running_in(pack, base, unit.trained_in, now_ms)
-	if running >= base.training_queues:
-		entries.append(
-			FourXMissing.new("TRAINING_BUSY", unit.trained_in, running, base.training_queues)
-		)
+	var queues := QueueLimits.trainings(pack, base, now_ms)
+	if running >= queues:
+		entries.append(FourXMissing.new("TRAINING_BUSY", unit.trained_in, running, queues))
 
 	var built := _built_levels(pack, base, unit, now_ms)
 	var capacity := _capacity_of(built)

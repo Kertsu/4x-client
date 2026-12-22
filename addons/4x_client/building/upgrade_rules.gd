@@ -5,6 +5,7 @@ const BaseState := preload("../base/base_state.gd")
 const BuildingLevel := preload("../pack/building_level.gd")
 const OrderRules := preload("../order/order_rules.gd")
 const Pack := preload("../pack/pack.gd")
+const QueueLimits := preload("../order/queue_limits.gd")
 
 
 ## Of the slot's next level. Nothing at the last one.
@@ -32,8 +33,9 @@ static func missing(
 
 	var entries: Array[FourXMissing] = []
 	var running := base.builds_at(now_ms)
-	if running.size() >= base.build_queues:
-		entries.append(FourXMissing.new("QUEUE_BUSY", "", running.size(), base.build_queues))
+	var queues := QueueLimits.builds(pack, base, now_ms)
+	if running.size() >= queues:
+		entries.append(FourXMissing.new("QUEUE_BUSY", "", running.size(), queues))
 	var ordered := FourXBuild.new("", 0, building_id, slot, 0)
 	if running.any(func(build: FourXBuild) -> bool: return build.is_like(ordered)):
 		entries.append(FourXMissing.new("ALREADY_QUEUED", building_id))

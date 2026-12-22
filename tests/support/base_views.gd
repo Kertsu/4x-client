@@ -23,6 +23,7 @@ const EMPTY := {
 	"units": {},
 	"items": {},
 	"research": {},
+	"perks": [],
 	"queueLimits": {"build": 1, "training": 1, "research": 1},
 }
 
@@ -56,6 +57,14 @@ static func research(id: String, research_id: String, level: int, seconds: float
 		"id": id,
 		"researchId": research_id,
 		"targetLevel": level,
+		"endsAt": IsoTime.from_unix_ms(AS_OF_MS + int(seconds * 1000)),
+	}
+
+
+static func perk(item_id: String, started_seconds: float, seconds: float) -> Dictionary:
+	return {
+		"itemId": item_id,
+		"startedAt": IsoTime.from_unix_ms(AS_OF_MS + int(started_seconds * 1000)),
 		"endsAt": IsoTime.from_unix_ms(AS_OF_MS + int(seconds * 1000)),
 	}
 

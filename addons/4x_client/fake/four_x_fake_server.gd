@@ -200,6 +200,12 @@ func add_research(research_id: String, seconds: float) -> void:
 	)
 
 
+## Lets a perk work for [param seconds] from now on, without spending one. Like using it, this ends
+## the one of its group.
+func add_perk(item_id: String, seconds: float) -> void:
+	_change(func(base: FakeBase) -> void: base.start_perk(item_id, _now_ms(), _ms_in(seconds)))
+
+
 ## Puts another player's base on the map, to see what a game shows of others, and gives its id. It
 ## only stands there. For a player who does something, connect a second [FourXClient].
 ##
@@ -489,8 +495,10 @@ func _use_item(base: FakeBase, item_id: String, body: Dictionary) -> Answer:
 	var item := _pack.items[item_id]
 	base.pay({}, {item_id: 1}, count)
 	base.credit(item.resources, count)
-	if job:
+	if item.effect == FourXItem.SPEED_UP:
 		base.speed_up(job.id, item.seconds * count)
+	elif item.effect == FourXItem.PERK:
+		base.start_perk(item_id, _now_ms(), _ms_in(item.seconds))
 	base.note(Fact.new("item.used", _now_ms(), {"itemId": item_id, "count": count}))
 	return null
 
@@ -567,6 +575,7 @@ func _refuse_for(missing: FourXMissing) -> Answer:
 			"UNKNOWN_ROLE",
 			"BAD_REQUEST",
 			"INVALID_TARGET",
+			"INVALID_COUNT",
 		]
 	)
 	return _refuse(

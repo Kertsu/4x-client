@@ -1,4 +1,6 @@
 [
     { "id": "food-crate", "effect": { "type": "resources", "amounts": { "food": 150 } } },
-    { "id": "speed-up", "effect": { "type": "speedup", "seconds": 10, "queue": "any" } }
+    { "id": "speed-up", "effect": { "type": "speedup", "seconds": 10, "queue": "any" } },
+    { "id": "second-builder", "effect": { "type": "perk", "seconds": 120, "group": "builders", "grants": { "buildQueues": 1 } } },
+    { "id": "foreman", "effect": { "type": "perk", "seconds": 45, "group": "builders", "grants": { "buildQueues": 2, "researchQueues": 1 } } }
 ]

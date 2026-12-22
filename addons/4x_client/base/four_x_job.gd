@@ -1,19 +1,15 @@
 @abstract class_name FourXJob
-extends RefCounted
+extends FourXTimed
 ## Something the base is busy with until a set moment. [method FourXClient.time_left] says how long
 ## still.
 
 ## The server's id. Empty for a job that was over before the server could say anything about it.
 var id: String
 
-## When it ends by the server's clock, in Unix milliseconds. The phone's clock may say otherwise. A
-## speed-up brings the end forward, and only a job that you ask for after it has the new one.
-var ends_ms: int
-
 
 func _init(job_id: String, job_ends_ms: int) -> void:
+	super(job_ends_ms)
 	id = job_id
-	ends_ms = job_ends_ms
 
 
 ## The engine's name for jobs of this kind: [code]build[/code], [code]training[/code] or

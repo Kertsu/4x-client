@@ -71,7 +71,18 @@ func test_reads_the_whole_pack_the_engine_reads() -> void:
 	assert_eq(pack.units.keys(), ["guard", "archer", "carrier", "lookout"])
 	assert_eq(
 		pack.items.keys(),
-		["permit", "food-crate", "speed-up", "build-speed-up", "training-speed-up", "builder"]
+		[
+			"permit",
+			"food-crate",
+			"speed-up",
+			"build-speed-up",
+			"training-speed-up",
+			"builder",
+			"foreman",
+			"shield",
+			"war-drum",
+			"medal",
+		]
 	)
 
 

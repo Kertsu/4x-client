@@ -37,6 +37,7 @@ var research: Dictionary[String, int] = {}
 var builds: Array[FourXBuild] = []
 var trainings: Array[FourXTraining] = []
 var researches: Array[FourXResearch] = []
+var perks: Array[FourXPerk] = []
 ## Null before the first daily reward.
 var streak: FakeStreak
 var quests: FakeQuests
@@ -94,6 +95,7 @@ func settled_to(now_ms: int) -> FakeBase:
 		settled._finish(job)
 
 	settled._go_on_until(now_ms)
+	settled.perks = perks.filter(func(perk: FourXPerk) -> bool: return perk.ends_ms > now_ms)
 	return settled
 
 
@@ -133,6 +135,15 @@ func speed_up(job_id: String, seconds: int) -> void:
 ## Something happened to the base. Everything that counts such things hears of it here.
 func note(fact: Fact) -> void:
 	quests.count(self, fact)
+
+
+## Lets a perk work from `starts_ms` on. It takes the place of the one of its group, also of itself.
+func start_perk(item_id: String, starts_ms: int, ends_ms: int) -> void:
+	var group := _pack.perk_group_of(item_id)
+	perks = perks.filter(
+		func(perk: FourXPerk) -> bool: return _pack.perk_group_of(perk.item_id) != group
+	)
+	perks.append(FourXPerk.new(item_id, starts_ms, ends_ms))
 
 
 ## Gives what `reward` promises, as far as the stores have room for it. Items always fit. What it
@@ -197,6 +208,7 @@ func _to_exact_view() -> Dictionary:
 		"items": items,
 		"research": research,
 		"researchQueue": researches.map(_research_to_view),
+		"perks": perks.map(_perk_to_view),
 		"queueLimits": _queue_limits(),
 	}
 
@@ -229,6 +241,14 @@ func _research_to_view(job: FourXResearch) -> Dictionary:
 	}
 
 
+func _perk_to_view(perk: FourXPerk) -> Dictionary:
+	return {
+		"itemId": perk.item_id,
+		"startedAt": IsoTime.from_unix_ms(perk.started_ms),
+		"endsAt": IsoTime.from_unix_ms(perk.ends_ms),
+	}
+
+
 func _queue_limits() -> Dictionary:
 	var sources: Array[Dictionary] = [_pack.grants]
 	for level: BuildingLevel in Economy.built(_pack, levels):
@@ -237,6 +257,9 @@ func _queue_limits() -> Dictionary:
 		sources.append(level.grants)
 	if role in _pack.roles:
 		sources.append(_pack.roles[role].grants)
+	for perk: FourXPerk in perks:
+		if perk.item_id in _pack.items:
+			sources.append(_pack.items[perk.item_id].grants)
 
 	return {
 		"build": Grants.total(sources, Grants.BUILD_QUEUES),
@@ -271,6 +294,7 @@ func _copy() -> FakeBase:
 	copy.builds = builds.duplicate()
 	copy.trainings = trainings.duplicate()
 	copy.researches = researches.duplicate()
+	copy.perks = perks.duplicate()
 	copy.streak = streak
 	copy.quests = quests.copy()
 	copy._pack = _pack

@@ -7,20 +7,30 @@ extends RefCounted
 const RESOURCES := "resources"
 ## It ends a running job [member seconds] sooner.
 const SPEED_UP := "speedup"
+## It works for [member seconds], and gives [member grants] while it does.
+const PERK := "perk"
 
+const Grants := preload("grants.gd")
 const JsonRecord := preload("../shared/json_record.gd")
 
 const ANY_QUEUE := "any"
 
 var id: String
-## [constant RESOURCES], [constant SPEED_UP], or the engine's word for something this version of the
-## add-on can't do yet, such as [code]perk[/code]. See [method is_supported].
+## [constant RESOURCES], [constant SPEED_UP], [constant PERK], or the engine's word for something
+## this version of the add-on can't do yet, such as [code]drop[/code]. See [method is_supported].
 var effect: String
 ## What one of them gives, by resource id. The base takes no more than its stores have room for.
 ## Empty for any other effect.
 var resources: Dictionary[String, float] = {}
-## How much sooner one of them ends a job. 0 for any other effect.
+## How much sooner one of them ends a job, or how long a perk works. 0 for any other effect.
 var seconds: int
+## What a perk lets the base do more of while it works, by the engine's names, such as
+## [code]buildQueues[/code]. Empty for a perk that only gives what the add-on doesn't show yet, such
+## as strength in fights, and for any other effect.
+var grants: Dictionary[String, int] = {}
+## Only one perk of a group works at a time. A perk without one in the pack has its own id here, and
+## any other effect has none. [method FourXClient.perk_replaced_by] says what that means right now.
+var group: String
 
 ## The engine's name for the jobs that a speed-up works on, or `ANY_QUEUE`.
 var _queue: String
@@ -35,13 +45,17 @@ func _init(entry: JsonRecord) -> void:
 	elif effect == SPEED_UP:
 		seconds = details.whole_number("seconds")
 		_queue = details.text("queue")
+	elif effect == PERK:
+		seconds = details.whole_number("seconds")
+		grants = Grants.of(details)
+		group = details.text("group", id)
 
 
 ## Whether [method FourXClient.use_item] can use it. The base can have other items too. They can be
 ## shown, and orders can cost them. A speed-up only for jobs the client doesn't have yet, such as
 ## healing, counts as supported, but there is no job that it [method works_on].
 func is_supported() -> bool:
-	return effect in [RESOURCES, SPEED_UP]
+	return effect in [RESOURCES, SPEED_UP, PERK]
 
 
 ## Whether it is a speed-up for the jobs in [param queue]. A job says which one that is:

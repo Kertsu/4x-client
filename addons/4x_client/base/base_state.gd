@@ -23,7 +23,7 @@ var map_world_id: String
 var place: Rect2i
 ## Empty before the player chose one.
 var role: String
-## Jobs that may run at once. Training counts per building.
+## Jobs that may run at once with the perks of that moment. Training counts per building.
 var build_queues: int
 var training_queues: int
 var research_queues: int
@@ -41,6 +41,7 @@ var _research: Dictionary[String, int] = {}
 var _builds: Array[FourXBuild] = []
 var _trainings: Array[FourXTraining] = []
 var _researches: Array[FourXResearch] = []
+var _perks: Array[FourXPerk] = []
 
 
 ## Reads a base view, the engine's answer to everything about a base.
@@ -102,6 +103,12 @@ static func of(view: JsonRecord) -> BaseState:
 				job.whole_number("targetLevel")
 			)
 		)
+	for perk: JsonRecord in view.records("perks", []):
+		state._perks.append(
+			FourXPerk.new(
+				perk.text("itemId"), perk.moment_ms("startedAt"), perk.moment_ms("endsAt")
+			)
+		)
 
 	return state
 
@@ -115,11 +122,39 @@ func jobs() -> Array[FourXJob]:
 	return all
 
 
+## Every perk in the answer, also one that has ended since.
+func perks() -> Array[FourXPerk]:
+	return _perks.duplicate()
+
+
+## Everything in the answer that ends at a set moment, also what has ended since.
+func timed() -> Array[FourXTimed]:
+	var all: Array[FourXTimed] = []
+	all.append_array(jobs())
+	all.append_array(_perks)
+	return all
+
+
 ## The job with this id, also when it has ended since. Null when the answer doesn't have it.
 func find_job(job_id: String) -> FourXJob:
 	for job: FourXJob in jobs():
 		if job.id == job_id:
 			return job
+
+	return null
+
+
+## The same job or perk as this answer has it, or null. A perk that was used again is still the same
+## one here.
+func find_current(earlier: FourXTimed) -> FourXTimed:
+	if earlier is FourXJob:
+		var job: FourXJob = earlier
+		return find_job(job.id)
+
+	var used: FourXPerk = earlier
+	for perk: FourXPerk in _perks:
+		if perk.item_id == used.item_id:
+			return perk
 
 	return null
 
@@ -136,6 +171,10 @@ func trainings_at(now_ms: int) -> Array[FourXTraining]:
 
 func researches_at(now_ms: int) -> Array[FourXResearch]:
 	return _researches.filter(func(job: FourXResearch) -> bool: return job.ends_ms > now_ms)
+
+
+func perks_at(now_ms: int) -> Array[FourXPerk]:
+	return _perks.filter(func(perk: FourXPerk) -> bool: return perk.ends_ms > now_ms)
 
 
 ## Goes up to the storage limit and down to zero. What was above the limit already, stays.
@@ -210,6 +249,16 @@ func next_job_end_after(now_ms: int) -> int:
 	for job: FourXJob in jobs():
 		if job.ends_ms > now_ms:
 			next_ms = mini(next_ms, job.ends_ms)
+
+	return next_ms
+
+
+## The first moment after `now_ms` at which a job or a perk ends, or `NEVER_MS`.
+func next_end_after(now_ms: int) -> int:
+	var next_ms := next_job_end_after(now_ms)
+	for perk: FourXPerk in _perks:
+		if perk.ends_ms > now_ms:
+			next_ms = mini(next_ms, perk.ends_ms)
 
 	return next_ms
 

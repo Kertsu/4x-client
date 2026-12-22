@@ -17,7 +17,7 @@ static func resource(client: FourXClient, resource_id: String) -> String:
 	)
 
 
-static func running_jobs(client: FourXClient) -> String:
+static func all_running(client: FourXClient) -> String:
 	var lines: PackedStringArray = []
 	for build: FourXBuild in client.builds():
 		lines.append("%s: %s" % [job(build), time(client.time_left(build))])
@@ -25,6 +25,9 @@ static func running_jobs(client: FourXClient) -> String:
 		lines.append("%s: %s" % [job(training), time(client.time_left(training))])
 	for research: FourXResearch in client.researches():
 		lines.append("%s: %s" % [job(research), time(client.time_left(research))])
+
+	for perk: FourXPerk in client.perks():
+		lines.append("%s works for %s" % [perk.item_id, time(client.time_left(perk))])
 
 	return "nothing" if lines.is_empty() else "\n".join(lines)
 
@@ -46,13 +49,20 @@ static func building(building_id: String, slot: int) -> String:
 	return "%s %d" % [building_id, slot + 1] if slot > 0 else building_id
 
 
-## What using `count` of an item does, and how much of that would be lost.
+## What using `count` of an item does, and how much of that or of a running perk would be lost.
 static func effect(client: FourXClient, item: FourXItem, count: int, target: FourXJob) -> String:
 	if item.effect == FourXItem.SPEED_UP:
 		var seconds := item.seconds * count
 		var text := "Ends a job %s sooner" % time(seconds)
 		var wasted := seconds - client.time_left(target) if target else 0.0
 		return "%s, %s too much" % [text, time(wasted)] if wasted > 0 else text
+
+	if item.effect == FourXItem.PERK:
+		var perk := client.perk_replaced_by(item.id)
+		var end := ""
+		if perk:
+			end = ", and ends %s with %s left" % [perk.item_id, time(client.time_left(perk))]
+		return "Gives %s for %s%s" % [grants(item.grants), time(item.seconds), end]
 
 	var parts: PackedStringArray = []
 	for resource_id: String in item.resources:

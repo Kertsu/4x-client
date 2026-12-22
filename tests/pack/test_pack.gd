@@ -315,7 +315,6 @@ func test_knows_what_an_item_does() -> void:
 func test_has_items_it_can_not_use() -> void:
 	var effects := {
 		"points": {"type": "vipPoints", "amount": 5},
-		"banner": {"type": "perk", "seconds": 60, "modifiers": [{"stat": "attack"}]},
 		"face": {"type": "unlock", "avatar": "first"},
 		"chest": {"type": "drop", "drop": "common"},
 		"wand": {"type": "magic", "seconds": "forever", "amounts": 3, "queue": null},
@@ -329,19 +328,45 @@ func test_has_items_it_can_not_use() -> void:
 		assert_false(items[item_id].works_on("build"))
 
 
+func test_knows_what_a_perk_gives_and_for_how_long() -> void:
+	var grants := {"buildQueues": 1, "marches": 2}
+	var kinds := {
+		"banner": {"type": "perk", "seconds": 60, "modifiers": [{"stat": "attack"}]},
+		"builder": {"type": "perk", "seconds": 5, "group": "builders", "grants": grants},
+		"crate": {"type": "resources", "amounts": {"food": 5}},
+	}
+	var pack := _pack_with(kinds)
+
+	assert_true(pack.items["banner"].is_supported())
+	assert_false(pack.items["banner"].works_on("build"))
+	assert_eq(pack.items["banner"].seconds, 60)
+	assert_eq(pack.items["banner"].grants, {})
+	assert_eq(pack.items["builder"].grants, grants)
+	assert_eq(pack.items["banner"].group, "banner")
+	assert_eq(pack.items["crate"].grants, {})
+	assert_eq(pack.items["crate"].group, "")
+	assert_eq(pack.perk_group_of("builder"), "builders")
+	assert_eq(pack.perk_group_of("banner"), "banner", "a group of its own")
+	assert_eq(pack.perk_group_of("gone from the pack"), "gone from the pack")
+
+
 func test_has_no_items_unless_it_says_so() -> void:
 	assert_eq(Pack.new(PackInMemory.new(GOOD)).items.size(), 0)
 
 
 ## A good pack with items that have these effects, by id.
 func _items_with(effects: Dictionary) -> Dictionary[String, FourXItem]:
+	return _pack_with(effects).items
+
+
+func _pack_with(effects: Dictionary) -> Pack:
 	var items: Array[Dictionary] = []
 	for item_id: String in effects:
 		items.append({"id": item_id, "effect": effects[item_id]})
 	var pack := Pack.new(PackInMemory.new(GOOD.merged({"items": items})))
 
 	assert_eq(pack.problems, [])
-	return pack.items
+	return pack
 
 
 ## A permanent quest with a step of each kind.
