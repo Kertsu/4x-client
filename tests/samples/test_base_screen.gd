@@ -85,6 +85,18 @@ func test_opens_a_crate_and_speeds_a_job_up() -> void:
 	assert_string_contains(_texts_in("%Items"), "speed-up, 4 here")
 
 
+func test_chooses_a_role_for_good() -> void:
+	await _until(func() -> bool: return _text_of("%Status") == "Online")
+	assert_true(_is_on_screen("%Role", "Gives +1 builds at once"))
+	assert_true(_is_on_screen("%Role", "Gives +1 researches at once"))
+
+	_press_in("%Role", 0)
+	await _until(func() -> bool: return _is_on_screen("%Role", "mason, yours"))
+	assert_true(_is_on_screen("%Role", "scholar"))
+	_press_in("%Role", 1)
+	await _until(func() -> bool: return _text_of("%News").contains("ROLE_ALREADY_CHOSEN"))
+
+
 func test_gives_the_daily_reward_and_the_next_one_a_day_later() -> void:
 	await _until(func() -> bool: return _texts_in("%DailyReward").contains("Waiting: 50 food"))
 	assert_true(_texts_in("%DailyReward").contains("Days in a row: 0"))

@@ -32,6 +32,7 @@ var items: Dictionary[String, FourXItem] = {}
 var research: Dictionary[String, ResearchDefinition] = {}
 var quests: Dictionary[String, QuestDefinition] = {}
 var encounters: Dictionary[String, EncounterDefinition] = {}
+var roles: Dictionary[String, FourXRole] = {}
 
 ## What every base may do before anything adds to it, by the engine's names.
 var grants: Dictionary[String, int]
@@ -75,6 +76,9 @@ func _init(source: PackSource) -> void:
 	for entry: JsonRecord in _read_quests(source):
 		var quest := QuestDefinition.new(entry)
 		quests[quest.id] = quest
+	for entry: JsonRecord in _read_entries(source, "roles", []):
+		var role := FourXRole.new(entry)
+		roles[role.id] = role
 
 	grants = Grants.of(_read_settings(source, "base"))
 	grants.merge(Grants.DEFAULTS)

@@ -28,6 +28,7 @@ const ItemRules := preload("../item/item_rules.gd")
 const Pack := preload("../pack/pack.gd")
 const PackSource := preload("../pack/pack_source.gd")
 const ResearchRules := preload("../research/research_rules.gd")
+const RoleRules := preload("../role/role_rules.gd")
 const SystemClock := preload("../time/system_clock.gd")
 const TrainingRules := preload("../training/training_rules.gd")
 const UpgradeRules := preload("../building/upgrade_rules.gd")
@@ -146,6 +147,11 @@ func set_items(item_id: String, count: int) -> void:
 ## isn't part of the fake server.
 func set_research(research_id: String, level: int) -> void:
 	_change(func(base: FakeBase) -> void: base.research[research_id] = level)
+
+
+## Makes [param role_id] the player's role, also when they have one. Empty takes it away again.
+func set_role(role_id: String) -> void:
+	_change(func(base: FakeBase) -> void: base.role = role_id)
 
 
 ## Makes [param days] daily rewards in a row the player's streak, the last one claimed yesterday. So
@@ -377,7 +383,7 @@ func _list_bases(player: FakePlayer) -> Answer:
 ## `steps` is the path under the base.
 func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray) -> Answer:
 	var order := steps[0]
-	var done := FOUND if order == "items" else CREATED
+	var done := FOUND if order in ["items", "role"] else CREATED
 	if request.key in player.results:
 		return _give(player.results[request.key])
 	if request.key in player.done_keys:
@@ -404,6 +410,9 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 			refusal = _start_research(settled, research_id)
 		"items":
 			refusal = _use_item(settled, steps[1], body)
+		"role":
+			var role_id: String = body.roleId
+			refusal = _choose_role(settled, role_id)
 		"sign-in":
 			refusal = _claim_daily_reward(player, settled, request.key)
 		"quests":
@@ -497,6 +506,16 @@ func _find_target(base: BaseState, body: Dictionary) -> FourXJob:
 	return job if job and job.queue() == target.queue else null
 
 
+## Null when it is the player's.
+func _choose_role(base: FakeBase, role_id: String) -> Answer:
+	var missing := RoleRules.missing(_pack, base.to_state(), role_id)
+	if not missing.is_empty():
+		return _refuse_for(missing[0])
+
+	base.role = role_id
+	return null
+
+
 ## Null when it was given.
 func _claim_daily_reward(player: FakePlayer, base: FakeBase, key: String) -> Answer:
 	var problem := FakeStreak.problem(_pack, base, _now_ms())
@@ -545,6 +564,7 @@ func _refuse_for(missing: FourXMissing) -> Answer:
 			"UNKNOWN_UNIT",
 			"UNKNOWN_RESEARCH",
 			"UNKNOWN_ITEM",
+			"UNKNOWN_ROLE",
 			"BAD_REQUEST",
 			"INVALID_TARGET",
 		]

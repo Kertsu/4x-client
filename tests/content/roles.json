@@ -1,0 +1,8 @@
+[
+    { "id": "mason", "grants": { "marches": 1, "buildQueues": 1, "trainingQueues": 1 } },
+    {
+        "id": "raider",
+        "modifiers": [{ "stat": "atk", "percent": 50, "when": "attacking" }],
+        "effects": [{ "type": "load", "percent": 10 }]
+    }
+]

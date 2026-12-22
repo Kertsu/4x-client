@@ -23,6 +23,8 @@ extends RefCounted
 ## research.
 ## [br]- [code]INVALID_TARGET[/code], [code]UNKNOWN_ITEM[/code],
 ## [constant FourXResult.ITEM_NOT_SUPPORTED]: [member id] is the item.
+## [br]- [code]UNKNOWN_ROLE[/code], [code]ROLE_ALREADY_CHOSEN[/code]: [member id] is the role asked
+## for.
 
 var reason: String
 var id: String

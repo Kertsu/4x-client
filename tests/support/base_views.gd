@@ -14,6 +14,7 @@ const EMPTY := {
 	"mapWorldId": "world-1",
 	"position": {"x": 4, "y": 6},
 	"size": 2,
+	"role": null,
 	"resources": {},
 	"buildings": {},
 	"buildQueue": [],

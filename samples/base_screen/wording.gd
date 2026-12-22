@@ -63,6 +63,20 @@ static func effect(client: FourXClient, item: FourXItem, count: int, target: Fou
 	return "Gives %s" % "; ".join(parts)
 
 
+## What a role or an item lets the base do more of, by the engine's names for it.
+static func grants(given: Dictionary[String, int]) -> String:
+	var names := {
+		"buildQueues": "builds at once",
+		"trainingQueues": "trainings at once",
+		"researchQueues": "researches at once",
+	}
+	var parts: PackedStringArray = []
+	for grant: String in given:
+		parts.append("%+d %s" % [given[grant], names.get(grant, grant)])
+
+	return "nothing this screen can show" if parts.is_empty() else ", ".join(parts)
+
+
 static func end_of_session(reason: String) -> String:
 	match reason:
 		"signed-in-elsewhere", "session-cap":
@@ -141,6 +155,8 @@ static func missing(entries: Array[FourXMissing]) -> String:
 				parts.append("a %s" % entry.id)
 			"INVALID_TARGET":
 				parts.append("a job to speed up")
+			"ROLE_ALREADY_CHOSEN":
+				parts.append("you have a role, and it is for good")
 			_:
 				parts.append(entry.reason)
 

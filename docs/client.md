@@ -130,6 +130,23 @@ var enough := ceili(Client.time_left(build) / speed_up.seconds)
 
 The engine has more kinds of items: perks, VIP points, drops and cosmetics. The client can't use them yet. A pack that has them loads, the items are in `item_ids()` and counted, and orders can cost them. But `is_supported()` is false, and `use_item()` gives `ITEM_NOT_SUPPORTED` without asking the server, so nothing is spent.
 
+## Choose a role
+
+A role is a class that a player picks once, for good: the server can't change it later. So show what each one gives, and let the player confirm it:
+
+```gdscript
+for role_id in Client.role_ids():
+	show_role(role_id, Client.find_role(role_id).grants)    # such as {"buildQueues": 1}
+
+Client.role()                         # "" before they chose
+Client.missing_for_role("mason")      # empty when it can be chosen
+await Client.choose_role("mason")
+```
+
+`grants` are capacities, by the engine's names, and they add up. The client counts `buildQueues`, `trainingQueues` and `researchQueues` in what it says about orders from the moment the role is chosen. Everything else a role gives works on the server and [isn't shown yet](#what-it-doesnt-do-yet).
+
+What a role is called and how it reads to a player is the game's own, by its id. A pack without roles gives no ids.
+
 ## Listen
 
 ```gdscript
@@ -233,7 +250,7 @@ Client.map.is_known(area)         # false until all of the area was read once
 - Send anything to a place on the map, tell how long the way there takes, or show the map of another world.
 - Tell that only a rally can fight an army on the map, or what a rally gets for it. The content pack has `rallyOnly` and `rallyReward` for that.
 - Items other than crates of resources and speed-ups. See [above](#use-items).
-- What research improves in fights, on marches and in an alliance. The server counts it, but the client doesn't show it.
+- What research and roles improve in fights, on marches and in an alliance. The server counts it, but the client doesn't show it. `grants` has the number for some of it, such as `marches`, and nothing for the rest: a role that only makes units stronger can be chosen, and its `grants` are empty.
 - Tell what the server paid for quests by itself. It files a report about it, and the client has no reports yet.
 - VIP points in a daily reward. The base gets them, but the client doesn't tell.
 - Keep the player's secret safe enough for a released game, or take the player along to a new phone. See [installing](installing.md#in-the-game).

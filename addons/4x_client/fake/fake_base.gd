@@ -26,6 +26,8 @@ var id := Uuid.random()
 ## The world whose map it stands on, and the tile there where it starts.
 var world_id := ""
 var tile := Vector2i.ZERO
+## Empty before the player chose one.
+var role := ""
 var amounts: Dictionary[String, float] = {}
 ## By building and slot, like in the base view.
 var levels: Dictionary[String, PackedInt32Array] = {}
@@ -176,12 +178,17 @@ func _to_exact_view() -> Dictionary:
 	for building_id: String in levels:
 		buildings[building_id] = Array(levels[building_id])
 
+	var chosen_role: Variant = null
+	if role:
+		chosen_role = role
+
 	return {
 		"id": id,
 		"asOf": IsoTime.from_unix_ms(_as_of_ms),
 		"mapWorldId": world_id,
 		"position": {"x": tile.x, "y": tile.y},
 		"size": _pack.map.base_size,
+		"role": chosen_role,
 		"resources": resources,
 		"buildings": buildings,
 		"buildQueue": builds.map(_build_to_view),
@@ -228,6 +235,8 @@ func _queue_limits() -> Dictionary:
 		sources.append(level.grants)
 	for level: ResearchLevel in _finished_research():
 		sources.append(level.grants)
+	if role in _pack.roles:
+		sources.append(_pack.roles[role].grants)
 
 	return {
 		"build": Grants.total(sources, Grants.BUILD_QUEUES),
@@ -253,6 +262,7 @@ func _copy() -> FakeBase:
 	copy.id = id
 	copy.world_id = world_id
 	copy.tile = tile
+	copy.role = role
 	copy.amounts = amounts.duplicate()
 	copy.levels = levels.duplicate()
 	copy.units = units.duplicate()

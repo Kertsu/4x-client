@@ -143,6 +143,11 @@ func test_knows_where_it_stands() -> void:
 	assert_eq(base.place, Rect2i(8, 3, 3, 3))
 
 
+func test_has_no_role_before_one_is_chosen() -> void:
+	assert_eq(BaseViews.state({}).role, "")
+	assert_eq(BaseViews.state({"role": "mason"}).role, "mason")
+
+
 func test_knows_when_the_next_job_ends() -> void:
 	var base := (
 		BaseViews

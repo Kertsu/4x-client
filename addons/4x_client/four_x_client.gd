@@ -60,6 +60,7 @@ const PackSource := preload("pack/pack_source.gd")
 const PartKeeper := preload("part/part_keeper.gd")
 const QuestResets := preload("quest/quest_resets.gd")
 const ResearchRules := preload("research/research_rules.gd")
+const RoleRules := preload("role/role_rules.gd")
 const SessionFiles := preload("session/session_files.gd")
 const SessionMemory := preload("session/session_memory.gd")
 const SessionStore := preload("session/session_store.gd")
@@ -198,10 +199,20 @@ func item_ids() -> Array[String]:
 	return _ids_of(_pack.items)
 
 
+## Every role of the pack, in the pack's order. Empty for a game without roles.
+func role_ids() -> Array[String]:
+	return _ids_of(_pack.roles)
+
+
 ## What an item does, to show it and to say what of it would be lost. Null for one the pack doesn't
 ## have.
 func find_item(item_id: String) -> FourXItem:
 	return _pack.items.get(item_id)
+
+
+## What a role gives, to show it before the player picks one. Null for one the pack doesn't have.
+func find_role(role_id: String) -> FourXRole:
+	return _pack.roles.get(role_id)
 
 
 ## What the base has now. It goes up to the storage limit and down to zero. The server rounds its
@@ -246,6 +257,11 @@ func research_level_of(research_id: String) -> int:
 ## How many of an item the base has.
 func items_of(item_id: String) -> int:
 	return _base().items_of(item_id)
+
+
+## The player's role. Empty before they chose one.
+func role() -> String:
+	return _base().role
 
 
 ## The running builds, oldest first.
@@ -324,6 +340,15 @@ func missing_for_item(item_id: String, count: int = 1, job: FourXJob = null) -> 
 		return [FourXMissing.new(FourXResult.NOT_SIGNED_IN)]
 
 	return ItemRules.missing(_pack, _base(), item_id, count, job, _now_ms())
+
+
+## Everything that stands in the way of choosing a role. Empty when it can be chosen. The first
+## entry has the reason the server would give.
+func missing_for_role(role_id: String) -> Array[FourXMissing]:
+	if not is_signed_in():
+		return [FourXMissing.new(FourXResult.NOT_SIGNED_IN)]
+
+	return RoleRules.missing(_pack, _base(), role_id)
 
 
 ## Starts the next level of a building. For a [param slot] that is still empty, that is building it.
@@ -405,6 +430,16 @@ func use_item(item_id: String, count: int = 1, job: FourXJob = null) -> FourXRes
 	if job and job.id:
 		body["target"] = {"queue": job.queue(), "jobId": job.id}
 	return await _give_order("items/%s/use" % item_id.uri_encode(), body)
+
+
+## Makes a role the player's. It is for good: the server has no way to change it later. So let the
+## player confirm it.
+##
+## Refusals, besides those of every order (see [method upgrade]):
+## [br]- [code]UNKNOWN_ROLE[/code]: the server's pack has no such role.
+## [br]- [code]ROLE_ALREADY_CHOSEN[/code]: the player has one, also when it is this one.
+func choose_role(role_id: String) -> FourXResult:
+	return await _give_order("role", {"roleId": role_id})
 
 
 ## An order is a path under the base, its body, and the job it starts, if any. Resending, refusals

@@ -142,6 +142,17 @@ func test_has_one_queue_of_each_kind_unless_it_says_otherwise() -> void:
 	assert_eq(pack.grants, {"buildQueues": 3, "trainingQueues": 1, "researchQueues": 2})
 
 
+func test_has_roles_with_what_they_grant() -> void:
+	assert_eq(Pack.new(PackInMemory.new(GOOD)).roles.size(), 0)
+
+	var roles := [{"id": "raider"}, {"id": "mason", "grants": {"buildQueues": 1, "marches": 2}}]
+	var pack := Pack.new(PackInMemory.new(GOOD.merged({"roles": roles})))
+	assert_eq(pack.problems, [])
+	assert_eq(pack.roles.keys(), ["raider", "mason"])
+	assert_eq(pack.roles["raider"].grants, {})
+	assert_eq(pack.roles["mason"].grants, {"buildQueues": 1, "marches": 2})
+
+
 func test_reads_every_grant_that_is_a_number() -> void:
 	var grants := {"marches": 2, "buildQueues": 1, "banners": {"red": 1}}
 	var level := {"buildSeconds": 1, "grants": grants}
