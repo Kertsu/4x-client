@@ -8,6 +8,7 @@ const FakeBase := preload("fake_base.gd")
 const IsoTime := preload("../shared/iso_time.gd")
 const JsonRecord := preload("../shared/json_record.gd")
 const Pack := preload("../pack/pack.gd")
+const ResearchLevel := preload("../pack/research_level.gd")
 const Uuid := preload("../shared/uuid.gd")
 
 const MS_PER_SECOND := 1000
@@ -24,6 +25,7 @@ var items: Dictionary[String, int] = {}
 var research: Dictionary[String, int] = {}
 var builds: Array[FourXBuild] = []
 var trainings: Array[FourXTraining] = []
+var researches: Array[FourXResearch] = []
 
 var _pack: Pack
 ## When everything above was like this.
@@ -51,6 +53,7 @@ func settled_to(now_ms: int) -> FakeBase:
 	var due: Array[FourXJob] = []
 	due.append_array(builds)
 	due.append_array(trainings)
+	due.append_array(researches)
 	due = due.filter(func(job: FourXJob) -> bool: return job.ends_ms <= now_ms)
 	due.sort_custom(
 		func(left: FourXJob, right: FourXJob) -> bool: return left.ends_ms < right.ends_ms
@@ -80,7 +83,7 @@ func credit(gain: Dictionary[String, float], count: int) -> void:
 
 ## Lets a running job end sooner, but no earlier than now. If that is now, it has ended.
 func speed_up(job_id: String, seconds: int) -> void:
-	for job: FourXJob in builds + trainings:
+	for job: FourXJob in builds + trainings + researches:
 		if job.id == job_id:
 			job.ends_ms = maxi(_as_of_ms, job.ends_ms - seconds * MS_PER_SECOND)
 			if job.ends_ms == _as_of_ms:
@@ -129,6 +132,7 @@ func _to_exact_view() -> Dictionary:
 		"trainingQueue": trainings.map(_training_to_view),
 		"items": items,
 		"research": research,
+		"researchQueue": researches.map(_research_to_view),
 		"queueLimits": _queue_limits(),
 	}
 
@@ -151,13 +155,43 @@ func _training_to_view(training: FourXTraining) -> Dictionary:
 	}
 
 
+func _research_to_view(job: FourXResearch) -> Dictionary:
+	return {
+		"id": job.id,
+		"researchId": job.research_id,
+		"targetLevel": job.level,
+		"endsAt": IsoTime.from_unix_ms(job.ends_ms),
+	}
+
+
 func _queue_limits() -> Dictionary:
-	var limits := {"build": _pack.build_queues, "training": _pack.training_queues}
+	var limits := {
+		"build": _pack.build_queues,
+		"training": _pack.training_queues,
+		"research": _pack.research_queues,
+	}
 	for level: BuildingLevel in Economy.built(_pack, levels):
 		limits.build += level.build_queues
 		limits.training += level.training_queues
+		limits.research += level.research_queues
+	for level: ResearchLevel in _finished_research():
+		limits.build += level.build_queues
+		limits.training += level.training_queues
+		limits.research += level.research_queues
 
 	return limits
+
+
+## The current level of every research that has one.
+func _finished_research() -> Array[ResearchLevel]:
+	var found: Array[ResearchLevel] = []
+	for research_id: String in _pack.research:
+		var current: int = research.get(research_id, 0)
+		var level := _pack.research[research_id].find_level(current)
+		if level:
+			found.append(level)
+
+	return found
 
 
 func _copy() -> FakeBase:
@@ -170,6 +204,7 @@ func _copy() -> FakeBase:
 	copy.research = research.duplicate()
 	copy.builds = builds.duplicate()
 	copy.trainings = trainings.duplicate()
+	copy.researches = researches.duplicate()
 	copy._pack = _pack
 	copy._as_of_ms = _as_of_ms
 	return copy
@@ -190,3 +225,7 @@ func _finish(job: FourXJob) -> void:
 		var training: FourXTraining = job
 		units[training.unit_id] = units.get(training.unit_id, 0) + training.count
 		trainings.erase(training)
+	elif job is FourXResearch:
+		var finished: FourXResearch = job
+		research[finished.research_id] = finished.level
+		researches.erase(finished)

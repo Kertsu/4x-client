@@ -15,10 +15,11 @@ const EMPTY := {
 	"buildings": {},
 	"buildQueue": [],
 	"trainingQueue": [],
+	"researchQueue": [],
 	"units": {},
 	"items": {},
 	"research": {},
-	"queueLimits": {"build": 1, "training": 1},
+	"queueLimits": {"build": 1, "training": 1, "research": 1},
 }
 
 
@@ -38,6 +39,15 @@ static func build(id: String, building_id: String, level: int, seconds: float) -
 	return {
 		"id": id,
 		"buildingId": building_id,
+		"targetLevel": level,
+		"endsAt": IsoTime.from_unix_ms(AS_OF_MS + int(seconds * 1000)),
+	}
+
+
+static func research(id: String, research_id: String, level: int, seconds: float) -> Dictionary:
+	return {
+		"id": id,
+		"researchId": research_id,
 		"targetLevel": level,
 		"endsAt": IsoTime.from_unix_ms(AS_OF_MS + int(seconds * 1000)),
 	}

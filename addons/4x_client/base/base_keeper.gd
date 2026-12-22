@@ -75,6 +75,10 @@ func adopt(answer: Answer, ordered: FourXJob = null) -> String:
 	var finished := _find_gone(newer)
 	if ordered and not _has_started(ordered, newer):
 		ordered.ends_ms = newer.as_of_ms
+		var research := ordered as FourXResearch
+		if research:
+			# The level before it can have ended after the order was given.
+			research.level = newer.research_level_at(research.research_id, newer.as_of_ms)
 		finished.append(ordered)
 
 	_server_clock.learn(newer.as_of_ms, answer.sent_ticks_ms, answer.received_ticks_ms)

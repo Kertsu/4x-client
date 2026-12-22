@@ -96,6 +96,17 @@ func test_a_build_that_has_ended_is_out_of_the_way() -> void:
 	assert_eq(UpgradeRules.missing(pack, base, "barracks", NOW_MS + 60_000).size(), 0)
 
 
+func test_research_that_has_ended_meets_a_requirement() -> void:
+	view["buildings"]["hall"] = [2]
+	view["research"] = {}
+	view["researchQueue"] = [BaseViews.research("r1", "archery", 1, 60)]
+	assert_eq(_reasons("hall"), ["PREREQUISITE_NOT_MET"])
+
+	var base := BaseViews.state(view)
+	assert_eq(UpgradeRules.missing(pack, base, "hall", NOW_MS + 59_999).size(), 1)
+	assert_eq(UpgradeRules.missing(pack, base, "hall", NOW_MS + 60_000).size(), 0)
+
+
 func test_nothing_comes_after_the_last_level() -> void:
 	view["buildings"]["hall"] = [3]
 	assert_eq(_reasons("hall"), ["MAX_LEVEL_REACHED"])

@@ -21,6 +21,7 @@ var as_of_ms: int
 ## Jobs that may run at once. Training counts per building.
 var build_queues: int
 var training_queues: int
+var research_queues: int
 
 var _amounts: Dictionary[String, float] = {}
 ## `INF` for a resource without a limit.
@@ -33,6 +34,7 @@ var _research: Dictionary[String, int] = {}
 ## Oldest first.
 var _builds: Array[FourXBuild] = []
 var _trainings: Array[FourXTraining] = []
+var _researches: Array[FourXResearch] = []
 
 
 ## Reads a base view, the engine's answer to everything about a base.
@@ -44,6 +46,7 @@ static func of(view: JsonRecord) -> BaseState:
 	var limits := view.record("queueLimits")
 	state.build_queues = limits.whole_number("build")
 	state.training_queues = limits.whole_number("training")
+	state.research_queues = limits.whole_number("research", 0)
 
 	var resources := view.record("resources")
 	for resource_id: String in resources.names():
@@ -60,7 +63,7 @@ static func of(view: JsonRecord) -> BaseState:
 
 	state._units = view.whole_numbers("units")
 	state._items = view.whole_numbers("items")
-	state._research = view.whole_numbers("research")
+	state._research = view.whole_numbers("research", {})
 
 	for job: JsonRecord in view.records("buildQueue"):
 		state._builds.append(
@@ -80,6 +83,15 @@ static func of(view: JsonRecord) -> BaseState:
 				job.whole_number("count")
 			)
 		)
+	for job: JsonRecord in view.records("researchQueue", []):
+		state._researches.append(
+			FourXResearch.new(
+				job.text("id"),
+				job.moment_ms("endsAt"),
+				job.text("researchId"),
+				job.whole_number("targetLevel")
+			)
+		)
 
 	return state
 
@@ -89,6 +101,7 @@ func jobs() -> Array[FourXJob]:
 	var all: Array[FourXJob] = []
 	all.append_array(_builds)
 	all.append_array(_trainings)
+	all.append_array(_researches)
 	return all
 
 
@@ -109,6 +122,10 @@ func trainings_at(now_ms: int) -> Array[FourXTraining]:
 	return _trainings.filter(
 		func(training: FourXTraining) -> bool: return training.ends_ms > now_ms
 	)
+
+
+func researches_at(now_ms: int) -> Array[FourXResearch]:
+	return _researches.filter(func(job: FourXResearch) -> bool: return job.ends_ms > now_ms)
 
 
 ## Goes up to the storage limit and down to zero. What was above the limit already, stays.
@@ -152,8 +169,13 @@ func items_of(item_id: String) -> int:
 	return _items.get(item_id, 0)
 
 
-func research_level_of(research_id: String) -> int:
-	return _research.get(research_id, 0)
+func research_level_at(research_id: String, now_ms: int) -> int:
+	var level: int = _research.get(research_id, 0)
+	for job: FourXResearch in _researches:
+		if job.research_id == research_id and job.ends_ms <= now_ms:
+			level = job.level
+
+	return level
 
 
 ## The first moment after `now_ms` at which a job ends, or `NEVER_MS`.

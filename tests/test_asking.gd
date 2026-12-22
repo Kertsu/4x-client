@@ -128,6 +128,60 @@ func test_the_finished_level_counts_before_the_server_was_asked() -> void:
 	assert_eq(client.builds().size(), 0)
 
 
+func test_finished_research_counts_before_the_server_was_asked() -> void:
+	await client.sign_in()
+	assert_eq(client.research_ids(), ["archery", "logistics", "fletching", "counting"])
+	assert_eq(client.research_level_of("archery"), 0)
+
+	await client.research("archery")
+	line.is_cut = true
+	clock.advance(60)
+	assert_eq(client.research_level_of("archery"), 1)
+	assert_eq(client.researches(), [])
+	assert_eq(client.cost_of_research("archery").seconds, 90)
+	assert_eq(
+		reasons(client.missing_for_research("archery")),
+		["PREREQUISITE_NOT_MET", "INSUFFICIENT_ITEMS"]
+	)
+	assert_eq(client.missing_for_research("fletching").size(), 1)
+
+
+func test_a_level_that_adds_queues_brings_them_with_the_next_read() -> void:
+	server.set_research("archery", 1)
+	server.set_research("logistics", 1)
+	server.add_build("hall", 600)
+	server.add_build("farm", 600)
+	await client.sign_in()
+	await client.research("logistics")
+	line.is_cut = true
+	clock.advance(30)
+	assert_eq(client.research_level_of("logistics"), 2)
+	assert_eq(reasons(client.missing_for_upgrade("signpost")), ["QUEUE_BUSY"])
+
+	line.is_cut = false
+	clock.advance(15)
+	assert_eq(reasons(client.missing_for_upgrade("signpost")), [])
+
+
+func test_a_game_without_research_has_none() -> void:
+	var kinds := {
+		"resources": [{"id": "food", "defaultStorage": 100}],
+		"buildings": [{"id": "hall", "levels": [{"buildSeconds": 1}]}],
+	}
+	var pack := PackInMemory.new(kinds)
+	client = FourXClient.new(FourXFakeServer.new(pack, clock), pack, null, clock)
+	add_child_autofree(client)
+	var result := await client.sign_in()
+
+	assert_true(result.ok)
+	assert_eq(client.research_ids(), [])
+	assert_eq(client.researches(), [])
+	assert_eq(client.research_level_of("archery"), 0)
+	assert_eq(reasons(client.missing_for_research("archery")), ["UNKNOWN_RESEARCH"])
+	assert_eq((await client.research("archery")).reason, "UNKNOWN_RESEARCH")
+	assert_eq(reasons(client.missing_for_upgrade("hall")), [])
+
+
 func test_a_resource_without_a_limit_has_endless_room() -> void:
 	await client.sign_in()
 	assert_eq(client.storage_of("gems"), INF)
@@ -140,6 +194,9 @@ func test_gives_prices_and_everything_that_is_missing() -> void:
 	assert_eq(client.cost_of_upgrade("barracks").resources, {"wood": 60})
 	assert_eq(client.cost_of_upgrade("barracks").seconds, 15)
 	assert_eq(reasons(client.missing_for_upgrade("barracks")), [])
+	assert_eq(client.cost_of_research("archery").resources, {"food": 40})
+	assert_eq(client.cost_of_research("archery").seconds, 60)
+	assert_eq(reasons(client.missing_for_research("archery")), [])
 	assert_eq(client.cost_of_training("archer", 2).resources, {"food": 60, "wood": 25})
 	assert_eq(
 		reasons(client.missing_for_training("archer", 12)),

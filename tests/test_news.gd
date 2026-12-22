@@ -35,6 +35,39 @@ func test_tells_finished_training_once_when_it_ends() -> void:
 	assert_eq(client.units_of("guard"), 3)
 
 
+func test_tells_finished_research_once_when_it_ends() -> void:
+	await client.research("archery")
+	clock.advance(59.9)
+	assert_eq(finished(), [])
+
+	clock.advance(0.1)
+	assert_eq(finished(), ["archery 1"])
+	assert_eq(client.research_level_of("archery"), 1)
+	clock.advance(3600)
+	assert_eq(finished(), ["archery 1"])
+
+
+func test_tells_research_once_that_ended_without_a_connection() -> void:
+	await client.research("archery")
+	line.is_cut = true
+	clock.advance(60)
+	assert_eq(finished(), ["archery 1"])
+
+	line.is_cut = false
+	clock.advance(60)
+	assert_eq(finished(), ["archery 1"])
+
+
+func test_tells_research_once_that_ended_while_the_phone_was_asleep() -> void:
+	await client.research("archery")
+	let_phone_sleep(3600)
+	client.notification(NOTIFICATION_APPLICATION_RESUMED)
+	assert_eq(finished(), ["archery 1"])
+
+	clock.advance(60)
+	assert_eq(finished(), ["archery 1"])
+
+
 func test_the_base_has_changed_by_the_time_a_job_is_told() -> void:
 	var levels: Array[int] = []
 	client.build_finished.connect(
@@ -53,19 +86,21 @@ func test_tells_jobs_in_the_order_they_end() -> void:
 	await client.upgrade("sawmill")
 	await client.upgrade("storehouse")
 	await client.train("guard", 3)
+	await client.research("archery")
 	clock.advance(60)
 
-	assert_eq(finished(), ["storehouse 1", "3 guard", "sawmill 1"])
+	assert_eq(finished(), ["storehouse 1", "3 guard", "sawmill 1", "archery 1"])
 
 
 func test_tells_jobs_in_the_order_they_ended_while_the_phone_was_asleep() -> void:
 	await client.upgrade("sawmill")
 	await client.upgrade("storehouse")
 	await client.train("guard", 3)
+	await client.research("archery")
 	let_phone_sleep(60)
 	client.notification(NOTIFICATION_APPLICATION_RESUMED)
 
-	assert_eq(finished(), ["storehouse 1", "3 guard", "sawmill 1"])
+	assert_eq(finished(), ["storehouse 1", "3 guard", "sawmill 1", "archery 1"])
 
 
 func test_tells_a_job_that_ends_without_a_connection_once() -> void:
@@ -123,6 +158,17 @@ func test_tells_a_job_that_was_over_before_its_order_was_answered() -> void:
 
 	assert_eq(line.sent_to("/builds").size(), 5)
 	assert_eq(finished(), ["storehouse 1"])
+
+
+func test_tells_research_that_was_over_before_its_order_was_answered() -> void:
+	line.lost_answers = 4
+	var order := client.research.bind("logistics")
+	@warning_ignore("missing_await")
+	order.call()
+	clock.advance(60)
+
+	assert_eq(line.sent_to("/research").size(), 5)
+	assert_eq(finished(), ["logistics 1"])
 
 
 func test_tells_a_job_that_takes_no_time() -> void:

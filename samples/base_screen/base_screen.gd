@@ -7,6 +7,7 @@ extends Control
 const BuildingRow := preload("building_row.gd")
 const ItemRow := preload("item_row.gd")
 const OrderRow := preload("order_row.gd")
+const ResearchRow := preload("research_row.gd")
 const ServerPanel := preload("server_panel.gd")
 const UnitRow := preload("unit_row.gd")
 const Wording := preload("wording.gd")
@@ -33,6 +34,7 @@ var _news: PackedStringArray = []
 @onready var _items: Container = %Items
 @onready var _buildings: Container = %Buildings
 @onready var _units: Container = %Units
+@onready var _research: Container = %Research
 
 
 func _ready() -> void:
@@ -58,6 +60,7 @@ func _play_on(connection: FourXConnection) -> void:
 	_client.base_changed.connect(_redraw)
 	_client.build_finished.connect(_on_build_finished)
 	_client.training_finished.connect(_on_training_finished)
+	_client.research_finished.connect(_on_research_finished)
 	_client.connection_lost.connect(_tell.bind("The connection is gone."))
 	_client.connection_restored.connect(_tell.bind("The connection is back."))
 	_client.session_ended.connect(_on_session_ended)
@@ -111,7 +114,11 @@ func _on_training_finished(training: FourXTraining) -> void:
 	_tell("%d × %s trained." % [training.count, training.unit_id])
 
 
-## One row for each resource, item, building and unit in the game's pack.
+func _on_research_finished(job: FourXResearch) -> void:
+	_tell("Research of %s reached level %d." % [job.research_id, job.level])
+
+
+## One row for each resource, item, building, unit and research in the game's pack.
 func _add_rows() -> void:
 	for resource_id: String in _client.resource_ids():
 		var label := Label.new()
@@ -124,6 +131,8 @@ func _add_rows() -> void:
 		_add_row(BuildingRow.new(_client, building_id), _buildings)
 	for unit_id: String in _client.unit_ids():
 		_add_row(UnitRow.new(_client, unit_id), _units)
+	for research_id: String in _client.research_ids():
+		_add_row(ResearchRow.new(_client, research_id), _research)
 
 	_base.show()
 

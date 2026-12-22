@@ -2,19 +2,19 @@
 
 `FourXClient` is the only class a game has to know. Behind it, every folder has one subject and only uses the folders named here:
 
-| Folder                   | What is in it                                         | Uses                              |
-| ------------------------ | ----------------------------------------------------- | --------------------------------- |
-| `shared/`                | Results, reading JSON, ids                            |                                   |
-| `time/`                  | The clock, the time on the server, how long to wait   |                                   |
-| `pack/`                  | The game's content                                    | `shared`                          |
-| `connection/`            | Requests and answers, and sending until it is decided | `shared`, `time`                  |
-| `base/`                  | What the base is like, and keeping that true          | `shared`, `time`, `connection`    |
-| `order/`                 | What every order costs and requires                   | `base`, `pack`                    |
-| `building/`, `training/` | The rules of one order each                           | `base`, `order`, `pack`           |
-| `item/`                  | The rules for using an item                           | `shared`, `base`, `order`, `pack` |
-| `session/`               | Signing in, and remembering the player                | `shared`, `connection`            |
-| `fake/`                  | The fake server                                       | all of the above but `session`    |
-| `four_x_client.gd`       | What a game can ask, do and listen to                 | all of the above but `fake`       |
+| Folder                                | What is in it                                         | Uses                              |
+| ------------------------------------- | ----------------------------------------------------- | --------------------------------- |
+| `shared/`                             | Results, reading JSON, ids                            |                                   |
+| `time/`                               | The clock, the time on the server, how long to wait   |                                   |
+| `pack/`                               | The game's content                                    | `shared`                          |
+| `connection/`                         | Requests and answers, and sending until it is decided | `shared`, `time`                  |
+| `base/`                               | What the base is like, and keeping that true          | `shared`, `time`, `connection`    |
+| `order/`                              | What every order costs and requires                   | `base`, `pack`                    |
+| `building/`, `training/`, `research/` | The rules of one order each                           | `base`, `order`, `pack`           |
+| `item/`                               | The rules for using an item                           | `shared`, `base`, `order`, `pack` |
+| `session/`                            | Signing in, and remembering the player                | `shared`, `connection`            |
+| `fake/`                               | The fake server                                       | all of the above but `session`    |
+| `four_x_client.gd`                    | What a game can ask, do and listen to                 | all of the above but `fake`       |
 
 ## How it works
 
@@ -52,7 +52,7 @@ The same test keeps rules and state free of nodes, HTTP and files. A script may 
 
 ## Adding an order
 
-Sending again, waiting, refusals and the new base come for free. Research would take:
+Sending again, waiting, refusals and the new base come for free. Research is a good one to follow. It took:
 
 1. The order in `four_x_client.gd`: a path under the base, its body, and the job it starts. An order that starts none, such as using an item, leaves the job out.
 
@@ -62,6 +62,6 @@ Sending again, waiting, refusals and the new base come for free. Research would 
     	return await _give_order("research", {"researchId": research_id}, job)
     ```
 
-2. The job in `base/four_x_research.gd`, with what makes two of them the same and the engine's name for its queue, which lets speed-ups work on it. `base_state.gd` reads the running ones from the base, and the client gets a signal for a finished one.
-3. A `research/` folder with the rules: its cost and everything that is missing, in the order in which the engine checks it. `order/order_rules.gd` has the parts all orders share.
-4. The same in the fake server, and a scenario recorded on the real engine.
+2. The job in `base/four_x_research.gd`, with what makes two of them the same and the engine's name for its queue, which lets speed-ups work on it. `base_state.gd` reads the running ones from the base, and counts one that has ended as done. The client has a list of them and a signal for a finished one.
+3. A `research/` folder with the rules: its cost and everything that is missing, in the order in which the engine checks it. `order/order_rules.gd` has the parts all orders share, and `pack/` reads what the rules need.
+4. The same in the fake server, and scenarios recorded on the real engine.

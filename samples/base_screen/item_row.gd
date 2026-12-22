@@ -52,7 +52,8 @@ func _chosen_job() -> FourXJob:
 ## one has ended, none is chosen, so that a late tap doesn't speed up another job.
 func _list_jobs() -> void:
 	var running: Array[FourXJob] = []
-	for job: FourXJob in _client.builds() as Array + _client.trainings() as Array:
+	var jobs := _client.builds() as Array + _client.trainings() as Array
+	for job: FourXJob in jobs + _client.researches() as Array:
 		if _item.works_on(job.queue()):
 			running.append(job)
 	if _ids_of(running) == _ids_of(_jobs):

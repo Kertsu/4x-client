@@ -27,13 +27,31 @@ func test_finds_levels_by_their_number() -> void:
 	assert_null(hall.find_level(3))
 
 
+func test_finds_the_levels_of_research() -> void:
+	var levels := [
+		{"researchSeconds": 1, "cost": {"food": 5}},
+		{"researchSeconds": 2, "grants": {"researchQueues": 1}},
+	]
+	var kinds := GOOD.merged({"research": [{"id": "archery", "tab": "army", "levels": levels}]})
+	var pack := Pack.new(PackInMemory.new(kinds))
+	var archery := pack.research["archery"]
+
+	assert_eq(pack.problems, [])
+	assert_null(archery.find_level(0))
+	assert_eq(archery.find_level(1).cost, {"food": 5.0})
+	assert_eq(archery.find_level(1).research_queues, 0)
+	assert_eq(archery.find_level(2).research_seconds, 2)
+	assert_eq(archery.find_level(2).research_queues, 1)
+	assert_null(archery.find_level(3))
+
+
 func test_has_one_queue_of_each_kind_unless_it_says_otherwise() -> void:
 	var pack := Pack.new(PackInMemory.new(GOOD))
-	assert_eq([pack.build_queues, pack.training_queues], [1, 1])
+	assert_eq([pack.build_queues, pack.training_queues, pack.research_queues], [1, 1, 1])
 
-	var kinds := GOOD.merged({"base": {"grants": {"buildQueues": 3}}})
+	var kinds := GOOD.merged({"base": {"grants": {"buildQueues": 3, "researchQueues": 2}}})
 	pack = Pack.new(PackInMemory.new(kinds))
-	assert_eq([pack.build_queues, pack.training_queues], [3, 1])
+	assert_eq([pack.build_queues, pack.training_queues, pack.research_queues], [3, 1, 2])
 
 
 func test_skips_what_it_does_not_know() -> void:

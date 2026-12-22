@@ -10,6 +10,6 @@
         "trainCost": { "food": 30, "planks": 10 },
         "trainSeconds": 5,
         "trainedIn": "barracks",
-        "requires": [{ "buildingId": "barracks", "level": 2 }]
+        "requires": [{ "buildingId": "barracks", "level": 2 }, { "researchId": "archery", "level": 1 }]
     }
 ]

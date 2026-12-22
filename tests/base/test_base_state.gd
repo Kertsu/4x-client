@@ -66,6 +66,43 @@ func test_a_job_counts_from_the_moment_it_ends() -> void:
 	assert_eq(base.units_at("guard", _after(90)), 15)
 
 
+func test_research_counts_from_the_moment_it_ends() -> void:
+	var base := (
+		BaseViews
+		. state(
+			{
+				"research": {"archery": 1, "fletching": 1},
+				"researchQueue":
+				[
+					BaseViews.research("r1", "archery", 2, 60),
+					BaseViews.research("r2", "logistics", 1, 90)
+				],
+			}
+		)
+	)
+
+	assert_eq(base.research_level_at("archery", _after(59.999)), 1)
+	assert_eq(base.researches_at(_after(59.999)).size(), 2)
+	assert_eq(base.research_level_at("archery", _after(60)), 2)
+	assert_eq(base.researches_at(_after(60)).size(), 1)
+	assert_eq(base.research_level_at("logistics", _after(60)), 0)
+	assert_eq(base.research_level_at("fletching", _after(60)), 1)
+	assert_eq(base.jobs().size(), 2)
+
+
+func test_reads_a_base_without_research() -> void:
+	var view := BaseViews.EMPTY.duplicate(true)
+	view.erase("research")
+	view.erase("researchQueue")
+	view["queueLimits"] = {"build": 1, "training": 1}
+	var problems: Array[String] = []
+	var base := BaseState.of(JsonRecord.of(view, "", problems))
+
+	assert_eq(problems, [])
+	assert_eq(base.researches_at(_after(0)), [])
+	assert_eq(base.research_queues, 0)
+
+
 func test_knows_when_the_next_job_ends() -> void:
 	var base := (
 		BaseViews
@@ -73,12 +110,14 @@ func test_knows_when_the_next_job_ends() -> void:
 			{
 				"buildQueue": [BaseViews.build("b1", "hall", 2, 60)],
 				"trainingQueue": [BaseViews.training("t1", "guard", 5, 30)],
+				"researchQueue": [BaseViews.research("r1", "archery", 1, 45)],
 			}
 		)
 	)
 
 	assert_eq(base.next_job_end_after(_after(0)), _after(30))
-	assert_eq(base.next_job_end_after(_after(30)), _after(60))
+	assert_eq(base.next_job_end_after(_after(30)), _after(45))
+	assert_eq(base.next_job_end_after(_after(45)), _after(60))
 	assert_eq(base.next_job_end_after(_after(60)), BaseState.NEVER_MS)
 
 
@@ -130,6 +169,7 @@ func test_what_it_has_never_heard_of_is_nothing() -> void:
 	assert_eq(base.storage_of("gems"), 0.0)
 	assert_eq(base.rate_of("gems"), 0.0)
 	assert_eq(base.level_at("hall", _after(0)), 0)
+	assert_eq(base.research_level_at("archery", _after(0)), 0)
 	assert_eq(base.units_at("guard", _after(0)), 0)
 
 
