@@ -4,8 +4,11 @@ extends RefCounted
 const BaseState := preload("../base/base_state.gd")
 const BuildingLevel := preload("../pack/building_level.gd")
 const Economy := preload("economy.gd")
+const Fact := preload("fact.gd")
 const FakeBase := preload("fake_base.gd")
+const FakeQuests := preload("fake_quests.gd")
 const FakeStreak := preload("fake_streak.gd")
+const GamePeriod := preload("../time/game_period.gd")
 const IsoTime := preload("../shared/iso_time.gd")
 const JsonRecord := preload("../shared/json_record.gd")
 const Pack := preload("../pack/pack.gd")
@@ -30,6 +33,7 @@ var trainings: Array[FourXTraining] = []
 var researches: Array[FourXResearch] = []
 ## Null before the first daily reward.
 var streak: FakeStreak
+var quests: FakeQuests
 
 var _pack: Pack
 ## When everything above was like this.
@@ -41,6 +45,7 @@ static func founded(pack: Pack, now_ms: int) -> FakeBase:
 	var base := FakeBase.new()
 	base._pack = pack
 	base._as_of_ms = now_ms
+	base.quests = FakeQuests.new(pack)
 	for resource_id: String in pack.resources:
 		base.amounts[resource_id] = pack.resources[resource_id].starting
 	for building_id: String in pack.buildings:
@@ -61,14 +66,19 @@ func settled_to(now_ms: int) -> FakeBase:
 	due.append_array(trainings)
 	due.append_array(researches)
 	due = due.filter(func(job: FourXJob) -> bool: return job.ends_ms <= now_ms)
+	# Those that end at the same moment stay in this order, like on the engine.
+	var listed := due.duplicate()
 	due.sort_custom(
-		func(left: FourXJob, right: FourXJob) -> bool: return left.ends_ms < right.ends_ms
+		func(left: FourXJob, right: FourXJob) -> bool:
+			if left.ends_ms == right.ends_ms:
+				return listed.find(left) < listed.find(right)
+			return left.ends_ms < right.ends_ms
 	)
 	for job: FourXJob in due:
-		settled._produce_until(job.ends_ms)
+		settled._go_on_until(job.ends_ms)
 		settled._finish(job)
 
-	settled._produce_until(now_ms)
+	settled._go_on_until(now_ms)
 	return settled
 
 
@@ -103,6 +113,11 @@ func speed_up(job_id: String, seconds: int) -> void:
 			job.ends_ms = maxi(_as_of_ms, job.ends_ms - seconds * MS_PER_SECOND)
 			if job.ends_ms == _as_of_ms:
 				_finish(job)
+
+
+## Something happened to the base. Everything that counts such things hears of it here.
+func note(fact: Fact) -> void:
+	quests.count(self, fact)
 
 
 ## Gives what `reward` promises, as far as the stores have room for it. Items always fit. What it
@@ -233,9 +248,27 @@ func _copy() -> FakeBase:
 	copy.trainings = trainings.duplicate()
 	copy.researches = researches.duplicate()
 	copy.streak = streak
+	copy.quests = quests.copy()
 	copy._pack = _pack
 	copy._as_of_ms = _as_of_ms
 	return copy
+
+
+## Produces, and starts the quests over on the way at every new day and week.
+func _go_on_until(moment_ms: int) -> void:
+	var day_ms := quests.next_reset_ms(GamePeriod.DAILY, _as_of_ms)
+	var week_ms := quests.next_reset_ms(GamePeriod.WEEKLY, _as_of_ms)
+	while mini(day_ms, week_ms) <= moment_ms:
+		var reset_ms := mini(day_ms, week_ms)
+		_produce_until(reset_ms)
+		if day_ms == reset_ms:
+			quests.start_over(self, GamePeriod.DAILY, reset_ms)
+			day_ms = quests.next_reset_ms(GamePeriod.DAILY, reset_ms)
+		if week_ms == reset_ms:
+			quests.start_over(self, GamePeriod.WEEKLY, reset_ms)
+			week_ms = quests.next_reset_ms(GamePeriod.WEEKLY, reset_ms)
+
+	_produce_until(moment_ms)
 
 
 func _produce_until(moment_ms: int) -> void:
@@ -249,11 +282,17 @@ func _finish(job: FourXJob) -> void:
 		var build: FourXBuild = job
 		set_level(build.building_id, build.slot, build.level)
 		builds.erase(build)
+		var details := {"buildingId": build.building_id, "slot": build.slot, "level": build.level}
+		note(Fact.new("building.upgraded", job.ends_ms, details))
 	elif job is FourXTraining:
 		var training: FourXTraining = job
 		units[training.unit_id] = units.get(training.unit_id, 0) + training.count
 		trainings.erase(training)
+		var details := {"unitId": training.unit_id, "count": training.count}
+		note(Fact.new("unit.trained", job.ends_ms, details))
 	elif job is FourXResearch:
 		var finished: FourXResearch = job
 		research[finished.research_id] = finished.level
 		researches.erase(finished)
+		var details := {"researchId": finished.research_id, "level": finished.level}
+		note(Fact.new("research.completed", job.ends_ms, details))

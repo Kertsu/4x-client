@@ -14,6 +14,7 @@ extends FourXConnection
 
 const BaseState := preload("../base/base_state.gd")
 const Clock := preload("../time/clock.gd")
+const Fact := preload("fact.gd")
 const FakeBase := preload("fake_base.gd")
 const FakePlayer := preload("fake_player.gd")
 const FakeSessions := preload("fake_sessions.gd")
@@ -145,6 +146,12 @@ func set_streak(days: int) -> void:
 	)
 
 
+## Puts a step of a quest that counts at [param points], until the quest starts over. What a step
+## that asks for levels needs comes from [method set_level] and [method set_research].
+func set_quest_points(quest_id: String, step: int, points: int) -> void:
+	_change(func(base: FakeBase) -> void: base.quests.set_points(quest_id, step, points, _now_ms()))
+
+
 ## Lets an upgrade to the next level end in [param seconds], without asking what it costs or needs.
 ## It is for the first building of this kind, or for the one in [param slot].
 func add_build(building_id: String, seconds: float, slot: int = 0) -> void:
@@ -237,12 +244,25 @@ func _handle_player(player: FakePlayer, request: Request) -> Answer:
 		or not player.is_founded
 	):
 		return _refuse(NOT_FOUND, "NOT_FOUND", "base not found")
-	if request.method == Request.GET and steps[-1] == "sign-in":
-		return _give(FakeStreak.to_view(_pack, player.base, _now_ms()))
 	if request.method == Request.GET:
-		return _show_base(FOUND, player.base)
+		return _show_part(player, steps.slice(2))
 
 	return _take_order(player, request, steps.slice(2))
+
+
+## `steps` is the path under the base, empty for the base itself.
+func _show_part(player: FakePlayer, steps: PackedStringArray) -> Answer:
+	var base := player.base.settled_to(_now_ms())
+	match "/".join(steps):
+		"sign-in":
+			return _give(FakeStreak.to_view(_pack, base, _now_ms()))
+		"quests":
+			# The only question after which the engine saves the base. Amounts are added up in other
+			# pieces from there on, which can show in the last digit.
+			player.base = base
+			return _give(base.quests.to_view(base, _now_ms()))
+		_:
+			return _show(FOUND, base)
 
 
 ## The first player gets what was prepared before anybody signed in.
@@ -303,6 +323,10 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 			refusal = _use_item(settled, steps[1], body)
 		"sign-in":
 			refusal = _claim_daily_reward(player, settled, request.key)
+		"quests":
+			var step: int = body.step
+			var quest_id := steps[1].uri_decode()
+			refusal = _claim_quest(player, settled, quest_id, step, request.key)
 		_:
 			refusal = _refuse(NOT_FOUND, "Not Found", "Route POST:%s not found" % request.path)
 	if refusal:
@@ -375,6 +399,7 @@ func _use_item(base: FakeBase, item_id: String, body: Dictionary) -> Answer:
 	base.credit(item.resources, count)
 	if job:
 		base.speed_up(job.id, item.seconds * count)
+	base.note(Fact.new("item.used", _now_ms(), {"itemId": item_id, "count": count}))
 	return null
 
 
@@ -397,6 +422,22 @@ func _claim_daily_reward(player: FakePlayer, base: FakeBase, key: String) -> Ans
 		return _refuse(status, problem, "refused for the daily reward")
 
 	player.results[key] = FakeStreak.claim(_pack, base, _now_ms())
+	return null
+
+
+## Null when it was given.
+func _claim_quest(
+	player: FakePlayer, base: FakeBase, quest_id: String, step: int, key: String
+) -> Answer:
+	var problem := base.quests.problem(base, quest_id, step, _now_ms())
+	if problem:
+		var statuses := {
+			"BAD_REQUEST": BAD_REQUEST, "UNKNOWN_STEP": BAD_REQUEST, "UNKNOWN_QUEST": NOT_FOUND
+		}
+		var status: int = statuses.get(problem, CONFLICT)
+		return _refuse(status, problem, "refused for step %d of %s" % [step, quest_id])
+
+	player.results[key] = base.quests.claim(base, quest_id, step, _now_ms())
 	return null
 
 

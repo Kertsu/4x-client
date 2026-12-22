@@ -7,6 +7,7 @@ extends RefCounted
 const BuildingDefinition := preload("building_definition.gd")
 const JsonRecord := preload("../shared/json_record.gd")
 const PackSource := preload("pack_source.gd")
+const QuestDefinition := preload("quest_definition.gd")
 const ResearchDefinition := preload("research_definition.gd")
 const ResourceDefinition := preload("resource_definition.gd")
 const RewardLadder := preload("reward_ladder.gd")
@@ -14,6 +15,7 @@ const UnitDefinition := preload("unit_definition.gd")
 
 const DEFAULT_QUEUES := 1
 const DEFAULT_DAY_START := 0
+const DEFAULT_WEEK_START := "monday"
 
 ## Why the pack can't be used. Empty for a good one.
 var problems: Array[String] = []
@@ -24,6 +26,7 @@ var buildings: Dictionary[String, BuildingDefinition] = {}
 var units: Dictionary[String, UnitDefinition] = {}
 var items: Dictionary[String, FourXItem] = {}
 var research: Dictionary[String, ResearchDefinition] = {}
+var quests: Dictionary[String, QuestDefinition] = {}
 
 ## Jobs that may run at once before any building or research adds to it.
 var build_queues: int
@@ -32,6 +35,8 @@ var research_queues: int
 
 ## The hour in UTC at which a new day starts for everybody.
 var day_starts_at_hour: int
+## The day on which a new week starts, in lower case, at that same hour.
+var week_starts_on: String
 ## Null for a pack without daily rewards.
 var daily_rewards: RewardLadder
 
@@ -53,6 +58,10 @@ func _init(source: PackSource) -> void:
 		var definition := ResearchDefinition.new(entry)
 		research[definition.id] = definition
 
+	for entry: JsonRecord in _read_quests(source):
+		var quest := QuestDefinition.new(entry)
+		quests[quest.id] = quest
+
 	var grants := _read_settings(source, "base").record("grants", {})
 	build_queues = grants.whole_number("buildQueues", DEFAULT_QUEUES)
 	training_queues = grants.whole_number("trainingQueues", DEFAULT_QUEUES)
@@ -60,6 +69,7 @@ func _init(source: PackSource) -> void:
 
 	var time := _read_settings(source, "time")
 	day_starts_at_hour = time.whole_number("dayStartsAtHourUtc", DEFAULT_DAY_START)
+	week_starts_on = time.text("weekStartsOn", DEFAULT_WEEK_START)
 	var ladder: Variant = source.read_kind("signIn", problems)
 	if ladder != null:
 		daily_rewards = RewardLadder.new(JsonRecord.of(ladder, "signIn", problems))
@@ -74,3 +84,21 @@ func _read_settings(source: PackSource, kind: String) -> JsonRecord:
 func _read_entries(source: PackSource, kind: String, if_missing: Variant) -> Array[JsonRecord]:
 	var kinds := {kind: source.read_kind(kind, problems)}
 	return JsonRecord.of(kinds, "", problems).records(kind, if_missing)
+
+
+## Quests are in an object of their own, `{"quests": [...]}`. In a folder, each file can be one like
+## that too, or entries like those of any other kind.
+func _read_quests(source: PackSource) -> Array[JsonRecord]:
+	var content: Variant = source.read_kind("quests", problems)
+	if content == null:
+		return []
+	if content is not Array:
+		return JsonRecord.of(content, "quests", problems).records("quests")
+
+	var entries: Array = []
+	for part: Variant in content:
+		if part is Dictionary and "quests" in part:
+			entries.append_array(JsonRecord.of(part, "quests", problems).list("quests"))
+		else:
+			entries.append(part)
+	return JsonRecord.of({"quests": entries}, "", problems).records("quests")

@@ -69,7 +69,7 @@ Sending again, waiting, refusals and the new base come for free. Research is a g
 
 2. The job in `base/four_x_research.gd`, with what makes two of them the same and the engine's name for its queue, which lets speed-ups work on it. `base_state.gd` reads the running ones from the base, and counts one that has ended as done. The client has a list of them and a signal for a finished one.
 3. A `research/` folder with the rules: its cost and everything that is missing, in the order in which the engine checks it. `order/order_rules.gd` has the parts all orders share, and `pack/` reads what the rules need.
-4. The same in the fake server, and scenarios recorded on the real engine.
+4. The same in the fake server, and scenarios recorded on the real engine. What the engine records a fact for, `fake_base.gd` notes with the engine's name and details, so that quests count it.
 
 ## Adding a part
 

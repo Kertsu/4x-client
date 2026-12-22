@@ -2,6 +2,7 @@ extends RefCounted
 ## The days in a row that a player claimed the daily reward on the fake server, by the engine's
 ## rules.
 
+const Fact := preload("fact.gd")
 const FakeBase := preload("fake_base.gd")
 const FakeStreak := preload("fake_streak.gd")
 const GameDay := preload("../time/game_day.gd")
@@ -42,6 +43,7 @@ static func claim(pack: Pack, base: FakeBase, now_ms: int) -> Dictionary:
 	var days_so_far := _days_at(pack, base.streak, now_ms)
 	var credited := base.give(pack.daily_rewards.after(days_so_far))
 	base.streak = FakeStreak.new(days_so_far + 1, now_ms)
+	base.note(Fact.new("signIn.claimed", now_ms, {"streak": base.streak.days}))
 
 	credited["streak"] = base.streak.days
 	return credited

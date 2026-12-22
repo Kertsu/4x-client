@@ -38,6 +38,11 @@ func has(field: String) -> bool:
 	return _fields.get(field) != null
 
 
+## The value as it is, for a field that can have more than one type.
+func raw(field: String, if_missing: Variant = null) -> Variant:
+	return _read(field, if_missing)
+
+
 func text(field: String, if_missing: Variant = null) -> String:
 	var value: Variant = _read(field, if_missing)
 	if value is String:
