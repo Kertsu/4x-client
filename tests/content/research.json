@@ -37,6 +37,18 @@
                     { "researchId": "archery", "level": 1 },
                     { "researchId": "logistics", "level": 1 }
                 ]
+            },
+            {
+                "cost": { "wood": 10 },
+                "researchSeconds": 15,
+                "requires": [
+                    {
+                        "anyOf": [
+                            { "buildingId": "farm", "level": 1, "count": 3 },
+                            { "buildingId": "watchtower", "level": 2, "count": 2 }
+                        ]
+                    }
+                ]
             }
         ]
     },

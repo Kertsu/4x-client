@@ -35,10 +35,13 @@ static func resource(amount: float, cap: Variant, per_hour: float) -> Dictionary
 	return {"amount": amount, "cap": cap, "perHour": per_hour}
 
 
-static func build(id: String, building_id: String, level: int, seconds: float) -> Dictionary:
+static func build(
+	id: String, building_id: String, level: int, seconds: float, slot: int = 0
+) -> Dictionary:
 	return {
 		"id": id,
 		"buildingId": building_id,
+		"slot": slot,
 		"targetLevel": level,
 		"endsAt": IsoTime.from_unix_ms(AS_OF_MS + int(seconds * 1000)),
 	}

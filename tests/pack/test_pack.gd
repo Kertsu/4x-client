@@ -27,6 +27,22 @@ func test_finds_levels_by_their_number() -> void:
 	assert_null(hall.find_level(3))
 
 
+func test_a_building_has_one_slot_unless_it_says_otherwise() -> void:
+	var kinds := GOOD.duplicate(true)
+	var needed := {"buildingId": "hall", "level": 2, "count": 3}
+	var levels := [{"buildSeconds": 1}]
+	var slots := [{}, {"requires": [needed]}]
+	kinds["buildings"] += [{"id": "farm", "levels": levels, "slots": slots}]
+	var pack := Pack.new(PackInMemory.new(kinds))
+
+	assert_eq(pack.problems, [])
+	assert_eq(pack.buildings["hall"].slots.size(), 1)
+	assert_eq(pack.buildings["hall"].slots[0].requires, [])
+	assert_eq(pack.buildings["farm"].slots.size(), 2)
+	assert_eq(pack.buildings["farm"].slots[0].requires, [])
+	assert_eq(pack.buildings["farm"].slots[1].requires[0].any_of[0].level, 2)
+
+
 func test_finds_the_levels_of_research() -> void:
 	var levels := [
 		{"researchSeconds": 1, "cost": {"food": 5}},

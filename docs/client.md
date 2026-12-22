@@ -154,7 +154,7 @@ A **reward** is resources and items by their id. A **claim** is the result of an
 - Items other than crates of resources and speed-ups. See [above](#use-items).
 - What research improves in fights, on marches and in an alliance. The server counts it, but the client doesn't show it.
 - VIP points in a daily reward. The base gets them, but the client doesn't tell.
-- Several buildings of one kind. The engine can have them, but the client only knows the first, and an upgrade of such a building is refused with `SLOT_REQUIRED`.
+- Several buildings of one kind. All of them count, but a game can only ask for the first one and upgrade it.
 - Keep the player's secret safe enough for a released game, or take the player along to a new phone. See [installing](installing.md#in-the-game).
 - Debt after a refunded purchase. The server pays it from what comes in, so until it is paid the client counts up too early. The next read of the base puts that right.
 - A job whose order ended with `NO_ANSWER` or `SERVER_BUSY` and that was over before the base was read again isn't told. The base has its result.

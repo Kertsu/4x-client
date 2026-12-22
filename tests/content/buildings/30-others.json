@@ -30,5 +30,26 @@
     {
         "id": "monument",
         "levels": [{ "itemCost": { "permit": 1 }, "buildSeconds": 5 }]
+    },
+    {
+        "id": "watchtower",
+        "levels": [
+            {
+                "cost": { "wood": 10 },
+                "buildSeconds": 5,
+                "storage": { "planks": 100 },
+                "trainCapacity": 5,
+                "requires": [{ "buildingId": "signpost", "level": 1 }]
+            },
+            {
+                "cost": { "wood": 20 },
+                "buildSeconds": 10,
+                "storage": { "planks": 250 },
+                "trainCapacity": 12,
+                "grants": { "buildQueues": 1, "trainingQueues": 1 }
+            },
+            { "cost": { "wood": 30 }, "buildSeconds": 10, "storage": { "planks": 500 } }
+        ],
+        "slots": [{}, { "requires": [{ "buildingId": "farm", "level": 1, "count": 2 }] }]
     }
 ]

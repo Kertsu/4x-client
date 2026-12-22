@@ -17,7 +17,9 @@ const DUST := 1e-9
 const MOST_STEPS := 1000
 
 
-static func storages(pack: Pack, levels: Dictionary[String, int]) -> Dictionary[String, float]:
+static func storages(
+	pack: Pack, levels: Dictionary[String, PackedInt32Array]
+) -> Dictionary[String, float]:
 	var found: Dictionary[String, float] = {}
 	for resource_id: String in pack.resources:
 		found[resource_id] = pack.resources[resource_id].default_storage
@@ -33,7 +35,7 @@ static func storages(pack: Pack, levels: Dictionary[String, int]) -> Dictionary[
 ## A building that uses something runs fully or not at all. It stops when one of its inputs is empty
 ## and would go on falling, or when everything it makes is full and would go on rising.
 static func rates(
-	pack: Pack, levels: Dictionary[String, int], amounts: Dictionary[String, float]
+	pack: Pack, levels: Dictionary[String, PackedInt32Array], amounts: Dictionary[String, float]
 ) -> Dictionary[String, float]:
 	var limits := storages(pack, levels)
 	var running := built(pack, levels)
@@ -46,6 +48,7 @@ static func rates(
 			if level.consumption_per_hour.is_empty():
 				continue
 			if _is_starved(level, amounts, net) or _is_full(level, amounts, net, limits):
+				# Two at the same level are the same object here, and it doesn't matter which one goes.
 				running.erase(level)
 				net = _net_rates(pack, running)
 				has_stopped_one = true
@@ -57,7 +60,7 @@ static func rates(
 ## from one such moment to the next.
 static func advanced(
 	pack: Pack,
-	levels: Dictionary[String, int],
+	levels: Dictionary[String, PackedInt32Array],
 	start: Dictionary[String, float],
 	from_ms: int,
 	to_ms: int
@@ -79,14 +82,14 @@ static func advanced(
 	return amounts
 
 
-## The current level of every building that is built.
-static func built(pack: Pack, levels: Dictionary[String, int]) -> Array[BuildingLevel]:
+## The current level of every building that is built, also of several of one kind.
+static func built(pack: Pack, levels: Dictionary[String, PackedInt32Array]) -> Array[BuildingLevel]:
 	var found: Array[BuildingLevel] = []
 	for building_id: String in pack.buildings:
-		var current: int = levels.get(building_id, 0)
-		var level := pack.buildings[building_id].find_level(current)
-		if level:
-			found.append(level)
+		for current: int in levels.get(building_id, PackedInt32Array()):
+			var level := pack.buildings[building_id].find_level(current)
+			if level:
+				found.append(level)
 
 	return found
 

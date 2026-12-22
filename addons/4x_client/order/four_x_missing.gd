@@ -8,10 +8,12 @@ extends RefCounted
 ## resource or item, [member needed] what the order costs and [member available] what the base has.
 ## [br]- [code]PREREQUISITE_NOT_MET[/code]: one of [member any_of] is enough.
 ## [br]- [code]TRAINING_CAPACITY_EXCEEDED[/code]: [member id] is the building, [member needed] the
-## units asked for and [member available] the most it trains in one order.
+## units asked for and [member available] the most that all of them train in one order together.
 ## [br]- [code]BAD_REQUEST[/code]: [member id] is the unit or item, [member needed] how many were
 ## asked for and [member available] the most the server takes in one order. It takes no fewer
-## than 1.
+## than 1. For a slot below 0, [member id] is the building and [member needed] the slot.
+## [br]- [code]UNKNOWN_SLOT[/code]: [member id] is the building, [member needed] the slot asked for
+## and [member available] how many the pack has. The first one is 0.
 ## [br]- [code]QUEUE_BUSY[/code], [code]TRAINING_BUSY[/code], [code]RESEARCH_BUSY[/code]:
 ## [member needed] is the jobs that are running and [member available] how many may run at once. For
 ## training, [member id] is the building.

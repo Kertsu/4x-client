@@ -152,7 +152,7 @@ func _has_started(ordered: FourXJob, newer: BaseState) -> bool:
 func _correct_level(ordered: FourXJob, newer: BaseState) -> void:
 	if ordered is FourXBuild:
 		var build: FourXBuild = ordered
-		build.level = newer.level_at(build.building_id, newer.as_of_ms)
+		build.level = newer.level_at(build.building_id, build.slot, newer.as_of_ms)
 	elif ordered is FourXResearch:
 		var research: FourXResearch = ordered
 		research.level = newer.research_level_at(research.research_id, newer.as_of_ms)

@@ -54,16 +54,49 @@ func test_a_job_counts_from_the_moment_it_ends() -> void:
 		)
 	)
 
-	assert_eq(base.level_at("hall", _after(59.999)), 1)
+	assert_eq(base.level_at("hall", 0, _after(59.999)), 1)
 	assert_eq(base.builds_at(_after(59.999)).size(), 1)
-	assert_eq(base.level_at("hall", _after(60)), 2)
+	assert_eq(base.level_at("hall", 0, _after(60)), 2)
 	assert_eq(base.builds_at(_after(60)).size(), 0)
-	assert_eq(base.level_at("farm", _after(60)), 2)
+	assert_eq(base.level_at("farm", 0, _after(60)), 2)
 
 	assert_eq(base.units_at("guard", _after(29)), 3)
 	assert_eq(base.units_at("guard", _after(30)), 8)
 	assert_eq(base.trainings_at(_after(30)).size(), 1)
 	assert_eq(base.units_at("guard", _after(90)), 15)
+
+
+func test_every_slot_of_a_building_has_its_own_level() -> void:
+	var base := (
+		BaseViews
+		. state(
+			{
+				"buildings": {"farm": [3, 0, 1]},
+				"buildQueue":
+				[
+					BaseViews.build("b1", "farm", 1, 60, 1),
+					BaseViews.build("b2", "farm", 2, 60, 2),
+					BaseViews.build("b3", "farm", 1, 90, 4),
+				],
+			}
+		)
+	)
+
+	assert_eq(_levels(base, "farm", 59), [3, 0, 1])
+	assert_eq(_levels(base, "farm", 60), [3, 1, 2])
+	assert_eq(_levels(base, "farm", 90), [3, 1, 2, 0, 1])
+	assert_eq(_levels(base, "farm", 0), [3, 0, 1], "asking changes nothing")
+	assert_eq(base.level_at("farm", 1, _after(60)), 1)
+	assert_eq(base.level_at("farm", 2, _after(60)), 2)
+	assert_eq(base.builds_at(_after(0))[1].slot, 2)
+
+
+func test_a_slot_it_does_not_have_is_empty() -> void:
+	var base := BaseViews.state({"buildings": {"farm": [3, 2]}})
+
+	assert_eq(base.level_at("farm", 2, _after(0)), 0)
+	assert_eq(base.level_at("farm", -1, _after(0)), 0)
+	assert_eq(_levels(base, "hall", 0), [])
 
 
 func test_research_counts_from_the_moment_it_ends() -> void:
@@ -168,7 +201,7 @@ func test_what_it_has_never_heard_of_is_nothing() -> void:
 	assert_eq(base.amount_at("gems", _after(0)), 0.0)
 	assert_eq(base.storage_of("gems"), 0.0)
 	assert_eq(base.rate_of("gems"), 0.0)
-	assert_eq(base.level_at("hall", _after(0)), 0)
+	assert_eq(base.level_at("hall", 0, _after(0)), 0)
 	assert_eq(base.research_level_at("archery", _after(0)), 0)
 	assert_eq(base.units_at("guard", _after(0)), 0)
 
@@ -182,10 +215,15 @@ func test_notes_what_it_can_not_read() -> void:
 
 	assert_has(problems, "asOf should be a text")
 	assert_has(problems, "buildQueue[0].buildingId should be a text")
+	assert_has(problems, "buildQueue[0].slot should be a number")
 
 
 func _with_resource(amount: float, cap: Variant, per_hour: float) -> BaseState:
 	return BaseViews.state({"resources": {"food": BaseViews.resource(amount, cap, per_hour)}})
+
+
+func _levels(base: BaseState, building_id: String, seconds: float) -> Array:
+	return Array(base.levels_at(building_id, _after(seconds)))
 
 
 func _after(seconds: float) -> int:

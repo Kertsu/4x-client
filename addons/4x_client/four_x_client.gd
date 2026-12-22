@@ -215,7 +215,7 @@ func rate_of(resource_id: String) -> float:
 
 ## 0 for a building that isn't built yet.
 func level_of(building_id: String) -> int:
-	return _base().level_at(building_id, _now_ms())
+	return _base().level_at(building_id, 0, _now_ms())
 
 
 ## The units that are in the base.
@@ -260,7 +260,7 @@ func time_left(job: FourXJob) -> float:
 
 ## The price of the building's next level. Empty at its last one.
 func cost_of_upgrade(building_id: String) -> FourXCost:
-	return UpgradeRules.cost(_pack, _base(), building_id, _now_ms())
+	return UpgradeRules.cost(_pack, _base(), building_id, 0, _now_ms())
 
 
 ## Everything the next level still needs, so that a screen can show it at once. Empty when the
@@ -269,7 +269,7 @@ func missing_for_upgrade(building_id: String) -> Array[FourXMissing]:
 	if not is_signed_in():
 		return [FourXMissing.new(FourXResult.NOT_SIGNED_IN)]
 
-	return UpgradeRules.missing(_pack, _base(), building_id, _now_ms())
+	return UpgradeRules.missing(_pack, _base(), building_id, 0, _now_ms())
 
 
 ## The price of [param count] units, trained in one order.
@@ -330,8 +330,8 @@ func missing_for_item(item_id: String, count: int = 1, job: FourXJob = null) -> 
 ## [br]- [code]NOT_FOUND[/code]: the server doesn't know the base any more.
 ## [br]- Any other code a newer engine has.
 func upgrade(building_id: String) -> FourXResult:
-	var build := FourXBuild.new("", 0, building_id, level_of(building_id) + 1)
-	return await _give_order("builds", {"buildingId": building_id}, build)
+	var build := FourXBuild.new("", 0, building_id, 0, level_of(building_id) + 1)
+	return await _give_order("builds", {"buildingId": building_id, "slot": 0}, build)
 
 
 ## Starts training [param count] units.
