@@ -12,8 +12,8 @@ output=$(mktemp)
 trap 'rm -f "$output"' EXIT
 "$godot" --headless --path . --script addons/gut/gut_cmdln.gd "$@" 2>&1 | tee "$output"
 
-# GUT leaves out a test file it can't load, and still says that all is well.
-if grep -q "Failed to load script\|Ignoring script" "$output"; then
-    echo "Some scripts could not be loaded, so not every test ran. The first error says why." >&2
+# GUT leaves out a test it can't load or find, and still says that all is well.
+if grep -q "GUT ERROR\|Failed to load script\|Ignoring script" "$output"; then
+    echo "Not every test ran. The first error says why." >&2
     exit 1
 fi
