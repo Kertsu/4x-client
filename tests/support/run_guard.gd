@@ -1,11 +1,16 @@
 extends GutHookScript
-## Ends the run before the first test when a script doesn't compile. A test that uses it could wait
-## forever otherwise, with the reason far above.
+## Keeps a run from going on forever. It ends before the first test when a script doesn't compile,
+## and at a test that doesn't stop failing.
+
+const StuckTest := preload("stuck_test.gd")
 
 const FOLDERS: Array[String] = ["res://addons/4x_client", "res://samples", "res://tests"]
 
 
 func run() -> void:
+	var runner: GutMain = gut
+	OS.add_logger(StuckTest.new(runner))
+
 	for folder: String in FOLDERS:
 		if not _do_all_compile(folder):
 			abort()
