@@ -13,7 +13,7 @@ func _init() -> void:
 	super(server, FourXPackFolder.new("res://content"))
 ```
 
-Set it up before signing in, or change it while playing, with calls such as `Client.server.fill_storage()`. The client notices by itself.
+Set it up before signing in, or change it while playing, with calls such as `Client.server.fill_storage()`. The client notices by itself. A base stands still until its player has signed in: only jobs you prepared go on.
 
 | To see                                         | Use                                                                           |
 | ---------------------------------------------- | ----------------------------------------------------------------------------- |

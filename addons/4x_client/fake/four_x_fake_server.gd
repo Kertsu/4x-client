@@ -77,7 +77,7 @@ func _init(pack: PackSource, clock: Clock = null) -> void:
 
 	_clock = clock if clock else SystemClock.new()
 	_ahead_of_ticks_ms = _clock.wall_ms() - _clock.ticks_ms()
-	_last_player = FakePlayer.new(_pack, _now_ms())
+	_last_player = FakePlayer.new(_pack)
 
 
 ## It forgets everybody when the game is closed.
@@ -111,7 +111,7 @@ func set_amount(resource_id: String, amount: float) -> void:
 
 ## Fills every store to its limit.
 func fill_storage() -> void:
-	var resources := _last_player.base.settled_to(_now_ms()).to_state()
+	var resources := _base_now().to_state()
 	for resource_id: String in _pack.resources:
 		if not is_inf(resources.storage_of(resource_id)):
 			set_amount(resource_id, resources.storage_of(resource_id))
@@ -214,8 +214,14 @@ func _ms_in(seconds: float) -> int:
 	return _now_ms() + int(seconds * MS_PER_SECOND)
 
 
+## The base of the player whom the calls act on. Time stands still for one that isn't founded yet.
+func _base_now() -> FakeBase:
+	var base := _last_player.base
+	return base.settled_to(_now_ms()) if _last_player.is_founded else base
+
+
 func _change(change: Callable) -> void:
-	_last_player.base = _last_player.base.settled_to(_now_ms())
+	_last_player.base = _base_now()
 	change.call(_last_player.base)
 	doorbell_rang.emit()
 
@@ -271,7 +277,7 @@ func _sign_in(request: Request) -> Answer:
 	var is_new := guest_secret not in _players
 	if is_new:
 		var is_first := _players.is_empty()
-		_players[guest_secret] = _last_player if is_first else FakePlayer.new(_pack, _now_ms())
+		_players[guest_secret] = _last_player if is_first else FakePlayer.new(_pack)
 
 	_last_player = _players[guest_secret]
 	return _sessions.sign_in(_last_player, is_new, _now_ms())
@@ -281,7 +287,9 @@ func _found_base(player: FakePlayer, request: Request) -> Answer:
 	if player.is_founded and request.key not in player.done_keys:
 		return _refuse(CONFLICT, "BASE_LIMIT_REACHED", "this account already has a base")
 
-	player.is_founded = true
+	if not player.is_founded:
+		player.is_founded = true
+		player.base = player.base.founded_at(_now_ms())
 	player.done_keys.append(request.key)
 	return _show_base(CREATED, player.base)
 

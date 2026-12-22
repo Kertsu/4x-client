@@ -40,11 +40,10 @@ var _pack: Pack
 var _as_of_ms: int
 
 
-## A new base with what the pack gives everybody.
-static func founded(pack: Pack, now_ms: int) -> FakeBase:
+## A base with what the pack gives everybody. Its time starts when it is founded.
+static func prepared(pack: Pack) -> FakeBase:
 	var base := FakeBase.new()
 	base._pack = pack
-	base._as_of_ms = now_ms
 	base.quests = FakeQuests.new(pack)
 	for resource_id: String in pack.resources:
 		base.amounts[resource_id] = pack.resources[resource_id].starting
@@ -54,6 +53,14 @@ static func founded(pack: Pack, now_ms: int) -> FakeBase:
 		base.set_level(building_id, 0, pack.buildings[building_id].starting_level)
 
 	return base
+
+
+## This base with its time starting at `now_ms`. Jobs that were prepared and are over by then have
+## ended.
+func founded_at(now_ms: int) -> FakeBase:
+	var base := _copy()
+	base._as_of_ms = now_ms
+	return base.settled_to(now_ms)
 
 
 ## The same base later on: jobs end in the order of their time, and everything is produced at the
