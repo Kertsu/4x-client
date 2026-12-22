@@ -132,6 +132,7 @@ static func time(seconds: float) -> String:
 static func _requirement(entry: FourXMissing) -> String:
 	var options: PackedStringArray = []
 	for option: FourXLevelRequirement in entry.any_of:
-		options.append("%s level %d" % [option.id, option.level])
+		var number := "%d × " % option.count if option.count > 1 else ""
+		options.append("%s%s level %d" % [number, option.id, option.level])
 
 	return " or ".join(options)

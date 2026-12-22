@@ -61,6 +61,8 @@ for missing in Client.missing_for_upgrade("barracks"):
 	show_missing(missing)         # everything at once, not only the first thing
 ```
 
+A requirement can ask for several buildings of one kind. Each entry of `missing.any_of` has a `count`: "2 farms at level 3" is `count` 2 and `level` 3.
+
 Nothing counts by itself. A screen asks again when it wants to show something newer, for example four times a second with a `Timer`. Don't do it in every frame: that costs battery and shows nothing new.
 
 ## Do

@@ -143,6 +143,16 @@ func test_counts_every_building_that_is_there_now() -> void:
 	assert_eq(later[0].available, 15)
 
 
+func test_a_requirement_can_ask_for_several_buildings() -> void:
+	view["buildings"]["farm"] = [1, 0]
+	view["buildings"]["watchtower"] = [1]
+	assert_eq(_reasons("lookout", 1), ["PREREQUISITE_NOT_MET"])
+	assert_eq(_missing("lookout", 1)[0].any_of[0].count, 2)
+
+	view["buildings"]["farm"] = [1, 1]
+	assert_eq(_reasons("lookout", 1), [])
+
+
 func test_does_not_know_every_unit() -> void:
 	assert_eq(_reasons("giant", 1), ["UNKNOWN_UNIT"])
 	assert_eq(TrainingRules.cost(pack, "giant", 1).resources, {})

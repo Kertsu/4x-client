@@ -53,8 +53,11 @@ static func _is_met(base: BaseState, requirement: Requirement, now_ms: int) -> b
 			if option.kind == FourXLevelRequirement.BUILDING
 			else PackedInt32Array([base.research_level_at(option.id, now_ms)])
 		)
+		var reached := 0
 		for level: int in levels:
 			if level >= option.level:
-				return true
+				reached += 1
+		if reached >= option.count:
+			return true
 
 	return false

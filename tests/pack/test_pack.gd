@@ -43,6 +43,19 @@ func test_a_building_has_one_slot_unless_it_says_otherwise() -> void:
 	assert_eq(pack.buildings["farm"].slots[1].requires[0].any_of[0].level, 2)
 
 
+func test_a_requirement_asks_for_one_building_unless_it_says_otherwise() -> void:
+	var one := {"buildingId": "hall", "level": 2}
+	var several := {"buildingId": "hall", "level": 2, "count": 3}
+	var levels := [{"buildSeconds": 1, "requires": [one, {"anyOf": [several, one]}]}]
+	var kinds := GOOD.duplicate(true)
+	kinds["buildings"] += [{"id": "farm", "levels": levels}]
+	var requires := Pack.new(PackInMemory.new(kinds)).buildings["farm"].find_level(1).requires
+
+	assert_eq(requires[0].any_of[0].count, 1)
+	assert_eq(requires[1].any_of[0].count, 3)
+	assert_eq(requires[1].any_of[1].count, 1)
+
+
 func test_finds_the_levels_of_research() -> void:
 	var levels := [
 		{"researchSeconds": 1, "cost": {"food": 5}},

@@ -317,7 +317,7 @@ func missing_for_item(item_id: String, count: int = 1, job: FourXJob = null) -> 
 ## [br]- [code]QUEUE_BUSY[/code]: as many builds are running as may run at once.
 ## [br]- [code]ALREADY_QUEUED[/code]: this building is being upgraded.
 ## [br]- [code]MAX_LEVEL_REACHED[/code]: there is no next level.
-## [br]- [code]PREREQUISITE_NOT_MET[/code]: another building or a research comes first.
+## [br]- [code]PREREQUISITE_NOT_MET[/code]: other buildings or a research come first.
 ## [br]- [code]INSUFFICIENT_RESOURCES[/code], [code]INSUFFICIENT_ITEMS[/code]: the base can't pay.
 ##
 ## Refusals of every order:
@@ -342,7 +342,7 @@ func upgrade(building_id: String) -> FourXResult:
 ## [br]- [code]TRAINING_BUSY[/code]: the building that trains it has no free queue.
 ## [br]- [code]TRAINING_BUILDING_NOT_BUILT[/code]: the building that trains it isn't there yet.
 ## [br]- [code]TRAINING_CAPACITY_EXCEEDED[/code]: more than the building trains in one order.
-## [br]- [code]PREREQUISITE_NOT_MET[/code]: another building or a research comes first.
+## [br]- [code]PREREQUISITE_NOT_MET[/code]: other buildings or a research come first.
 ## [br]- [code]INSUFFICIENT_RESOURCES[/code], [code]INSUFFICIENT_ITEMS[/code]: the base can't pay.
 func train(unit_id: String, count: int) -> FourXResult:
 	var training := FourXTraining.new("", 0, unit_id, count)
@@ -356,7 +356,7 @@ func train(unit_id: String, count: int) -> FourXResult:
 ## [br]- [code]RESEARCH_BUSY[/code]: as much research is running as may run at once.
 ## [br]- [code]ALREADY_QUEUED[/code]: this research is running.
 ## [br]- [code]MAX_LEVEL_REACHED[/code]: there is no next level.
-## [br]- [code]PREREQUISITE_NOT_MET[/code]: a building or another research comes first.
+## [br]- [code]PREREQUISITE_NOT_MET[/code]: buildings or another research come first.
 ## [br]- [code]INSUFFICIENT_RESOURCES[/code], [code]INSUFFICIENT_ITEMS[/code]: the base can't pay.
 func research(research_id: String) -> FourXResult:
 	var job := FourXResearch.new("", 0, research_id, research_level_of(research_id) + 1)

@@ -3,6 +3,8 @@ extends GutTest
 
 const BaseScreen := preload("res://samples/base_screen/base_screen.tscn")
 
+const Wording := preload("res://samples/base_screen/wording.gd")
+
 const LONGEST_WAIT_SECONDS := 5.0
 
 var screen: Node
@@ -31,6 +33,16 @@ func test_starts_research_and_tells_when_it_is_done() -> void:
 
 	_press("Sleep 1 hour")
 	await _until(func() -> bool: return _text_of("%News").contains("planning reached level 1"))
+
+
+func test_says_how_many_buildings_are_missing() -> void:
+	var missing := FourXMissing.new("PREREQUISITE_NOT_MET")
+	missing.any_of = [
+		FourXLevelRequirement.new(FourXLevelRequirement.BUILDING, "farm", 3, 2),
+		FourXLevelRequirement.new(FourXLevelRequirement.RESEARCH, "planning", 1, 1),
+	]
+
+	assert_eq(Wording.missing([missing]), "Missing: 2 × farm level 3 or planning level 1")
 
 
 func test_tells_why_an_order_is_refused() -> void:

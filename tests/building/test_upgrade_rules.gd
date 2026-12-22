@@ -155,6 +155,22 @@ func test_what_a_slot_requires_counts_only_for_building_it() -> void:
 	assert_eq(_reasons("farm", 2), [])
 
 
+## In whatever slots they are, and the one that is upgraded counts with the level it has.
+func test_a_requirement_can_ask_for_several_buildings() -> void:
+	view["buildings"]["farm"] = [2, 1, 1]
+	var missing := _missing("farm", 0)
+	assert_eq(_reasons("farm", 0), ["PREREQUISITE_NOT_MET"])
+	assert_eq(_option(missing[0]), ["building", "farm", 2])
+	assert_eq(missing[0].any_of[0].count, 2)
+
+	view["buildings"]["farm"] = [2, 1, 3]
+	assert_eq(_reasons("farm", 0), [])
+	view["buildings"]["farm"] = [1, 2, 0]
+	view["buildQueue"] = [BaseViews.build("b1", "farm", 2, 60, 0)]
+	assert_eq(_reasons("farm", 1), ["PREREQUISITE_NOT_MET"])
+	assert_eq(UpgradeRules.missing(pack, BaseViews.state(view), "farm", 1, NOW_MS + 60_000), [])
+
+
 func test_buildings_in_slots_the_pack_lost_count_but_stay_as_they_are() -> void:
 	view["buildings"]["farm"] = [2, 0, 0, 2]
 	assert_eq(_reasons("farm", 0), [])
