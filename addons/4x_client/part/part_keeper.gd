@@ -4,9 +4,12 @@ extends RefCounted
 
 ## There is something new to show.
 signal changed
+## The player has left, and nothing about them is known any more.
+signal stopped
 
 const Answer := preload("../connection/answer.gd")
 const BaseKeeper := preload("../base/base_keeper.gd")
+const BaseState := preload("../base/base_state.gd")
 const Clock := preload("../time/clock.gd")
 const Courier := preload("../connection/courier.gd")
 const JsonRecord := preload("../shared/json_record.gd")
@@ -46,6 +49,22 @@ func keep(path: String, to_state: Callable) -> KeptAnswer:
 	return answer
 
 
+## Gives up an answer that isn't needed any more. A read that is under way ends without a word.
+func let_go(answer: KeptAnswer) -> void:
+	_answers.erase(answer)
+	answer.stop()
+
+
+## The base as it is now, or null while nobody is signed in.
+func find_base() -> BaseState:
+	return _base.state if _base else null
+
+
+## The time on the server. Before signing in it means nothing.
+func now_ms() -> int:
+	return _base.now_ms() if _base else 0
+
+
 ## Begins with the player whose base `base` keeps.
 func start(base: BaseKeeper) -> void:
 	_base = base
@@ -62,6 +81,7 @@ func stop() -> void:
 	_base = null
 	for answer: KeptAnswer in _answers:
 		answer.stop()
+	stopped.emit()
 
 
 ## Says that all the part knows may be old now. Whoever finds out can call it, as often as they

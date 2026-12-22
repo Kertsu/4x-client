@@ -4,6 +4,8 @@ extends RefCounted
 ## It is read when somebody asks and it may be old: when nothing is known yet, from the moment that
 ## the state names itself, after the phone slept, and after `outdate`.
 
+## A newer state came in. It comes before `changed`, for a part that has to work it in first.
+signal taken(state: PartState)
 ## There is a newer state.
 signal changed
 
@@ -46,7 +48,8 @@ var _backoff := Backoff.new(LONGEST_RETRY_DELAY_SECONDS)
 var _earliest_read_ms := 0
 
 
-## `path` is under the base. `to_state` makes a state of an answer:
+## `path` is under the base, or a whole address when it starts with a `/`. `to_state` makes a state
+## of an answer:
 ## `func(answer: JsonRecord, at_ms: int) -> PartState`. The answer is from `at_ms` on the server's
 ## clock, or from a little later.
 func _init(courier: Courier, clock: Clock, path: String, to_state: Callable) -> void:
@@ -61,7 +64,7 @@ func start(base: BaseKeeper) -> void:
 	_base = base
 	_awake = Stopwatch.new(_clock)
 	reader = Reader.new(_courier, _clock)
-	reader.path = "/bases/%s/%s" % [base.state.id, _path]
+	reader.path = _path if _path.begins_with("/") else "/bases/%s/%s" % [base.state.id, _path]
 	reader.answered.connect(_take)
 
 
@@ -83,13 +86,23 @@ func stop() -> void:
 
 ## What is known now, or null. When that may be old, it is read again.
 func ask() -> PartState:
-	if _needs_read() and not _alarm and _clock.ticks_ms() >= _earliest_read_ms:
+	if is_due() and not _alarm:
 		# Not right now: a server inside the game answers at once, and then a question would change
 		# what the game is just showing.
 		_alarm = _clock.alarm_in(0.0)
 		_alarm.rang.connect(_on_alarm)
 
 	return _state
+
+
+## What is known now, or null. This reads nothing, for a part that decides itself what to read next.
+func find_state() -> PartState:
+	return _state
+
+
+## Whether it may be old, and nothing keeps it from being read now.
+func is_due() -> bool:
+	return _needs_read() and _clock.ticks_ms() >= _earliest_read_ms
 
 
 ## Says that it may be old now. It is read when somebody asks.
@@ -121,6 +134,11 @@ func _on_alarm() -> void:
 
 
 func _take(answer: Answer) -> void:
+	if not answer.is_final():
+		# That is no refusal, so there is no wait before the next read. Trying is up to the courier.
+		_is_outdated = true
+		return
+
 	var problems: Array[String] = []
 	var newer: PartState
 	if answer.is_ok():
@@ -136,6 +154,7 @@ func _take(answer: Answer) -> void:
 	_state = newer
 	_is_outdated = false
 	_wait_no_more()
+	taken.emit(newer)
 	changed.emit()
 
 
