@@ -116,8 +116,10 @@ func fill_storage() -> void:
 			set_amount(resource_id, resources.storage_of(resource_id))
 
 
-func set_level(building_id: String, level: int) -> void:
-	_change(func(base: FakeBase) -> void: base.set_level(building_id, 0, level))
+## Of the first building of this kind, or of the one in [param slot]. It can also be a slot the pack
+## doesn't have, as in a base from before the pack lost some.
+func set_level(building_id: String, level: int, slot: int = 0) -> void:
+	_change(func(base: FakeBase) -> void: base.set_level(building_id, slot, level))
 
 
 func set_units(unit_id: String, count: int) -> void:
@@ -144,12 +146,13 @@ func set_streak(days: int) -> void:
 
 
 ## Lets an upgrade to the next level end in [param seconds], without asking what it costs or needs.
-func add_build(building_id: String, seconds: float) -> void:
+## It is for the first building of this kind, or for the one in [param slot].
+func add_build(building_id: String, seconds: float, slot: int = 0) -> void:
 	_change(
 		func(base: FakeBase) -> void:
-			var level := base.to_state().level_at(building_id, 0, _now_ms()) + 1
+			var level := base.to_state().level_at(building_id, slot, _now_ms()) + 1
 			base.builds.append(
-				FourXBuild.new(Uuid.random(), _ms_in(seconds), building_id, 0, level)
+				FourXBuild.new(Uuid.random(), _ms_in(seconds), building_id, slot, level)
 			)
 	)
 

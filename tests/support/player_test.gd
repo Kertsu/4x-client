@@ -13,7 +13,8 @@ var clock: HandClock
 var line: Line
 var sessions: SessionMemory
 var client: FourXClient
-## What the client told, in order: "changed", "lost", "restored", and jobs like "hall 2", "3 guard".
+## What the client told, in order: "changed", "lost", "restored", and jobs like "hall 2",
+## "3 guard", or "farm #1 2" for a building that isn't in the first slot.
 var news: Array[String]
 ## Why the server ended a session, once for every time.
 var ended: Array[String]
@@ -80,7 +81,9 @@ func _make_client(
 	made.connection_restored.connect(_note.bind("restored", told))
 	made.session_ended.connect(func(reason: String) -> void: reasons_told.append(reason))
 	made.build_finished.connect(
-		func(build: FourXBuild) -> void: _note("%s %d" % [build.building_id, build.level], told)
+		func(build: FourXBuild) -> void:
+			var place := " #%d" % build.slot if build.slot > 0 else ""
+			_note("%s%s %d" % [build.building_id, place, build.level], told)
 	)
 	made.training_finished.connect(
 		func(training: FourXTraining) -> void:

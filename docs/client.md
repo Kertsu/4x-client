@@ -65,6 +65,28 @@ A requirement can ask for several buildings of one kind. Each entry of `missing.
 
 Nothing counts by itself. A screen asks again when it wants to show something newer, for example four times a second with a `Timer`. Don't do it in every frame: that costs battery and shows nothing new.
 
+## Several buildings of one kind
+
+A pack can let a base have three farms or two barracks, each with a level of its own. Each stands in a slot, and slots count from 0. A screen goes through them:
+
+```gdscript
+for slot in Client.slots_of("farm"):
+	show_farm(slot, Client.level_of("farm", slot))    # level 0 while it isn't built
+
+Client.cost_of_upgrade("farm", 2)
+Client.missing_for_upgrade("farm", 2)    # also what the slot itself still needs
+await Client.upgrade("farm", 2)          # from level 0, this builds it
+build.slot                               # which one a build is about, running or finished
+```
+
+- **Without a slot, the first one is meant,** everywhere. In a game with several farms, `upgrade("farm")` upgrades the first one and says nothing about the slot you forgot. So always name the slot of a building that `slots_of()` gives more than 1 for.
+- A slot can be locked at first: its level is 0 and `missing_for_upgrade()` has a `PREREQUISITE_NOT_MET`. That is one list of what the slot and level 1 require.
+- When a requirement asks for several buildings, they can be in any slots.
+- What they make, use, store and add to the queues adds up. So does what they train: one order may be as big as all of them together allow, but they share one queue.
+- Two slots can be upgraded at the same time, when a queue is free for each. Each is told with a `build_finished` of its own.
+
+When the pack loses slots in an update, a base can still have buildings in them. They count for everything above, but can't be upgraded any more: the reason is `UNKNOWN_SLOT`. `slots_of()` leaves them out, so a screen that goes through the slots doesn't show them, and a rate can be higher than its farms explain. A game that wants to show them asks `level_of()` for the slots from `slots_of()` on, as far as any older pack had slots. Don't stop at the first level 0, because a slot in between can be empty.
+
 ## Do
 
 One call gives one order: `upgrade()`, `train()` or `research()`. It comes back when the server has decided:
@@ -156,7 +178,6 @@ A **reward** is resources and items by their id. A **claim** is the result of an
 - Items other than crates of resources and speed-ups. See [above](#use-items).
 - What research improves in fights, on marches and in an alliance. The server counts it, but the client doesn't show it.
 - VIP points in a daily reward. The base gets them, but the client doesn't tell.
-- Several buildings of one kind. All of them count, but a game can only ask for the first one and upgrade it.
 - Keep the player's secret safe enough for a released game, or take the player along to a new phone. See [installing](installing.md#in-the-game).
 - Debt after a refunded purchase. The server pays it from what comes in, so until it is paid the client counts up too early. The next read of the base puts that right.
 - A job whose order ended with `NO_ANSWER` or `SERVER_BUSY` and that was over before the base was read again isn't told. The base has its result.

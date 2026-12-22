@@ -213,9 +213,16 @@ func rate_of(resource_id: String) -> float:
 	return _base().rate_of(resource_id)
 
 
+## How many buildings of this kind a base may have. 1 when the pack names no slots, and 0 for a
+## building it doesn't have. Whatever takes a slot counts them from 0, and means the first one when
+## you leave it out.
+func slots_of(building_id: String) -> int:
+	return _pack.buildings[building_id].slots.size() if building_id in _pack.buildings else 0
+
+
 ## 0 for a building that isn't built yet.
-func level_of(building_id: String) -> int:
-	return _base().level_at(building_id, 0, _now_ms())
+func level_of(building_id: String, slot: int = 0) -> int:
+	return _base().level_at(building_id, slot, _now_ms())
 
 
 ## The units that are in the base.
@@ -259,17 +266,18 @@ func time_left(job: FourXJob) -> float:
 
 
 ## The price of the building's next level. Empty at its last one.
-func cost_of_upgrade(building_id: String) -> FourXCost:
-	return UpgradeRules.cost(_pack, _base(), building_id, 0, _now_ms())
+func cost_of_upgrade(building_id: String, slot: int = 0) -> FourXCost:
+	return UpgradeRules.cost(_pack, _base(), building_id, slot, _now_ms())
 
 
 ## Everything the next level still needs, so that a screen can show it at once. Empty when the
-## upgrade can start. The first entry has the reason the server would give.
-func missing_for_upgrade(building_id: String) -> Array[FourXMissing]:
+## upgrade can start. The first entry has the reason the server would give. For a slot that is still
+## empty, what the slot itself requires is in it too.
+func missing_for_upgrade(building_id: String, slot: int = 0) -> Array[FourXMissing]:
 	if not is_signed_in():
 		return [FourXMissing.new(FourXResult.NOT_SIGNED_IN)]
 
-	return UpgradeRules.missing(_pack, _base(), building_id, 0, _now_ms())
+	return UpgradeRules.missing(_pack, _base(), building_id, slot, _now_ms())
 
 
 ## The price of [param count] units, trained in one order.
@@ -310,12 +318,14 @@ func missing_for_item(item_id: String, count: int = 1, job: FourXJob = null) -> 
 	return ItemRules.missing(_pack, _base(), item_id, count, job, _now_ms())
 
 
-## Starts the next level of a building.
+## Starts the next level of a building. For a [param slot] that is still empty, that is building it.
 ##
 ## Refusals, besides those of every order:
+## [br]- [code]BAD_REQUEST[/code]: [param slot] is below 0.
 ## [br]- [code]UNKNOWN_BUILDING[/code]: the server's pack has no such building.
+## [br]- [code]UNKNOWN_SLOT[/code]: the server's pack has fewer slots for it.
 ## [br]- [code]QUEUE_BUSY[/code]: as many builds are running as may run at once.
-## [br]- [code]ALREADY_QUEUED[/code]: this building is being upgraded.
+## [br]- [code]ALREADY_QUEUED[/code]: the building in this slot is being upgraded.
 ## [br]- [code]MAX_LEVEL_REACHED[/code]: there is no next level.
 ## [br]- [code]PREREQUISITE_NOT_MET[/code]: other buildings or a research come first.
 ## [br]- [code]INSUFFICIENT_RESOURCES[/code], [code]INSUFFICIENT_ITEMS[/code]: the base can't pay.
@@ -329,9 +339,9 @@ func missing_for_item(item_id: String, count: int = 1, job: FourXJob = null) -> 
 ## more. [signal session_ended] says why.
 ## [br]- [code]NOT_FOUND[/code]: the server doesn't know the base any more.
 ## [br]- Any other code a newer engine has.
-func upgrade(building_id: String) -> FourXResult:
-	var build := FourXBuild.new("", 0, building_id, 0, level_of(building_id) + 1)
-	return await _give_order("builds", {"buildingId": building_id, "slot": 0}, build)
+func upgrade(building_id: String, slot: int = 0) -> FourXResult:
+	var build := FourXBuild.new("", 0, building_id, slot, level_of(building_id, slot) + 1)
+	return await _give_order("builds", {"buildingId": building_id, "slot": slot}, build)
 
 
 ## Starts training [param count] units.
@@ -340,8 +350,9 @@ func upgrade(building_id: String) -> FourXResult:
 ## [br]- [code]BAD_REQUEST[/code]: the server takes 1 to 10,000 units in one order.
 ## [br]- [code]UNKNOWN_UNIT[/code]: the server's pack has no such unit.
 ## [br]- [code]TRAINING_BUSY[/code]: the building that trains it has no free queue.
-## [br]- [code]TRAINING_BUILDING_NOT_BUILT[/code]: the building that trains it isn't there yet.
-## [br]- [code]TRAINING_CAPACITY_EXCEEDED[/code]: more than the building trains in one order.
+## [br]- [code]TRAINING_BUILDING_NOT_BUILT[/code]: no building that trains it is there yet.
+## [br]- [code]TRAINING_CAPACITY_EXCEEDED[/code]: more than all buildings of this kind train in one
+## order together.
 ## [br]- [code]PREREQUISITE_NOT_MET[/code]: other buildings or a research come first.
 ## [br]- [code]INSUFFICIENT_RESOURCES[/code], [code]INSUFFICIENT_ITEMS[/code]: the base can't pay.
 func train(unit_id: String, count: int) -> FourXResult:
