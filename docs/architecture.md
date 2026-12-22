@@ -15,6 +15,7 @@
 | `part/`                               | What all parts beside the base share                    | `shared`, `time`, `connection`, `base`       |
 | `daily_reward/`                       | The reward for every day in a row, a part               | `shared`, `time`, `pack`, `part`             |
 | `quest/`                              | What to do next and its rewards, a part                 | `shared`, `time`, `pack`, `part`, `order`    |
+| `map/`                                | The map around the base, a part                         | `pack`, `part`, and all that `part` uses     |
 | `session/`                            | Signing in, and remembering the player                  | `shared`, `connection`                       |
 | `fake/`                               | The fake server                                         | all of the above but `session` and the parts |
 | `four_x_client.gd`                    | What a game can ask, do and listen to                   | all of the above but `fake`                  |
@@ -25,6 +26,7 @@
 - **An order** goes from the client to `base_keeper.gd`, which hands it to `courier.gd`. That sends it until it is decided. The answer is the new base.
 - **News** starts with an alarm. `base_keeper.gd` sets one for the next moment something happens by itself: a job ends, a store fills up, a resource runs out, or a day ends at which the server pays for quests. Then it tells the game and reads the base again.
 - **A part** is a subject of its own beside the base, such as the daily reward. It answers from what the server last said about it, and `part/kept_answer.gd` keeps that true: a question makes it read again when it may be old. Nothing runs while nobody asks.
+- **The map** is a part that keeps many answers, one for every piece of the map that was asked for lately. `map_pieces.gd` reads one piece at a time and picks the next when it is in, from what the last questions were about. So a moving camera leaves no queue behind, and an order waits for one read at most. `map_bases.gd` settles what two pieces say about the same base: the one that was read last is right.
 
 These choices carry the rest, and each is easy to undo by accident:
 
