@@ -275,6 +275,75 @@ func test_waits_half_a_minute_for_all_reads_after_an_order_together() -> void:
 	assert_eq(answers.size(), 1)
 
 
+func test_a_part_that_follows_the_base_is_old_when_that_moves_on() -> void:
+	keeper.follows_base = true
+	var kept := keeper.keep("mine", _count)
+	keeper.start(base)
+	_ask([kept])
+	connection.answer(200, {"count": 1})
+	_ask([kept])
+	assert_eq(_sent(), ["mine"])
+
+	base.moved_on.emit()
+	clock.advance(1)
+	assert_eq(_sent(), ["mine"], "nobody has asked")
+	_ask([kept])
+	assert_eq(_sent(), ["mine", "mine"])
+
+
+func test_a_part_does_not_follow_the_base_unless_it_says_so() -> void:
+	var kept := keeper.keep("mine", _count)
+	keeper.start(base)
+	_ask([kept])
+	connection.answer(200, {"count": 1})
+	base.moved_on.emit()
+	_ask([kept])
+
+	assert_eq(_sent(), ["mine"])
+
+
+func test_an_order_of_another_part_makes_it_old_too() -> void:
+	var other := PartKeeper.new(courier, clock)
+	other.follows_base = true
+	var kept := other.keep("mine", _count)
+	other.start(base)
+	_ask([kept])
+	connection.answer(200, {"count": 1})
+	keeper.start(base)
+	_order()
+	connection.answer(200)
+	connection.answer(200, BaseViews.EMPTY)
+	_ask([kept])
+
+	assert_eq(_sent(), ["mine", "do", "base-1", "mine"])
+
+
+func test_follows_only_the_base_of_the_player_who_is_in() -> void:
+	keeper.follows_base = true
+	var kept := keeper.keep("mine", _count)
+	keeper.start(base)
+	keeper.stop()
+	var next := BaseKeeper.new(courier, clock)
+	next.adopt(Answer.of(200, JSON.stringify(BaseViews.EMPTY)))
+	keeper.start(next)
+	_ask([kept])
+	connection.answer(200, {"count": 1})
+	base.moved_on.emit()
+	_ask([kept])
+
+	assert_eq(_sent(), ["mine"])
+
+
+func test_says_how_long_until_a_moment_on_the_server() -> void:
+	var moment_ms := base.now_ms() + 2500
+	assert_eq(keeper.seconds_until(moment_ms), 0.0, "nobody is in")
+	keeper.start(base)
+	assert_eq(keeper.seconds_until(moment_ms), 2.5)
+	assert_eq(keeper.seconds_until(PartState.NEVER_MS), INF)
+	clock.advance(3)
+	assert_eq(keeper.seconds_until(moment_ms), 0.0)
+
+
 func _count(answer: JsonRecord, at_ms: int) -> Count:
 	var count := Count.new()
 	count.count = answer.whole_number("count")

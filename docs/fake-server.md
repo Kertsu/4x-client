@@ -23,6 +23,7 @@ Set it up before signing in, or change it while playing, with calls such as `Cli
 | A building in a slot the pack has lost         | `set_level("farm", 1, 3)`, when the pack has three slots                      |
 | Finished research                              | `set_research("archery", 1)`                                                  |
 | Days in a row, with today's reward waiting     | `set_streak(6)`                                                               |
+| A quest with something to claim                | `set_quest_points("daily-work", 0, 3)`, or `set_level()` for one about levels |
 | A job about to end                             | `add_build("hall", 5)`, `add_training("guard", 10, 5)`: they end in 5 seconds |
 | Research about to end                          | `add_research("archery", 5)`                                                  |
 | No connection                                  | `is_reachable = false`                                                        |
@@ -45,6 +46,8 @@ After `sign_out()` and `sign_in()` a client is a new player, and the calls act o
 
 ## How far it goes
 
-It decides by the engine's rules and answers with the engine's codes, for everything the client can do so far: signing in as a guest, production, storage, upgrades, training, research, the daily reward, and the items the client can use. [Tests](development.md#the-fake-server-and-the-real-engine) hold its answers to those of the real engine.
+It decides by the engine's rules and answers with the engine's codes, for everything the client can do so far: signing in as a guest, production, storage, upgrades, training, research, the daily reward, quests, and the items the client can use. [Tests](development.md#the-fake-server-and-the-real-engine) hold its answers to those of the real engine.
+
+Quests count what the client can do: builds, training, research, items, daily rewards and claims of quests. A step that counts anything else, such as a march or a VIP level, stays where it is.
 
 It doesn't have what the client can't show or change yet, such as VIP levels and points, or what research improves besides the number of queues. A pack that has them still loads.

@@ -56,6 +56,64 @@ func test_a_requirement_asks_for_one_building_unless_it_says_otherwise() -> void
 	assert_eq(requires[1].any_of[1].count, 1)
 
 
+func test_a_week_starts_on_monday_unless_the_pack_says_so() -> void:
+	var other := GOOD.merged({"time": {"weekStartsOn": "thursday"}})
+
+	assert_eq(Pack.new(PackInMemory.new(GOOD)).week_starts_on, "monday")
+	assert_eq(Pack.new(PackInMemory.new(other)).week_starts_on, "thursday")
+
+
+func test_reads_quests_that_count_and_quests_that_ask_for_levels() -> void:
+	var rule := {
+		"on": "unit.trained",
+		"where": {"unitId": "guard"},
+		"points": {"per": "count", "each": 5, "points": 2},
+	}
+	var drill := {
+		"id": "drill",
+		"reset": "daily",
+		"after": "start",
+		"requires": [{"buildingId": "hall", "level": 1}],
+		"steps":
+		[{"count": rule, "target": 3, "reward": {"resources": {"food": 5}}, "activity": 4}],
+	}
+	var pack := Pack.new(PackInMemory.new(GOOD.merged({"quests": {"quests": [_start(), drill]}})))
+	assert_eq(pack.problems, [])
+	assert_eq(pack.quests.keys(), ["start", "drill"])
+
+	var start := pack.quests["start"]
+	assert_eq([start.reset, start.after, start.requires.size()], ["none", "", 0])
+	assert_null(start.steps[0].rule)
+	assert_eq(start.steps[0].reach[0].any_of[0].id, "hall")
+	assert_eq([start.steps[1].rule.points, start.steps[1].rule.per], [7, ""])
+	assert_eq(start.steps[1].rule.where, {})
+	assert_eq(start.steps[1].activity, 0)
+
+	var daily := pack.quests["drill"]
+	assert_eq([daily.reset, daily.after, daily.requires.size()], ["daily", "start", 1])
+	var step := daily.steps[0]
+	assert_eq([step.target, step.activity, step.reward.resources], [3, 4, {"food": 5}])
+	assert_eq([step.rule.points, step.rule.per, step.rule.each], [2, "count", 5.0])
+
+
+func test_reads_quests_from_a_folder_of_every_form() -> void:
+	var single := _start()
+	var listed := _start().merged({"id": "listed"}, true)
+	var wrapped := _start().merged({"id": "wrapped"}, true)
+	var files := [single, listed, {"quests": [wrapped]}]
+	var pack := Pack.new(PackInMemory.new(GOOD.merged({"quests": files})))
+
+	assert_eq(pack.problems, [])
+	assert_eq(pack.quests.keys(), ["start", "listed", "wrapped"])
+
+
+func test_says_where_a_quest_can_not_be_read() -> void:
+	var broken := {"quests": {"quests": [{"id": "start", "steps": []}]}}
+	var pack := Pack.new(PackInMemory.new(GOOD.merged(broken)))
+
+	assert_eq(pack.problems, ["quests.quests[0].reset should be a text"])
+
+
 func test_finds_the_levels_of_research() -> void:
 	var levels := [
 		{"researchSeconds": 1, "cost": {"food": 5}},
@@ -199,3 +257,10 @@ func _items_with(effects: Dictionary) -> Dictionary[String, FourXItem]:
 
 	assert_eq(pack.problems, [])
 	return pack.items
+
+
+## A permanent quest with a step of each kind.
+func _start() -> Dictionary:
+	var hall := {"reach": [{"buildingId": "hall", "level": 2}], "reward": {"items": {"key": 1}}}
+	var claims := {"count": {"on": "quest.claimed", "points": 7}, "target": 7, "reward": {}}
+	return {"id": "start", "reset": "none", "steps": [hall, claims]}

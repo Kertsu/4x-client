@@ -94,6 +94,31 @@ static func reward(content: FourXReward) -> String:
 	return "nothing" if parts.is_empty() else ", ".join(parts)
 
 
+## A game has a name for each of its quests. This screen makes do with the id.
+static func quest(content: FourXQuest, time_left: float) -> String:
+	var parts: PackedStringArray = [content.id]
+	if not is_inf(time_left):
+		parts.append("starts over in %s" % time(time_left))
+	if content.is_locked:
+		parts.append("locked")
+	if content.waits_for:
+		parts.append("first claim everything of %s" % content.waits_for)
+	if not content.missing.is_empty():
+		parts.append(missing(content.missing))
+
+	return ", ".join(parts)
+
+
+static func quest_step(step: FourXQuestStep) -> String:
+	var text := "%d of %d for %s" % [step.progress, step.goal, reward(step.reward)]
+	if step.is_claimed:
+		return text + ", claimed"
+	if not step.missing.is_empty():
+		return "%s. %s" % [text, missing(step.missing)]
+
+	return text
+
+
 static func missing(entries: Array[FourXMissing]) -> String:
 	var parts: PackedStringArray = []
 	for entry: FourXMissing in entries:

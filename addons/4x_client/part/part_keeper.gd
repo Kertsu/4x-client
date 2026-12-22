@@ -15,6 +15,13 @@ const Reader := preload("../connection/reader.gd")
 const Request := preload("../connection/request.gd")
 const Stopwatch := preload("../time/stopwatch.gd")
 
+const NEVER_MS := 9_223_372_036_854_775_807
+const MS_PER_SECOND := 1000.0
+
+## Whether orders on the base and jobs that end there make the part old, because the server counts
+## them for it.
+var follows_base := false
+
 var _courier: Courier
 var _clock: Clock
 var _answers: Array[KeptAnswer] = []
@@ -42,12 +49,16 @@ func keep(path: String, to_state: Callable) -> KeptAnswer:
 ## Begins with the player whose base `base` keeps.
 func start(base: BaseKeeper) -> void:
 	_base = base
+	if follows_base:
+		base.moved_on.connect(outdate)
 	for answer: KeptAnswer in _answers:
 		answer.start(base)
 
 
 ## Forgets everything about the player.
 func stop() -> void:
+	if _base and _base.moved_on.is_connected(outdate):
+		_base.moved_on.disconnect(outdate)
 	_base = null
 	for answer: KeptAnswer in _answers:
 		answer.stop()
@@ -66,6 +77,14 @@ func is_known() -> bool:
 	return _base != null and unknown.is_empty()
 
 
+## Seconds until a moment on the server's clock: 0 when it is over, `INF` when it never comes.
+func seconds_until(moment_ms: int) -> float:
+	if moment_ms == NEVER_MS:
+		return INF
+
+	return maxi(0, moment_ms - _base.now_ms()) / MS_PER_SECOND if _base else 0.0
+
+
 ## Gives an order: a POST to `path` under the base. When the server has decided, the part and the
 ## base are read again before this gives the server's answer. If the connection fails right then, it
 ## gives the answer after half a minute without them.
@@ -76,6 +95,8 @@ func give_order(path: String, body: Variant = null) -> Answer:
 	var base := _base
 	var request := Request.action("/bases/%s/%s" % [base.state.id, path], body)
 	var answer := await _courier.deliver(request)
+	# Another part may count it.
+	base.moved_on.emit()
 
 	var readers: Array[Reader] = []
 	for kept: KeptAnswer in _answers:

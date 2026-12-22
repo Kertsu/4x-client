@@ -112,6 +112,21 @@ func test_starts_over_as_a_new_player() -> void:
 	await _until(func() -> bool: return _texts_in("%Items").contains("food-crate, 5 here"))
 
 
+func test_shows_quests_and_claims_what_is_waiting() -> void:
+	await _until(func() -> bool: return _texts_in("%Quests").contains("Rewards waiting: 0"))
+	assert_string_contains(_texts_in("%Quests"), "first-guards, locked, first claim everything of")
+	assert_true(_is_on_screen("%Quests", "0 of 1 for 50 planks. Missing: hall level 2"))
+
+	_press("Upgrade")
+	await _until(func() -> bool: return _text_of("%Jobs").begins_with("hall to level 2"))
+	_press("Sleep 1 hour")
+	await _until(func() -> bool: return _is_on_screen("%Quests", "1 of 1 for 50 planks"))
+
+	_press_shown("%Quests", "Claim")
+	await _until(func() -> bool: return _text_of("%News").contains("You got 50 planks."))
+	assert_true(_is_on_screen("%Quests", "1 of 1 for 50 planks, claimed"))
+
+
 func test_lets_the_player_come_back_from_another_phone() -> void:
 	await _until(func() -> bool: return _text_of("%Status") == "Online")
 
@@ -185,3 +200,13 @@ func _press_in(part_name: String, row: int) -> void:
 	for button: Button in rows[row].find_children("*", "Button", true, false):
 		if button is not OptionButton:
 			button.pressed.emit()
+
+
+## Presses the first button in a part of the screen that says `text` and can be seen.
+func _press_shown(part_name: String, text: String) -> void:
+	for button: Button in screen.get_node(part_name).find_children("*", "Button", true, false):
+		if button.text == text and button.is_visible_in_tree():
+			button.pressed.emit()
+			return
+
+	fail_test("No button %s can be seen." % text)
