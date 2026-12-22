@@ -1,4 +1,4 @@
-extends "two_player_scenarios.gd"
+extends "building_slot_scenarios.gd"
 ## Needs the real engine, so it only runs with scripts/test_engine.sh.
 
 const EngineServer := preload("engine_server.gd")
