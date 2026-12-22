@@ -16,6 +16,8 @@ var body: Variant
 var key: String
 ## Who is asking. The courier fills it in.
 var token: String
+## Whether an order gives its result only after this read.
+var is_awaited := false
 
 
 ## Asks for something and changes nothing.

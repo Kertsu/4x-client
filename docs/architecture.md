@@ -2,19 +2,19 @@
 
 `FourXClient` is the only class a game has to know. Behind it, every folder has one subject and only uses the folders named here:
 
-| Folder                                | What is in it                                         | Uses                              |
-| ------------------------------------- | ----------------------------------------------------- | --------------------------------- |
-| `shared/`                             | Results, reading JSON, ids                            |                                   |
-| `time/`                               | The clock, the time on the server, how long to wait   |                                   |
-| `pack/`                               | The game's content                                    | `shared`                          |
-| `connection/`                         | Requests and answers, and sending until it is decided | `shared`, `time`                  |
-| `base/`                               | What the base is like, and keeping that true          | `shared`, `time`, `connection`    |
-| `order/`                              | What every order costs and requires                   | `base`, `pack`                    |
-| `building/`, `training/`, `research/` | The rules of one order each                           | `base`, `order`, `pack`           |
-| `item/`                               | The rules for using an item                           | `shared`, `base`, `order`, `pack` |
-| `session/`                            | Signing in, and remembering the player                | `shared`, `connection`            |
-| `fake/`                               | The fake server                                       | all of the above but `session`    |
-| `four_x_client.gd`                    | What a game can ask, do and listen to                 | all of the above but `fake`       |
+| Folder                                | What is in it                                        | Uses                              |
+| ------------------------------------- | ---------------------------------------------------- | --------------------------------- |
+| `shared/`                             | Results, reading JSON, ids                           |                                   |
+| `time/`                               | The clock, the time on the server, how long to wait  |                                   |
+| `pack/`                               | The game's content                                   | `shared`                          |
+| `connection/`                         | Requests, sending until it is decided, reading again | `shared`, `time`                  |
+| `base/`                               | What the base is like, and keeping that true         | `shared`, `time`, `connection`    |
+| `order/`                              | What every order costs and requires                  | `base`, `pack`                    |
+| `building/`, `training/`, `research/` | The rules of one order each                          | `base`, `order`, `pack`           |
+| `item/`                               | The rules for using an item                          | `shared`, `base`, `order`, `pack` |
+| `session/`                            | Signing in, and remembering the player               | `shared`, `connection`            |
+| `fake/`                               | The fake server                                      | all of the above but `session`    |
+| `four_x_client.gd`                    | What a game can ask, do and listen to                | all of the above but `fake`       |
 
 ## How it works
 
@@ -26,6 +26,7 @@ These choices carry the rest, and each is easy to undo by accident:
 
 - **The server's time comes from its answers only.** `server_clock.gd` counts on from them with the ticks of the phone, which nobody can change. It starts from the earliest time an answer allows, so a job that has ended here has also ended on the server.
 - **One request is on its way at a time.** So every answer is newer than the one before it, and a late one can't bring back an old base. The base has no version number to sort answers by, and its `asOf` isn't one: a read that overlaps an order can have a later `asOf` and still lack the order.
+- **What a player waits for goes first.** An action leaves before every read that waits, and a read that an order needs for its result before those in the background. So an order never waits for more than the one request that is under way. A read that the server fails to answer lets the others go first.
 - **An order keeps its key** for as long as it is sent. The engine runs a key once, so sending again is always safe.
 - **A token that runs out is the courier's business.** It works for some minutes. The courier then gets the next one in the same line and sends the request again, so nobody else notices. Only one refresh can be on its way like this, which matters: the engine takes a refresh token that is used twice for a stolen one.
 - **The new refresh token is stored before anything else is sent,** and the secret before the server hears of it. So the player comes back to the same base, whenever the game is closed.
@@ -40,7 +41,7 @@ These choices carry the rest, and each is easy to undo by accident:
 | `pack/pack_source.gd`             | `FourXPackFolder`                                          | The pack from the server ([#226](https://github.com/Kertsu/4x-engine/issues/226)), with the folder as a start     |
 | `session/session_store.gd`        | Files, only for development, or memory for the fake server | The phone's own store for secrets, before a game is released                                                      |
 | `time/clock.gd`                   | The phone's clock, or a test's                             |                                                                                                                   |
-| `connection/access.gd`            | `session/guest_access.gd`                                  | Signing in with an account of a store, so that a player can continue on a new phone                                  |
+| `connection/access.gd`            | `session/guest_access.gd`                                  | Signing in with an account of a store, so that a player can continue on a new phone                               |
 
 None of these changes a game's code.
 

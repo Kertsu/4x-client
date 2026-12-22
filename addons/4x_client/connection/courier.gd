@@ -3,7 +3,9 @@ extends RefCounted
 ##
 ## One is on its way at a time. The next leaves when the answer before it is in, so every answer is
 ## newer than the one before it, and a late one can't bring old state back. An action goes before a
-## read that still waits.
+## read that still waits, and a read that an order waits for before one in the background.
+##
+## A read that the server fails to answer lets the others go first, so it holds up nothing else.
 ##
 ## A request whose token has run out waits here for the next token, and its sender doesn't notice.
 
@@ -102,11 +104,14 @@ func _work() -> void:
 
 
 func _next_parcel() -> Parcel:
+	var next := _parcels[0]
 	for parcel: Parcel in _parcels:
 		if parcel.request.is_action():
 			return parcel
+		if parcel.goes_before(next):
+			next = parcel
 
-	return _parcels[0]
+	return next
 
 
 func _send(parcel: Parcel) -> void:
@@ -124,6 +129,8 @@ func _send(parcel: Parcel) -> void:
 			if answer.is_final():
 				_parcels.erase(parcel)
 				parcel.decide()
+			else:
+				parcel.failed_ms = _clock.ticks_ms()
 
 	_tell_connection(was_online)
 

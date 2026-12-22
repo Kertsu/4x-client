@@ -251,6 +251,19 @@ func test_sends_an_action_before_a_read_that_waits() -> void:
 	assert_eq(_sent_paths(), ["/on-its-way", "/action", "/read"])
 
 
+func test_sends_a_read_that_an_order_waits_for_before_one_in_the_background() -> void:
+	_start(Request.read("/on its way"))
+	_start(Request.read("/background"))
+	var awaited := Request.read("/awaited")
+	awaited.is_awaited = true
+	_start(awaited)
+	_start(Request.action("/action"))
+	for answer: int in 4:
+		connection.answer(200)
+
+	assert_eq(_sent_paths(), ["/on its way", "/action", "/awaited", "/background"])
+
+
 func test_sends_the_same_request_again_until_it_is_answered() -> void:
 	_start(Request.action("/a"))
 	connection.answer_nothing()
@@ -263,6 +276,49 @@ func test_sends_the_same_request_again_until_it_is_answered() -> void:
 	assert_eq(_sent_keys()[0].length(), 36)
 	assert_eq(_sent_keys(), [_sent_keys()[0], _sent_keys()[0], _sent_keys()[0]])
 	assert_eq(given.size(), 1)
+
+
+func test_a_read_that_the_server_fails_to_answer_lets_the_others_go_first() -> void:
+	_start(Request.read("/broken"), INF)
+	connection.answer(500, {"error": "INTERNAL"})
+	_start(Request.read("/fine"), INF)
+
+	assert_eq(_sent_paths(), ["/broken", "/fine"])
+
+
+## How long the connection was gone doesn't count, or the other one would wait for as long again.
+func test_a_read_that_failed_through_an_outage_does_not_wait_for_a_broken_one() -> void:
+	_start(Request.read("/fine"), INF)
+	for seconds: int in [1, 2, 4, 8]:
+		connection.answer_nothing()
+		clock.advance(seconds)
+	_start(Request.read("/broken"), INF)
+	connection.answer_nothing()
+	clock.advance(15)
+	connection.answer(500, {"error": "INTERNAL"})
+	clock.advance(15)
+
+	assert_eq(_sent_paths().slice(-2), ["/broken", "/fine"])
+
+
+func test_a_read_that_an_order_waits_for_stays_first_when_it_failed() -> void:
+	var awaited := Request.read("/awaited")
+	awaited.is_awaited = true
+	_start(awaited, INF)
+	connection.answer(500, {"error": "INTERNAL"})
+	_start(Request.read("/background"), INF)
+
+	assert_eq(_sent_paths(), ["/awaited", "/awaited"])
+
+
+func test_a_new_action_waits_when_the_server_asks_for_it() -> void:
+	_start(Request.read("/a"), INF)
+	_start(Request.action("/b"))
+	connection.answer(503, {"error": "SERVER_BUSY"}, "5")
+	assert_eq(_sent_paths(), ["/a"])
+
+	clock.advance(5)
+	assert_eq(_sent_paths(), ["/a", "/b"])
 
 
 func test_gives_every_action_its_own_key() -> void:
