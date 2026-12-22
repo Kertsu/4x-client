@@ -16,6 +16,7 @@ const FOLDERS := {
 	"pack": ["shared"],
 	"connection": ["shared", "time"],
 	"base": ["shared", "time", "connection"],
+	"part": ["shared", "time", "connection", "base"],
 	"order": ["base", "pack"],
 	"building": ["base", "order", "pack"],
 	"training": ["base", "order", "pack"],
