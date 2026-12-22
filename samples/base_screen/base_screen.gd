@@ -8,6 +8,7 @@ const BuildingRow := preload("building_row.gd")
 const DailyRewardRow := preload("daily_reward_row.gd")
 const ItemRow := preload("item_row.gd")
 const OrderRow := preload("order_row.gd")
+const QuestList := preload("quest_list.gd")
 const ResearchRow := preload("research_row.gd")
 const ServerPanel := preload("server_panel.gd")
 const UnitRow := preload("unit_row.gd")
@@ -24,6 +25,7 @@ var _client: FourXClient
 var _resource_labels: Dictionary[String, Label] = {}
 var _rows: Array[OrderRow] = []
 var _daily_reward_row: DailyRewardRow
+var _quest_list: QuestList
 var _news: PackedStringArray = []
 
 @onready var _server_panel: ServerPanel = %ServerPanel
@@ -33,6 +35,7 @@ var _news: PackedStringArray = []
 @onready var _base: Control = %Base
 @onready var _resources: Container = %Resources
 @onready var _daily_reward: Container = %DailyReward
+@onready var _quests: Container = %Quests
 @onready var _jobs: Label = %Jobs
 @onready var _items: Container = %Items
 @onready var _buildings: Container = %Buildings
@@ -65,6 +68,7 @@ func _play_on(connection: FourXConnection) -> void:
 	_client.training_finished.connect(_on_training_finished)
 	_client.research_finished.connect(_on_research_finished)
 	_client.daily_reward.changed.connect(_redraw)
+	_client.quests.changed.connect(_redraw)
 	_client.connection_lost.connect(_tell.bind("The connection is gone."))
 	_client.connection_restored.connect(_tell.bind("The connection is back."))
 	_client.session_ended.connect(_on_session_ended)
@@ -135,6 +139,9 @@ func _add_rows() -> void:
 	_daily_reward_row = DailyRewardRow.new(_client)
 	_daily_reward_row.told.connect(_tell)
 	_daily_reward.add_child(_daily_reward_row)
+	_quest_list = QuestList.new(_client)
+	_quest_list.told.connect(_tell)
+	_quests.add_child(_quest_list)
 
 	for item_id: String in _client.item_ids():
 		_add_row(ItemRow.new(_client, item_id), _items)
@@ -163,9 +170,11 @@ func _clear_rows() -> void:
 		row.queue_free()
 	if _daily_reward_row:
 		_daily_reward_row.queue_free()
+		_quest_list.queue_free()
 	_resource_labels.clear()
 	_rows.clear()
 	_daily_reward_row = null
+	_quest_list = null
 
 
 func _redraw() -> void:
@@ -178,6 +187,7 @@ func _redraw() -> void:
 		_resource_labels[resource_id].text = Wording.resource(_client, resource_id)
 	if _daily_reward_row:
 		_daily_reward_row.redraw()
+		_quest_list.redraw()
 	for row: OrderRow in _rows:
 		row.redraw()
 

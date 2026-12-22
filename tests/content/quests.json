@@ -1,0 +1,135 @@
+{
+    "quests": [
+        {
+            "id": "drill",
+            "reset": "daily",
+            "after": "settle-in",
+            "steps": [
+                {
+                    "count": {
+                        "on": "unit.trained",
+                        "where": { "unitId": "guard" },
+                        "points": { "per": "count", "points": 1 }
+                    },
+                    "target": 3,
+                    "reward": { "resources": { "gems": 1 } },
+                    "activity": 10
+                },
+                {
+                    "count": {
+                        "on": "unit.trained",
+                        "where": { "unitId": ["guard", "archer"], "count": { "min": 2 } },
+                        "points": { "per": "count", "each": 2, "points": 3 }
+                    },
+                    "target": 9,
+                    "reward": { "resources": { "gems": 2, "food": 400 } },
+                    "activity": 20
+                }
+            ]
+        },
+        {
+            "id": "settle-in",
+            "reset": "none",
+            "steps": [
+                {
+                    "reach": [{ "buildingId": "storehouse", "level": 1 }],
+                    "reward": { "resources": { "planks": 20 } }
+                },
+                {
+                    "reach": [
+                        { "buildingId": "storehouse", "level": 1 },
+                        { "anyOf": [{ "buildingId": "barracks", "level": 1 }, { "researchId": "archery", "level": 1 }] }
+                    ],
+                    "reward": { "items": { "food-crate": 1 } },
+                    "activity": 5
+                }
+            ]
+        },
+        {
+            "id": "onward",
+            "reset": "none",
+            "after": "settle-in",
+            "steps": [
+                {
+                    "count": { "on": "quest.claimed", "where": { "step": { "max": 1 } }, "points": 1 },
+                    "target": 1,
+                    "reward": { "resources": { "wood": 50 } }
+                },
+                {
+                    "count": { "on": "signIn.claimed", "where": { "streak": { "min": 2 } }, "points": 1 },
+                    "target": 1,
+                    "reward": { "items": { "permit": 1 } }
+                }
+            ]
+        },
+        {
+            "id": "homestead",
+            "reset": "none",
+            "requires": [{ "buildingId": "farm", "level": 1, "count": 2 }],
+            "steps": [
+                {
+                    "count": {
+                        "on": "building.upgraded",
+                        "where": { "buildingId": "farm", "slot": { "min": 1 } },
+                        "points": 1
+                    },
+                    "target": 1,
+                    "reward": { "resources": { "gems": 3 } }
+                },
+                {
+                    "reach": [
+                        { "buildingId": "farm", "level": 2, "count": 2 },
+                        {
+                            "anyOf": [
+                                { "buildingId": "watchtower", "level": 1, "count": 2 },
+                                { "researchId": "archery", "level": 2 }
+                            ]
+                        }
+                    ],
+                    "reward": { "resources": { "planks": 10 } }
+                }
+            ]
+        },
+        {
+            "id": "chest",
+            "reset": "daily",
+            "steps": [
+                {
+                    "count": { "on": "quest.claimed", "points": { "per": "activity", "points": 1 } },
+                    "target": 10,
+                    "reward": { "resources": { "gems": 5 } }
+                }
+            ]
+        },
+        {
+            "id": "works",
+            "reset": "weekly",
+            "requires": [{ "buildingId": "storehouse", "level": 1 }],
+            "steps": [
+                {
+                    "count": { "on": "building.upgraded", "where": { "slot": 0, "level": { "max": 1 } }, "points": 1 },
+                    "target": 2,
+                    "reward": { "resources": { "gems": 10 } }
+                },
+                {
+                    "count": {
+                        "on": "item.used",
+                        "where": { "itemId": ["speed-up", "build-speed-up"] },
+                        "points": { "per": "count", "points": 1 }
+                    },
+                    "target": 2,
+                    "reward": { "items": { "speed-up": 2 } }
+                },
+                {
+                    "count": { "on": "research.completed", "where": { "level": 1 }, "points": 5 },
+                    "target": 10,
+                    "reward": { "resources": { "gems": 20 } }
+                },
+                {
+                    "reach": [{ "researchId": "logistics", "level": 1 }],
+                    "reward": { "resources": { "gems": 100 } }
+                }
+            ]
+        }
+    ]
+}

@@ -172,11 +172,38 @@ Before signing in and after signing out a part knows nothing: its answers are 0 
 
 A **reward** is resources and items by their id. A **claim** is the result of an order that gives one. Its reward can be less than what was promised, because resources stop at the storage limit, and a debt after a refunded purchase is paid first: a full store gives `{"food": 0}`.
 
+## Quests
+
+Quests are a part too. They tell the player what to do next, and every step has a reward:
+
+```gdscript
+Client.quests.changed.connect(redraw)
+
+show_badge(Client.quests.waiting())     # rewards that can be claimed now
+
+for quest in Client.quests.all():       # locked ones too, in the pack's order
+	add_title(NAMES[quest.id])            # what it is called is yours
+	if quest.reset != FourXQuest.NEVER:
+		add_countdown(Client.quests.time_left(quest))
+	for step in quest.steps:
+		add_step(step.progress, step.goal, step.reward, step.is_waiting)
+
+var claim := await Client.quests.claim(quest.id, step.index)
+```
+
+- **Two kinds of steps.** Some count what the player does: 3 of 10 units. Others ask for levels: 1 of 2 things are there, such as the hall at level 2, and `missing` says what the other one is. Both have `progress` and `goal`, so a bar works for either. `progress` can go past the goal. Two farms at level 2 are one thing to have, not two: the step says 0 of 1 until both are there, and `count` in `missing` says how many it takes.
+- **Claims.** `is_waiting` is true when a reward can be claimed now. The steps of a quest can be claimed in any order.
+- **Locked quests.** `is_locked` says that nothing counts yet. `missing` has the levels that open it, and `waits_for` the quest whose rewards all have to be claimed first.
+- **Starting over.** Daily quests start over with the game's day and weekly ones with its week. What was reached and not claimed by then, the server pays by itself, and the base shows it without a word from the game. No signal says what it was.
+- **The server counts,** so quests are right a moment after an order, a job that ended or the daily reward. Until that answer is in, they show what was true before.
+- **After an update** the server can have a quest that the game has no name for yet. It is in `all()` like any other, so have words for that case. When only the server's pack has quests that start over, the base shows what they paid with its next read.
+
 ## What it doesn't do yet
 
 - Everything else the engine has: marches, the map and so on. An order the client doesn't know can't be given through it.
 - Items other than crates of resources and speed-ups. See [above](#use-items).
 - What research improves in fights, on marches and in an alliance. The server counts it, but the client doesn't show it.
+- Tell what the server paid for quests by itself. It files a report about it, and the client has no reports yet.
 - VIP points in a daily reward. The base gets them, but the client doesn't tell.
 - Keep the player's secret safe enough for a released game, or take the player along to a new phone. See [installing](installing.md#in-the-game).
 - Debt after a refunded purchase. The server pays it from what comes in, so until it is paid the client counts up too early. The next read of the base puts that right.

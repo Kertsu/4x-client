@@ -21,7 +21,8 @@ extends Node
 ## An order gives a [FourXResult] once the server has decided. The client sends it again when the
 ## connection fails and waits for a busy server, and the order runs only once.
 ##
-## What isn't about the base itself has a [FourXPart] of its own, such as [member daily_reward].
+## What isn't about the base itself has a [FourXPart] of its own, such as [member daily_reward]
+## and [member quests].
 
 ## There is news about the base: from an order, a job that ended, or a read. Ask again for what the
 ## screen shows.
@@ -57,6 +58,7 @@ const ItemRules := preload("item/item_rules.gd")
 const Pack := preload("pack/pack.gd")
 const PackSource := preload("pack/pack_source.gd")
 const PartKeeper := preload("part/part_keeper.gd")
+const QuestResets := preload("quest/quest_resets.gd")
 const ResearchRules := preload("research/research_rules.gd")
 const SessionFiles := preload("session/session_files.gd")
 const SessionMemory := preload("session/session_memory.gd")
@@ -70,6 +72,8 @@ const MS_PER_SECOND := 1000.0
 
 ## The reward for coming back every day.
 var daily_reward: FourXDailyReward
+## What the player can do next, and the rewards for it.
+var quests: FourXQuests
 
 var _connection: FourXConnection
 var _pack: Pack
@@ -109,6 +113,7 @@ func _init(
 	_connection.doorbell_rang.connect(_bring_up_to_date)
 
 	daily_reward = FourXDailyReward.new(_new_part_keeper(), _pack)
+	quests = FourXQuests.new(_new_part_keeper())
 
 
 func _notification(what: int) -> void:
@@ -417,7 +422,7 @@ func _enter_base() -> FourXResult:
 	if not result.ok:
 		return result
 
-	var keeper := BaseKeeper.new(_courier, _clock)
+	var keeper := BaseKeeper.new(_courier, _clock, QuestResets.next_ms.bind(_pack))
 	var problem := keeper.adopt(entry.base)
 	if problem:
 		return FourXResult.refusal(FourXResult.ANSWER_UNREADABLE, problem)

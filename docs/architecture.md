@@ -14,6 +14,7 @@
 | `item/`                               | The rules for using an item                             | `shared`, `base`, `order`, `pack`            |
 | `part/`                               | What all parts beside the base share                    | `shared`, `time`, `connection`, `base`       |
 | `daily_reward/`                       | The reward for every day in a row, a part               | `shared`, `time`, `pack`, `part`             |
+| `quest/`                              | What to do next and its rewards, a part                 | `shared`, `time`, `pack`, `part`, `order`    |
 | `session/`                            | Signing in, and remembering the player                  | `shared`, `connection`                       |
 | `fake/`                               | The fake server                                         | all of the above but `session` and the parts |
 | `four_x_client.gd`                    | What a game can ask, do and listen to                   | all of the above but `fake`                  |

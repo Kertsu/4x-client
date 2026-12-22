@@ -11,6 +11,7 @@ extends FourXConnection
 const BaseState := preload("res://addons/4x_client/base/base_state.gd")
 const DailyRewardStatus := preload("res://addons/4x_client/daily_reward/daily_reward_status.gd")
 const JsonRecord := preload("res://addons/4x_client/shared/json_record.gd")
+const QuestBoard := preload("res://addons/4x_client/quest/quest_board.gd")
 const Transcript := preload("transcript.gd")
 
 const UUID_PATTERN := "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
@@ -89,6 +90,11 @@ func _take(request: Request, content: JsonRecord) -> Object:
 		if request.is_action():
 			return FourXReward.of(content)
 		return DailyRewardStatus.of(content, 0, 0)
+
+	if "/quests" in request.path:
+		if request.is_action():
+			return FourXReward.of(content)
+		return QuestBoard.of(content, 0)
 
 	return BaseState.of(content) if content.has("resources") else null
 

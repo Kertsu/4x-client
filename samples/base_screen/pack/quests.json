@@ -1,0 +1,53 @@
+{
+    "quests": [
+        {
+            "id": "settle-in",
+            "reset": "none",
+            "steps": [
+                {
+                    "reach": [{ "buildingId": "hall", "level": 2 }],
+                    "reward": { "resources": { "planks": 50 } }
+                },
+                {
+                    "reach": [
+                        { "buildingId": "barracks", "level": 1 },
+                        { "buildingId": "farm", "level": 2 }
+                    ],
+                    "reward": { "items": { "speed-up": 2 } }
+                }
+            ]
+        },
+        {
+            "id": "first-guards",
+            "reset": "none",
+            "after": "settle-in",
+            "steps": [
+                {
+                    "count": {
+                        "on": "unit.trained",
+                        "where": { "unitId": "guard" },
+                        "points": { "per": "count", "points": 1 }
+                    },
+                    "target": 10,
+                    "reward": { "resources": { "gems": 5 } }
+                }
+            ]
+        },
+        {
+            "id": "daily-work",
+            "reset": "daily",
+            "steps": [
+                {
+                    "count": { "on": "building.upgraded", "points": 1 },
+                    "target": 1,
+                    "reward": { "resources": { "food": 50 } }
+                },
+                {
+                    "count": { "on": "building.upgraded", "points": 1 },
+                    "target": 3,
+                    "reward": { "resources": { "gems": 1 }, "items": { "food-crate": 1 } }
+                }
+            ]
+        }
+    ]
+}
