@@ -119,7 +119,8 @@ func set_items(item_id: String, count: int) -> void:
 	_change(func(base: FakeBase) -> void: base.items[item_id] = count)
 
 
-## Meets what an order needs. What the research improves by itself isn't part of the fake server.
+## Meets what an order needs, and adds the queues this level gives. What else the research improves
+## isn't part of the fake server.
 func set_research(research_id: String, level: int) -> void:
 	_change(func(base: FakeBase) -> void: base.research[research_id] = level)
 

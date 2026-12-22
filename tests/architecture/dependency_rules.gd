@@ -19,10 +19,22 @@ const FOLDERS := {
 	"order": ["base", "pack"],
 	"building": ["base", "order", "pack"],
 	"training": ["base", "order", "pack"],
+	"research": ["base", "order", "pack"],
 	"item": ["shared", "base", "order", "pack"],
 	"session": ["shared", "connection"],
 	"fake":
-	["shared", "time", "pack", "connection", "base", "order", "building", "training", "item"],
+	[
+		"shared",
+		"time",
+		"pack",
+		"connection",
+		"base",
+		"order",
+		"building",
+		"training",
+		"research",
+		"item",
+	],
 	CLIENT:
 	[
 		"shared",
@@ -33,6 +45,7 @@ const FOLDERS := {
 		"order",
 		"building",
 		"training",
+		"research",
 		"item",
 		"session",
 	],

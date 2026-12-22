@@ -51,7 +51,7 @@ static func _is_met(base: BaseState, requirement: Requirement, now_ms: int) -> b
 		var level := (
 			base.level_at(option.id, now_ms)
 			if option.kind == FourXLevelRequirement.BUILDING
-			else base.research_level_of(option.id)
+			else base.research_level_at(option.id, now_ms)
 		)
 		if level >= option.level:
 			return true

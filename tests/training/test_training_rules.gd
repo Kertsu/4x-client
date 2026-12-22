@@ -84,6 +84,15 @@ func test_one_of_several_levels_is_enough() -> void:
 	assert_eq(_reasons("archer", 1), [])
 
 
+func test_research_that_has_ended_meets_a_requirement() -> void:
+	view["research"] = {}
+	view["researchQueue"] = [BaseViews.research("r1", "archery", 1, 60)]
+	assert_eq(_reasons("archer", 1), ["PREREQUISITE_NOT_MET"])
+
+	var base := BaseViews.state(view)
+	assert_eq(TrainingRules.missing(pack, base, "archer", 1, NOW_MS + 60_000).size(), 0)
+
+
 func test_needs_the_building_that_trains_it() -> void:
 	view["buildings"]["barracks"] = [0]
 	assert_eq(_reasons("guard", 1), ["TRAINING_BUILDING_NOT_BUILT"])

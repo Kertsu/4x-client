@@ -84,6 +84,35 @@ func test_an_order_does_not_have_to_start_a_job() -> void:
 	assert_eq(told, [])
 
 
+func test_does_not_take_another_research_for_the_one_just_ordered() -> void:
+	var other := BaseViews.research("other", "logistics", 1, 600)
+	keeper.adopt(_answer({}))
+	keeper.adopt(_answer({"researchQueue": [other]}), FourXResearch.new("ordered", 0, "archery", 1))
+
+	assert_eq(told, ["ordered"])
+
+
+## The level before it was still running when the order was given, so the client expected that one.
+func test_tells_the_level_that_a_research_has_reached() -> void:
+	var ordered := FourXResearch.new("ordered", 0, "archery", 1)
+	keeper.adopt(_answer({"research": {"archery": 1}}))
+	keeper.adopt(_answer({"research": {"archery": 2}}), ordered)
+
+	assert_eq(told, ["ordered"])
+	assert_eq(ordered.level, 2)
+
+
+func test_knows_a_research_it_ordered_by_another_level() -> void:
+	var started := BaseViews.research("started", "archery", 2, 600)
+	keeper.adopt(_answer({"research": {"archery": 1}}))
+	keeper.adopt(
+		_answer({"research": {"archery": 1}, "researchQueue": [started]}),
+		FourXResearch.new("ordered", 0, "archery", 1)
+	)
+
+	assert_eq(told, [])
+
+
 func test_says_when_it_can_not_read_the_answer_to_an_order() -> void:
 	keeper.adopt(_answer({}))
 	var results: Array[FourXResult] = []

@@ -19,6 +19,7 @@ var train_capacity: int
 ## Jobs this level adds to what may run at once.
 var build_queues: int
 var training_queues: int
+var research_queues: int
 
 
 func _init(entry: JsonRecord) -> void:
@@ -35,3 +36,4 @@ func _init(entry: JsonRecord) -> void:
 	var grants := entry.record("grants", {})
 	build_queues = grants.whole_number("buildQueues", 0)
 	training_queues = grants.whole_number("trainingQueues", 0)
+	research_queues = grants.whole_number("researchQueues", 0)

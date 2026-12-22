@@ -16,8 +16,9 @@ func _init(job_id: String, job_ends_ms: int) -> void:
 	ends_ms = job_ends_ms
 
 
-## The engine's name for jobs of this kind: [code]build[/code] or [code]training[/code]. A game can
-## hand it on to [method FourXItem.works_on] without looking at it.
+## The engine's name for jobs of this kind: [code]build[/code], [code]training[/code] or
+## [code]research[/code]. A game can hand it on to [method FourXItem.works_on] without looking at
+## it.
 @abstract func queue() -> String
 
 ## Whether [param other] does the same, such as work on the same building.
