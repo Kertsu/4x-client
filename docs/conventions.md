@@ -18,7 +18,7 @@ These follow [4x-engine's conventions](https://github.com/Kertsu/4x-engine/blob/
 
 **Godot's files.** Commit the `.uid` and `.import` files that Godot writes next to scripts and assets. `.godot/` is a cache and stays out.
 
-**Commits.** [Conventional Commits](https://www.conventionalcommits.org/) with the feature as scope, subject at most 50 characters: `feat(march): ...`, `refactor(session): ...`. The body says why in a `Summary:` paragraph, then what in a `Changes:` bullet list. A footer, when there is one, links the work: `Implements <link>` for a feature or task, `Resolves <link>` for an issue or bug. Run `git config core.hooksPath .githooks` once per clone to have the subject checked.
+**Commits.** [Conventional Commits](https://www.conventionalcommits.org/) with the feature as scope, subject at most 50 characters: `feat(march): ...`, `refactor(session): ...`. The body says why in a `Summary:` paragraph, then what in a `Changes:` bullet list. A footer, when there is one, links the work: `Implements <link>` for a feature or task, `Resolves <link>` for an issue or bug. A commit made with Claude Code ends with a `Co-Authored-By: Claude <noreply@anthropic.com>` trailer, after the footer and a blank line; `.claude/settings.json` turns it on for this repository, and other agents don't add it. Run `git config core.hooksPath .githooks` once per clone to have the subject checked.
 
 **Branches.** Work happens on a branch named after its type (`feat/first-slice`, `fix/late-answers`) and goes through a pull request into `next`, the branch that collects finished work until it is merged into `main`.
 
