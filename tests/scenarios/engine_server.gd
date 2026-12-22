@@ -26,16 +26,29 @@ func skip(seconds: float) -> void:
 	_ahead_of_ticks_ms += roundi(seconds * MS_PER_SECOND)
 
 
+## Opens a new world. Every base that is founded from now on is in it.
+func open_world() -> void:
+	await _set_state()
+	await _control_with("/world", null)
+
+
 func address() -> String:
 	return _engine.address()
 
 
 func send(request: Request) -> Answer:
-	var state := {"nowMs": _clock.ticks_ms() + _ahead_of_ticks_ms, "isBusy": is_busy}
-	var answer := await _reach(_control, RequestScript.action("/state", state))
-	assert(answer.is_ok(), "The engine can't be set.")
-
+	await _set_state()
 	return await _reach(_engine, request)
+
+
+func _set_state() -> void:
+	var now_ms := _clock.ticks_ms() + _ahead_of_ticks_ms
+	await _control_with("/state", {"nowMs": now_ms, "isBusy": is_busy})
+
+
+func _control_with(path: String, body: Variant) -> void:
+	var answer := await _reach(_control, RequestScript.action(path, body))
+	assert(answer.is_ok(), "The engine can't be set.")
 
 
 ## Godot fails to open a connection now and then, about once in a thousand times. That says nothing
