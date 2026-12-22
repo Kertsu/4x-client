@@ -1,3 +1,8 @@
 [
-    { "id": "permit", "effect": { "type": "resources", "amounts": { "food": 1 } } }
+    { "id": "permit", "effect": { "type": "resources", "amounts": { "food": 1 } } },
+    { "id": "food-crate", "effect": { "type": "resources", "amounts": { "food": 300, "planks": 12.5 } } },
+    { "id": "speed-up", "effect": { "type": "speedup", "seconds": 4, "queue": "any" } },
+    { "id": "build-speed-up", "effect": { "type": "speedup", "seconds": 10, "queue": "build" } },
+    { "id": "training-speed-up", "effect": { "type": "speedup", "seconds": 10, "queue": "training" } },
+    { "id": "builder", "effect": { "type": "perk", "seconds": 600, "grants": { "buildQueues": 1 } } }
 ]

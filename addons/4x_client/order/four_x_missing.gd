@@ -9,14 +9,17 @@ extends RefCounted
 ## [br]- [code]PREREQUISITE_NOT_MET[/code]: one of [member any_of] is enough.
 ## [br]- [code]TRAINING_CAPACITY_EXCEEDED[/code]: [member id] is the building, [member needed] the
 ## units asked for and [member available] the most it trains in one order.
-## [br]- [code]BAD_REQUEST[/code]: [member id] is the unit, [member needed] the units asked for and
-## [member available] the most the server takes in one order. It takes no fewer than 1.
+## [br]- [code]BAD_REQUEST[/code]: [member id] is the unit or item, [member needed] how many were
+## asked for and [member available] the most the server takes in one order. It takes no fewer
+## than 1.
 ## [br]- [code]QUEUE_BUSY[/code], [code]TRAINING_BUSY[/code]: [member needed] is the jobs that are
 ## running and [member available] how many may run at once. For training, [member id] is the
 ## building.
 ## [br]- [code]ALREADY_QUEUED[/code], [code]MAX_LEVEL_REACHED[/code],
 ## [code]TRAINING_BUILDING_NOT_BUILT[/code], [code]UNKNOWN_BUILDING[/code],
 ## [code]UNKNOWN_UNIT[/code]: [member id] is the building or unit.
+## [br]- [code]INVALID_TARGET[/code], [code]UNKNOWN_ITEM[/code],
+## [constant FourXResult.ITEM_NOT_SUPPORTED]: [member id] is the item.
 
 var reason: String
 var id: String

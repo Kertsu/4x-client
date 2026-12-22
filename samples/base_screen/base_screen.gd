@@ -5,6 +5,7 @@ extends Control
 ## isn't part of the screen. It is there to try the screen on different servers.
 
 const BuildingRow := preload("building_row.gd")
+const ItemRow := preload("item_row.gd")
 const OrderRow := preload("order_row.gd")
 const ServerPanel := preload("server_panel.gd")
 const UnitRow := preload("unit_row.gd")
@@ -29,6 +30,7 @@ var _news: PackedStringArray = []
 @onready var _base: Control = %Base
 @onready var _resources: Container = %Resources
 @onready var _jobs: Label = %Jobs
+@onready var _items: Container = %Items
 @onready var _buildings: Container = %Buildings
 @onready var _units: Container = %Units
 
@@ -109,13 +111,15 @@ func _on_training_finished(training: FourXTraining) -> void:
 	_tell("%d × %s trained." % [training.count, training.unit_id])
 
 
-## One row for each resource, building and unit in the game's pack.
+## One row for each resource, item, building and unit in the game's pack.
 func _add_rows() -> void:
 	for resource_id: String in _client.resource_ids():
 		var label := Label.new()
 		_resources.add_child(label)
 		_resource_labels[resource_id] = label
 
+	for item_id: String in _client.item_ids():
+		_add_row(ItemRow.new(_client, item_id), _items)
 	for building_id: String in _client.building_ids():
 		_add_row(BuildingRow.new(_client, building_id), _buildings)
 	for unit_id: String in _client.unit_ids():

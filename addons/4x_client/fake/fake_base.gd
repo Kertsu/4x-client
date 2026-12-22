@@ -10,6 +10,7 @@ const JsonRecord := preload("../shared/json_record.gd")
 const Pack := preload("../pack/pack.gd")
 const Uuid := preload("../shared/uuid.gd")
 
+const MS_PER_SECOND := 1000
 const SECONDS_PER_HOUR := 3600.0
 
 ## The engine rounds the rates it tells to this many parts of one per hour.
@@ -67,6 +68,23 @@ func pay(cost: Dictionary[String, float], item_cost: Dictionary[String, int], co
 		amounts[resource_id] -= cost[resource_id] * count
 	for item_id: String in item_cost:
 		items[item_id] -= item_cost[item_id] * count
+
+
+## Adds up to what the stores have room for. The rest is lost.
+func credit(gain: Dictionary[String, float], count: int) -> void:
+	var storages := Economy.storages(_pack, levels)
+	for resource_id: String in gain:
+		var room := maxf(0.0, storages[resource_id] - amounts[resource_id])
+		amounts[resource_id] += minf(gain[resource_id] * count, room)
+
+
+## Lets a running job end sooner, but no earlier than now. If that is now, it has ended.
+func speed_up(job_id: String, seconds: int) -> void:
+	for job: FourXJob in builds + trainings:
+		if job.id == job_id:
+			job.ends_ms = maxi(_as_of_ms, job.ends_ms - seconds * MS_PER_SECOND)
+			if job.ends_ms == _as_of_ms:
+				_finish(job)
 
 
 ## The base view the engine would send, with the fields this client reads.

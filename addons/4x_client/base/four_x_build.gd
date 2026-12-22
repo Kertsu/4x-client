@@ -13,6 +13,10 @@ func _init(job_id: String, job_ends_ms: int, built_id: String, next_level: int) 
 	level = next_level
 
 
+func queue() -> String:
+	return "build"
+
+
 func is_like(other: FourXJob) -> bool:
 	var build := other as FourXBuild
 	return build != null and build.building_id == building_id

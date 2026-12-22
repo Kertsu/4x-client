@@ -19,6 +19,7 @@ var problems: Array[String] = []
 var resources: Dictionary[String, ResourceDefinition] = {}
 var buildings: Dictionary[String, BuildingDefinition] = {}
 var units: Dictionary[String, UnitDefinition] = {}
+var items: Dictionary[String, FourXItem] = {}
 
 ## Jobs that may run at once before any building adds to it.
 var build_queues: int
@@ -35,6 +36,9 @@ func _init(source: PackSource) -> void:
 	for entry: JsonRecord in _read_entries(source, "units", []):
 		var unit := UnitDefinition.new(entry)
 		units[unit.id] = unit
+	for entry: JsonRecord in _read_entries(source, "items", []):
+		var item := FourXItem.new(entry)
+		items[item.id] = item
 
 	var base: Variant = source.read_kind("base", problems)
 	var grants := JsonRecord.of(base if base else {}, "base", problems).record("grants", {})

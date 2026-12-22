@@ -1,0 +1,14 @@
+{
+    "days": [
+        {
+            "reward": {
+                "items": {
+                    "food-crate": 5,
+                    "speed-up": 5,
+                    "build-speed-up": 5,
+                    "training-speed-up": 5
+                }
+            }
+        }
+    ]
+}

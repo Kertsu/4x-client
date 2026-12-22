@@ -92,6 +92,15 @@ func jobs() -> Array[FourXJob]:
 	return all
 
 
+## The job with this id, also when it has ended since. Null when the answer doesn't have it.
+func find_job(job_id: String) -> FourXJob:
+	for job: FourXJob in jobs():
+		if job.id == job_id:
+			return job
+
+	return null
+
+
 func builds_at(now_ms: int) -> Array[FourXBuild]:
 	return _builds.filter(func(build: FourXBuild) -> bool: return build.ends_ms > now_ms)
 

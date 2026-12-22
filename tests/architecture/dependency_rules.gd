@@ -19,10 +19,23 @@ const FOLDERS := {
 	"order": ["base", "pack"],
 	"building": ["base", "order", "pack"],
 	"training": ["base", "order", "pack"],
+	"item": ["shared", "base", "order", "pack"],
 	"session": ["shared", "connection"],
-	"fake": ["shared", "time", "pack", "connection", "base", "order", "building", "training"],
+	"fake":
+	["shared", "time", "pack", "connection", "base", "order", "building", "training", "item"],
 	CLIENT:
-	["shared", "time", "pack", "connection", "base", "order", "building", "training", "session"],
+	[
+		"shared",
+		"time",
+		"pack",
+		"connection",
+		"base",
+		"order",
+		"building",
+		"training",
+		"item",
+		"session",
+	],
 }
 
 ## The only classes of Godot that rules and state may use. They touch nothing outside.

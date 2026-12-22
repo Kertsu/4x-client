@@ -1,6 +1,8 @@
 extends "../support/client_test.gd"
 ## The states a fake server can be put in, as the client sees them.
 
+const RequestScript := preload("res://addons/4x_client/connection/request.gd")
+
 
 func before_each() -> void:
 	super()
@@ -160,6 +162,23 @@ func test_takes_items_as_payment() -> void:
 		reasons(client.missing_for_training("archer", 4)),
 		["PREREQUISITE_NOT_MET", "INSUFFICIENT_RESOURCES", "INSUFFICIENT_ITEMS"]
 	)
+
+
+## The client always names the right queue, so this asks the server itself.
+func test_finds_a_job_only_in_its_own_queue() -> void:
+	server.set_items("speed-up", 1)
+	await client.sign_in()
+	await client.upgrade("farm")
+	var order := line.sent[-1]
+	var target := {"queue": "training", "jobId": client.builds()[0].id}
+	var use := RequestScript.action(
+		order.path.get_base_dir() + "/items/speed-up/use", {"count": 1, "target": target}
+	)
+	use.token = order.token
+
+	assert_eq((await server.send(use)).code(), "INVALID_TARGET")
+	target.queue = "build"
+	assert_true((await server.send(use)).is_ok())
 
 
 func test_has_research_that_an_order_needs() -> void:

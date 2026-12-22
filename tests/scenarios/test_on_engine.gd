@@ -3,6 +3,7 @@ extends "scenarios.gd"
 
 const EngineServer := preload("engine_server.gd")
 const Pack := preload("res://addons/4x_client/pack/pack.gd")
+const RequestScript := preload("res://addons/4x_client/connection/request.gd")
 
 ## While recording, what the engine answers is written down instead of compared.
 var _is_recording := OS.has_environment("FOUR_X_RECORD")
@@ -32,6 +33,14 @@ func set_busy(is_busy: bool) -> void:
 	_engine.is_busy = is_busy
 
 
+func claim_daily_reward() -> void:
+	var base_id := sessions.find_session("line").base_id
+	var claim := RequestScript.action("/bases/%s/sign-in" % base_id)
+	claim.token = line.sent[-1].token
+	var answer := await _engine.send(claim)
+	assert_true(answer.is_ok(), "the engine gives the daily reward")
+
+
 func compare_answers(scenario: String, answers: Array[String]) -> void:
 	if not _is_recording:
 		super(scenario, answers)
@@ -52,3 +61,4 @@ func test_reads_the_example_pack_of_the_engine() -> void:
 	assert_eq(pack.problems, [])
 	assert_gt(pack.buildings.size(), 0)
 	assert_gt(pack.units.size(), 0)
+	assert_gt(pack.items.size(), 0)

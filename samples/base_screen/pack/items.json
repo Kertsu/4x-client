@@ -1,0 +1,4 @@
+[
+    { "id": "food-crate", "effect": { "type": "resources", "amounts": { "food": 150 } } },
+    { "id": "speed-up", "effect": { "type": "speedup", "seconds": 10, "queue": "any" } }
+]

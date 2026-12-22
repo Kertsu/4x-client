@@ -49,6 +49,7 @@ const BaseKeeper := preload("base/base_keeper.gd")
 const BaseState := preload("base/base_state.gd")
 const Clock := preload("time/clock.gd")
 const Courier := preload("connection/courier.gd")
+const ItemRules := preload("item/item_rules.gd")
 const Pack := preload("pack/pack.gd")
 const PackSource := preload("pack/pack_source.gd")
 const SessionFiles := preload("session/session_files.gd")
@@ -161,6 +162,18 @@ func unit_ids() -> Array[String]:
 	return _ids_of(_pack.units)
 
 
+## Every item of the pack, in the pack's order, also one the base has none of. A pack without items
+## gives none.
+func item_ids() -> Array[String]:
+	return _ids_of(_pack.items)
+
+
+## What an item does, to show it and to say what of it would be lost. Null for one the pack doesn't
+## have.
+func find_item(item_id: String) -> FourXItem:
+	return _pack.items.get(item_id)
+
+
 ## What the base has now. It goes up to the storage limit and down to zero. The server rounds its
 ## amounts down, so this can be one less than the server counts with, but not more. When a job ends
 ## without a connection, the rates from before it count on until the base can be read again.
@@ -188,6 +201,11 @@ func units_of(unit_id: String) -> int:
 	return _base().units_at(unit_id, _now_ms())
 
 
+## How many of an item the base has.
+func items_of(item_id: String) -> int:
+	return _base().items_of(item_id)
+
+
 ## The running builds, oldest first.
 func builds() -> Array[FourXBuild]:
 	return _base().builds_at(_now_ms())
@@ -198,12 +216,14 @@ func trainings() -> Array[FourXTraining]:
 	return _base().trainings_at(_now_ms())
 
 
-## Seconds until [param job] ends, or 0 when it has. It doesn't depend on the phone's clock.
+## Seconds until [param job] ends, or 0 when it has. It doesn't depend on the phone's clock, and
+## follows a speed-up also for a job that you asked for before it.
 func time_left(job: FourXJob) -> float:
-	if not is_signed_in():
+	var current := _base().find_job(job.id)
+	if not current:
 		return 0.0
 
-	return maxi(0, job.ends_ms - _now_ms()) / MS_PER_SECOND
+	return maxi(0, current.ends_ms - _now_ms()) / MS_PER_SECOND
 
 
 ## The price of the building's next level. Empty at its last one.
@@ -232,6 +252,16 @@ func missing_for_training(unit_id: String, count: int) -> Array[FourXMissing]:
 		return [FourXMissing.new(FourXResult.NOT_SIGNED_IN)]
 
 	return TrainingRules.missing(_pack, _base(), unit_id, count, _now_ms())
+
+
+## Everything that using [param count] of an item still needs. Empty when it can be used. The first
+## entry has the reason the server would give. The server takes 1 to 10,000 items at once.
+## [param job] is the running job that a speed-up is for, and no other item needs one.
+func missing_for_item(item_id: String, count: int = 1, job: FourXJob = null) -> Array[FourXMissing]:
+	if not is_signed_in():
+		return [FourXMissing.new(FourXResult.NOT_SIGNED_IN)]
+
+	return ItemRules.missing(_pack, _base(), item_id, count, job, _now_ms())
 
 
 ## Starts the next level of a building.
@@ -272,9 +302,33 @@ func train(unit_id: String, count: int) -> FourXResult:
 	return await _give_order("training", {"unitId": unit_id, "count": count}, training)
 
 
-## An order is a path under the base, its body, and the job it starts. Resending, refusals and the
-## new state of the base are the same for all of them.
-func _give_order(path: String, body: Dictionary, job: FourXJob) -> FourXResult:
+## Uses [param count] of an item: opens crates of resources, or ends [param job] sooner with
+## speed-ups. All of them are spent, also when a store has no room for what they give or fewer would
+## have ended the job. A job that ends by it is told like any other, before this gives its result.
+##
+## Refusals, besides those of every order (see [method upgrade]). After
+## [constant FourXResult.NO_ANSWER] the items may be gone. Nothing is spent for these:
+## [br]- [code]BAD_REQUEST[/code]: the server takes 1 to 10,000 items at once.
+## [br]- [code]UNKNOWN_ITEM[/code]: the server's pack has no such item.
+## [br]- [constant FourXResult.ITEM_NOT_SUPPORTED]: the add-on can't use this kind of item yet.
+## [br]- [code]INSUFFICIENT_ITEMS[/code]: the base has fewer.
+## [br]- [code]INVALID_TARGET[/code]: a speed-up needs a running job of the kind it is for. This one
+## may just have ended.
+func use_item(item_id: String, count: int = 1, job: FourXJob = null) -> FourXResult:
+	var item := find_item(item_id)
+	if is_signed_in() and item and not item.is_supported():
+		return FourXResult.refusal(FourXResult.ITEM_NOT_SUPPORTED, "its effect is %s" % item.effect)
+
+	var body := {"count": count}
+	# A job without an id was over before the server could say anything about it.
+	if job and job.id:
+		body["target"] = {"queue": job.queue(), "jobId": job.id}
+	return await _give_order("items/%s/use" % item_id.uri_encode(), body)
+
+
+## An order is a path under the base, its body, and the job it starts, if any. Resending, refusals
+## and the new state of the base are the same for all of them.
+func _give_order(path: String, body: Dictionary, job: FourXJob = null) -> FourXResult:
 	if not is_signed_in():
 		return FourXResult.refusal(FourXResult.NOT_SIGNED_IN)
 

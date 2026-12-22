@@ -12,6 +12,10 @@ func _init(job_id: String, job_ends_ms: int, trained_id: String, trained_count: 
 	count = trained_count
 
 
+func queue() -> String:
+	return "training"
+
+
 func is_like(other: FourXJob) -> bool:
 	var training := other as FourXTraining
 	return training != null and training.unit_id == unit_id and training.count == count
