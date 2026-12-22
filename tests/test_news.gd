@@ -226,6 +226,15 @@ func test_reads_once_more_when_the_server_rings_during_a_read() -> void:
 	assert_eq(line.reads(), 2)
 
 
+## The answer that is being told left before the change.
+func test_reads_once_more_when_the_server_rings_while_it_tells_something() -> void:
+	line.has_doorbell = true
+	client.base_changed.connect(server.set_amount.bind("planks", 9), CONNECT_ONE_SHOT)
+	server.set_amount("planks", 7)
+
+	assert_eq(client.amount_of("planks"), 9)
+
+
 func test_tells_nothing_more_once_it_is_signed_out() -> void:
 	await client.upgrade("storehouse")
 	news.clear()

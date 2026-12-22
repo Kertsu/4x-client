@@ -29,6 +29,8 @@ var _is_stopped := false
 var _request: Request
 ## When something last asked for a read, in ticks. Only a read that left after it can know about it.
 var _outdated_ticks_ms := 0
+## Whether that was while the last answer was being told, so that the answer can't know about it.
+var _is_asked_again := false
 ## Rings for everybody who waits for the read.
 var _waiting: Array[Clock.Alarm] = []
 
@@ -44,6 +46,7 @@ func is_reading() -> bool:
 
 func read_again() -> void:
 	_outdated_ticks_ms = _clock.ticks_ms()
+	_is_asked_again = true
 	if is_reading():
 		_courier.hurry()
 	else:
@@ -74,8 +77,10 @@ func _read_until_current() -> void:
 		_request.is_awaited = is_awaited
 		var answer := await _courier.deliver(_request, INF)
 		is_current = answer.sent_ticks_ms >= _outdated_ticks_ms
+		_is_asked_again = false
 		if not _is_stopped:
 			answered.emit(answer)
+		is_current = is_current and not _is_asked_again
 
 	_request = null
 	is_awaited = false
