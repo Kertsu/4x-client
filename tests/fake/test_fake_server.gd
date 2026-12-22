@@ -154,6 +154,16 @@ func test_ends_the_session() -> void:
 	assert_eq(ended[1], "sign-out-everywhere")
 
 
+func test_has_a_streak_with_the_next_reward_waiting() -> void:
+	server.set_streak(4)
+	await client.sign_in()
+	client.daily_reward.is_known()
+	clock.advance(0)
+
+	assert_eq(client.daily_reward.streak(), 4)
+	assert_true(client.daily_reward.is_waiting())
+
+
 func test_takes_items_as_payment() -> void:
 	server.set_level("barracks", 2)
 	server.set_items("permit", 3)

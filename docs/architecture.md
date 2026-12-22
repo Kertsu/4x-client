@@ -13,6 +13,7 @@
 | `building/`, `training/`, `research/` | The rules of one order each                             | `base`, `order`, `pack`                      |
 | `item/`                               | The rules for using an item                             | `shared`, `base`, `order`, `pack`            |
 | `part/`                               | What all parts beside the base share                    | `shared`, `time`, `connection`, `base`       |
+| `daily_reward/`                       | The reward for every day in a row, a part               | `shared`, `time`, `pack`, `part`             |
 | `session/`                            | Signing in, and remembering the player                  | `shared`, `connection`                       |
 | `fake/`                               | The fake server                                         | all of the above but `session` and the parts |
 | `four_x_client.gd`                    | What a game can ask, do and listen to                   | all of the above but `fake`                  |
@@ -69,3 +70,50 @@ Sending again, waiting, refusals and the new base come for free. Research is a g
 2. The job in `base/four_x_research.gd`, with what makes two of them the same and the engine's name for its queue, which lets speed-ups work on it. `base_state.gd` reads the running ones from the base, and counts one that has ended as done. The client has a list of them and a signal for a finished one.
 3. A `research/` folder with the rules: its cost and everything that is missing, in the order in which the engine checks it. `order/order_rules.gd` has the parts all orders share, and `pack/` reads what the rules need.
 4. The same in the fake server, and scenarios recorded on the real engine.
+
+## Adding a part
+
+What isn't about the base itself becomes a part. Reading, joining reads, being old, reading again, orders, refusals, and signing in and out come for free. The daily reward is the example, in `daily_reward/`:
+
+1. A state in a folder of its own: what one answer of the server says. It extends `part/part_state.gd` and never changes. `old_from_ms` is the moment from which it may not be true any more.
+
+    ```gdscript
+    static func of(answer: JsonRecord, at_ms: int, day_starts_at_hour: int) -> DailyRewardStatus:
+    	var status := DailyRewardStatus.new()
+    	status.old_from_ms = GameDay.holds_until_ms(at_ms, day_starts_at_hour)
+    	status.streak = answer.whole_number("streak")
+    	...
+    ```
+
+    For what other players change, that is some seconds after `at_ms`. Leave it out for what only the player's own orders change.
+
+2. The part, which is what a game sees. It extends `FourXPart`, says where its answer is under the base, and has a method for each question and order.
+
+    ```gdscript
+    func _init(keeper: PartKeeper, pack: Pack) -> void:
+    	super(keeper)
+    	_kept = keeper.keep("sign-in", DailyRewardStatus.of.bind(pack.day_starts_at_hour))
+
+    func streak() -> int:
+    	return _status().streak
+
+    func claim() -> FourXClaim:
+    	return await _keeper.claim("sign-in")
+
+    func _status() -> DailyRewardStatus:
+    	var known: DailyRewardStatus = _kept.ask()
+    	return known if known else DailyRewardStatus.new()
+    ```
+
+    `_keeper.claim()` is for an order that gives a reward, and `_keeper.give_order()` for any other. A part can keep several answers, each with an age of its own.
+
+3. A property of the client for it, made in `_init` with `_new_part_keeper()`.
+4. The folder in the table above and in `tests/architecture/dependency_rules.gd`, the same rules in the fake server, and a scenario recorded on the real engine. `tests/scenarios/transcript.gd` has to know what the client takes from the answers.
+
+When something else makes a part old, such as an order on the base, whoever knows it calls `outdate()` on the part's keeper. It can be called at any time and costs nothing until somebody asks.
+
+What no part has needed yet isn't there:
+
+- `changed` for a part that keeps no answer because the base says it all. Its keeper has to pass on the `changed` of the base.
+- An answer that isn't under the base, such as the map, and giving up an answer that isn't needed any more.
+- Reading only some answers after an order. Today it is all of the part's.

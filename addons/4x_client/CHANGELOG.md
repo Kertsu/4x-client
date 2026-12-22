@@ -10,5 +10,6 @@ The first version. Played through against 4x-engine at commit `fd8ebd6`.
 - Ask for resources, building levels, units, research levels, running jobs and time left, and for the cost of an upgrade, a training order or a research and everything that is missing for it.
 - Upgrade a building, train units and start research.
 - Ask for the items of the pack, what they do, how many the base has and what is missing for using one. Open crates of resources, and end builds, training and research sooner with speed-ups.
+- Ask for the daily reward and the days in a row, and claim it with `client.daily_reward`.
 - Listen for finished jobs, a changed base, and the connection going away and coming back.
 - Run on a fake server inside the game, in any state you want to see.
