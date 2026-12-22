@@ -5,6 +5,7 @@ const BaseState := preload("../base/base_state.gd")
 const BuildingLevel := preload("../pack/building_level.gd")
 const Economy := preload("economy.gd")
 const FakeBase := preload("fake_base.gd")
+const FakeStreak := preload("fake_streak.gd")
 const IsoTime := preload("../shared/iso_time.gd")
 const JsonRecord := preload("../shared/json_record.gd")
 const Pack := preload("../pack/pack.gd")
@@ -26,6 +27,8 @@ var research: Dictionary[String, int] = {}
 var builds: Array[FourXBuild] = []
 var trainings: Array[FourXTraining] = []
 var researches: Array[FourXResearch] = []
+## Null before the first daily reward.
+var streak: FakeStreak
 
 var _pack: Pack
 ## When everything above was like this.
@@ -73,12 +76,16 @@ func pay(cost: Dictionary[String, float], item_cost: Dictionary[String, int], co
 		items[item_id] -= item_cost[item_id] * count
 
 
-## Adds up to what the stores have room for. The rest is lost.
-func credit(gain: Dictionary[String, float], count: int) -> void:
+## Adds up to what the stores have room for, and gives what that was. The rest is lost.
+func credit(gain: Dictionary[String, float], count: int) -> Dictionary[String, float]:
 	var storages := Economy.storages(_pack, levels)
+	var added: Dictionary[String, float] = {}
 	for resource_id: String in gain:
 		var room := maxf(0.0, storages[resource_id] - amounts[resource_id])
-		amounts[resource_id] += minf(gain[resource_id] * count, room)
+		added[resource_id] = minf(gain[resource_id] * count, room)
+		amounts[resource_id] += added[resource_id]
+
+	return added
 
 
 ## Lets a running job end sooner, but no earlier than now. If that is now, it has ended.
@@ -88,6 +95,17 @@ func speed_up(job_id: String, seconds: int) -> void:
 			job.ends_ms = maxi(_as_of_ms, job.ends_ms - seconds * MS_PER_SECOND)
 			if job.ends_ms == _as_of_ms:
 				_finish(job)
+
+
+## Gives what `reward` promises, as far as the stores have room for it. Items always fit. What it
+## gave is in the answer, as the engine writes it.
+func give(reward: FourXReward) -> Dictionary:
+	var promised: Dictionary[String, float] = {}
+	promised.assign(reward.resources)
+	for item_id: String in reward.items:
+		items[item_id] = items.get(item_id, 0) + reward.items[item_id]
+
+	return {"resources": credit(promised, 1), "items": reward.items}
 
 
 ## The base view the engine would send, with the fields this client reads.
@@ -205,6 +223,7 @@ func _copy() -> FakeBase:
 	copy.builds = builds.duplicate()
 	copy.trainings = trainings.duplicate()
 	copy.researches = researches.duplicate()
+	copy.streak = streak
 	copy._pack = _pack
 	copy._as_of_ms = _as_of_ms
 	return copy

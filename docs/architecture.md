@@ -2,20 +2,20 @@
 
 `FourXClient` is the only class a game has to know. Behind it, every folder has one subject and only uses the folders named here:
 
-| Folder                                | What is in it                                        | Uses                                         |
-| ------------------------------------- | ---------------------------------------------------- | -------------------------------------------- |
-| `shared/`                             | Results, rewards, reading JSON, ids                  |                                              |
-| `time/`                               | The clock, the time on the server, how long to wait  |                                              |
-| `pack/`                               | The game's content                                   | `shared`                                     |
-| `connection/`                         | Requests, sending until it is decided, reading again | `shared`, `time`                             |
-| `base/`                               | What the base is like, and keeping that true         | `shared`, `time`, `connection`               |
-| `order/`                              | What every order costs and requires                  | `base`, `pack`                               |
-| `building/`, `training/`, `research/` | The rules of one order each                          | `base`, `order`, `pack`                      |
-| `item/`                               | The rules for using an item                          | `shared`, `base`, `order`, `pack`            |
-| `part/`                               | What all parts beside the base share                 | `shared`, `time`, `connection`, `base`       |
-| `session/`                            | Signing in, and remembering the player               | `shared`, `connection`                       |
-| `fake/`                               | The fake server                                      | all of the above but `session` and the parts |
-| `four_x_client.gd`                    | What a game can ask, do and listen to                | all of the above but `fake`                  |
+| Folder                                | What is in it                                           | Uses                                         |
+| ------------------------------------- | ------------------------------------------------------- | -------------------------------------------- |
+| `shared/`                             | Results, rewards, reading JSON, ids                     |                                              |
+| `time/`                               | The clock, the server's time and days, how long to wait |                                              |
+| `pack/`                               | The game's content                                      | `shared`                                     |
+| `connection/`                         | Requests, sending until it is decided, reading again    | `shared`, `time`                             |
+| `base/`                               | What the base is like, and keeping that true            | `shared`, `time`, `connection`               |
+| `order/`                              | What every order costs and requires                     | `base`, `pack`                               |
+| `building/`, `training/`, `research/` | The rules of one order each                             | `base`, `order`, `pack`                      |
+| `item/`                               | The rules for using an item                             | `shared`, `base`, `order`, `pack`            |
+| `part/`                               | What all parts beside the base share                    | `shared`, `time`, `connection`, `base`       |
+| `session/`                            | Signing in, and remembering the player                  | `shared`, `connection`                       |
+| `fake/`                               | The fake server                                         | all of the above but `session` and the parts |
+| `four_x_client.gd`                    | What a game can ask, do and listen to                   | all of the above but `fake`                  |
 
 ## How it works
 

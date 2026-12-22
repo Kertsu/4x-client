@@ -9,9 +9,11 @@ const JsonRecord := preload("../shared/json_record.gd")
 const PackSource := preload("pack_source.gd")
 const ResearchDefinition := preload("research_definition.gd")
 const ResourceDefinition := preload("resource_definition.gd")
+const RewardLadder := preload("reward_ladder.gd")
 const UnitDefinition := preload("unit_definition.gd")
 
 const DEFAULT_QUEUES := 1
+const DEFAULT_DAY_START := 0
 
 ## Why the pack can't be used. Empty for a good one.
 var problems: Array[String] = []
@@ -27,6 +29,11 @@ var research: Dictionary[String, ResearchDefinition] = {}
 var build_queues: int
 var training_queues: int
 var research_queues: int
+
+## The hour in UTC at which a new day starts for everybody.
+var day_starts_at_hour: int
+## Null for a pack without daily rewards.
+var daily_rewards: RewardLadder
 
 
 func _init(source: PackSource) -> void:
@@ -46,11 +53,22 @@ func _init(source: PackSource) -> void:
 		var definition := ResearchDefinition.new(entry)
 		research[definition.id] = definition
 
-	var base: Variant = source.read_kind("base", problems)
-	var grants := JsonRecord.of(base if base else {}, "base", problems).record("grants", {})
+	var grants := _read_settings(source, "base").record("grants", {})
 	build_queues = grants.whole_number("buildQueues", DEFAULT_QUEUES)
 	training_queues = grants.whole_number("trainingQueues", DEFAULT_QUEUES)
 	research_queues = grants.whole_number("researchQueues", DEFAULT_QUEUES)
+
+	var time := _read_settings(source, "time")
+	day_starts_at_hour = time.whole_number("dayStartsAtHourUtc", DEFAULT_DAY_START)
+	var ladder: Variant = source.read_kind("signIn", problems)
+	if ladder != null:
+		daily_rewards = RewardLadder.new(JsonRecord.of(ladder, "signIn", problems))
+
+
+## A kind that is one object. Empty when the pack doesn't have it.
+func _read_settings(source: PackSource, kind: String) -> JsonRecord:
+	var settings: Variant = source.read_kind(kind, problems)
+	return JsonRecord.of(settings if settings else {}, kind, problems)
 
 
 func _read_entries(source: PackSource, kind: String, if_missing: Variant) -> Array[JsonRecord]:
