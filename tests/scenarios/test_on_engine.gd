@@ -1,9 +1,8 @@
-extends "scenarios.gd"
+extends "two_player_scenarios.gd"
 ## Needs the real engine, so it only runs with scripts/test_engine.sh.
 
 const EngineServer := preload("engine_server.gd")
 const Pack := preload("res://addons/4x_client/pack/pack.gd")
-const RequestScript := preload("res://addons/4x_client/connection/request.gd")
 
 ## While recording, what the engine answers is written down instead of compared.
 var _is_recording := OS.has_environment("FOUR_X_RECORD")

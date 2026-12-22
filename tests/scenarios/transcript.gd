@@ -3,27 +3,39 @@ extends FourXConnection
 ##
 ## A line has everything that reaches the server and everything the client takes from the answer.
 ## Ids and secrets are different on every run, so they are numbered in the order they come up.
+##
+## It listens to one player. They send one request at a time, so their lines have an order that
+## every server keeps. Requests of two players can be under way at once, and then nobody can say
+## whose answer comes first.
 
 const BaseState := preload("res://addons/4x_client/base/base_state.gd")
 const DailyRewardStatus := preload("res://addons/4x_client/daily_reward/daily_reward_status.gd")
 const JsonRecord := preload("res://addons/4x_client/shared/json_record.gd")
+const Transcript := preload("transcript.gd")
 
 const UUID_PATTERN := "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
 const SECRET_PATTERN := '"(?:credential|refreshToken)":"([^"]+)"'
 
-var lines: Array[String] = []
-
 var _server: FourXConnection
-## Secrets first, because the engine's have an id in them.
-var _patterns: Array[RegEx] = [
-	RegEx.create_from_string(SECRET_PATTERN), RegEx.create_from_string(UUID_PATTERN)
-]
-var _ids: Array[String] = []
+## With the ids as they are.
+var _lines: Array[String] = []
 
 
 func _init(server: FourXConnection) -> void:
 	_server = server
 	server.doorbell_rang.connect(doorbell_rang.emit)
+
+
+## Everything that `players` were answered: first all of one player, then all of the next. The same
+## id has the same number everywhere.
+static func lines_of(players: Array[Transcript]) -> Array[String]:
+	var lines: Array[String] = []
+	var ids: Array[String] = []
+	for index: int in players.size():
+		var speaker := "" if index == 0 else "player %d: " % (index + 1)
+		for line: String in players[index]._lines:
+			lines.append(speaker + _number_ids(line, ids))
+	return lines
 
 
 func address() -> String:
@@ -38,7 +50,7 @@ func send(request: Request) -> Answer:
 	if request.body != null:
 		line += " %s" % JSON.stringify(request.body)
 
-	lines.append(_number_ids("%s -> %s" % [line, _describe(request, answer)]))
+	_lines.append("%s -> %s" % [line, _describe(request, answer)])
 	return answer
 
 
@@ -86,11 +98,13 @@ func _plain(value: Variant) -> Variant:
 	return value
 
 
-func _number_ids(line: String) -> String:
-	for pattern: RegEx in _patterns:
-		for found: RegExMatch in pattern.search_all(line):
+## `ids` has those that came up before, and gets the new ones.
+static func _number_ids(line: String, ids: Array[String]) -> String:
+	# Secrets first, because the engine's have an id in them.
+	for pattern: String in [SECRET_PATTERN, UUID_PATTERN]:
+		for found: RegExMatch in RegEx.create_from_string(pattern).search_all(line):
 			var id := found.get_string(1)
-			if id not in _ids:
-				_ids.append(id)
-			line = line.replace(id, "#%d" % (_ids.find(id) + 1))
+			if id not in ids:
+				ids.append(id)
+			line = line.replace(id, "#%d" % (ids.find(id) + 1))
 	return line
