@@ -4,7 +4,7 @@ extends RefCounted
 ##
 ## However often it is asked to, one read is under way. Without a connection that one waits for it.
 
-## The answer to a read came in, also when it is a refusal.
+## The answer to a read came in, also when it is a refusal, or the read ended undecided.
 signal answered(answer: Answer)
 
 const Answer := preload("answer.gd")
@@ -14,6 +14,9 @@ const Request := preload("request.gd")
 
 ## What to read.
 var path: String
+## How long a read is tried before it ends undecided, for whoever would rather read something else
+## then.
+var patience_seconds := INF
 ## Whether an order waits for this. Then its read goes before those that nobody waits for.
 var is_awaited := false:
 	set(value):
@@ -75,8 +78,8 @@ func _read_until_current() -> void:
 	while not is_current and not _is_stopped:
 		_request = Request.read(path)
 		_request.is_awaited = is_awaited
-		var answer := await _courier.deliver(_request, INF)
-		is_current = answer.sent_ticks_ms >= _outdated_ticks_ms
+		var answer := await _courier.deliver(_request, patience_seconds)
+		is_current = answer.sent_ticks_ms >= _outdated_ticks_ms or not answer.is_final()
 		_is_asked_again = false
 		if not _is_stopped:
 			answered.emit(answer)

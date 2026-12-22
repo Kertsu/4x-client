@@ -15,6 +15,7 @@
 | `part/`                               | What all parts beside the base share                    | `shared`, `time`, `connection`, `base`       |
 | `daily_reward/`                       | The reward for every day in a row, a part               | `shared`, `time`, `pack`, `part`             |
 | `quest/`                              | What to do next and its rewards, a part                 | `shared`, `time`, `pack`, `part`, `order`    |
+| `map/`                                | The map around the base, a part                         | `pack`, `part`, and all that `part` uses     |
 | `session/`                            | Signing in, and remembering the player                  | `shared`, `connection`                       |
 | `fake/`                               | The fake server                                         | all of the above but `session` and the parts |
 | `four_x_client.gd`                    | What a game can ask, do and listen to                   | all of the above but `fake`                  |
@@ -25,6 +26,7 @@
 - **An order** goes from the client to `base_keeper.gd`, which hands it to `courier.gd`. That sends it until it is decided. The answer is the new base.
 - **News** starts with an alarm. `base_keeper.gd` sets one for the next moment something happens by itself: a job ends, a store fills up, a resource runs out, or a day ends at which the server pays for quests. Then it tells the game and reads the base again.
 - **A part** is a subject of its own beside the base, such as the daily reward. It answers from what the server last said about it, and `part/kept_answer.gd` keeps that true: a question makes it read again when it may be old. Nothing runs while nobody asks.
+- **The map** is a part that keeps many answers, one for every piece of the map that was asked for lately. `map_pieces.gd` reads one piece at a time and picks the next when it is in, from what the last questions were about. So a moving camera leaves no queue behind, and an order waits for one read at most. `map_bases.gd` settles what two pieces say about the same base: the one that was read last is right.
 
 These choices carry the rest, and each is easy to undo by accident:
 
@@ -111,6 +113,8 @@ What isn't about the base itself becomes a part. Reading, joining reads, being o
 3. A property of the client for it, made in `_init` with `_new_part_keeper()`.
 4. The folder in the table above and in `tests/architecture/dependency_rules.gd`, the same rules in the fake server, and a scenario recorded on the real engine. `tests/scenarios/transcript.gd` has to know what the client takes from the answers. Until it does, the whole answers are compared.
 
+Most answers are under the base. One that isn't gives its whole address, starting with a `/`. A part whose answers come and go gives one up with `let_go()`, and `stopped` on its keeper says when the player has left. If it has so many that they can't all be read at once, it decides itself: `is_due()` says whether one may be old, and `read_again()` reads it.
+
 A part whose answers depend on what the player does, such as the progress of quests, sets `follows_base` on its keeper. It is old then after every order, also one of another part, and after every job that ends. `base_keeper.gd` is the one place that knows all of these, and its signal `moved_on` says so. It says so again 5 seconds and a minute after a job has ended, because another server may be a little behind and not count the job before then.
 
 When anything else makes a part old, whoever knows it calls `outdate()` on the part's keeper. It can be called at any time and costs nothing until somebody asks.
@@ -118,5 +122,4 @@ When anything else makes a part old, whoever knows it calls `outdate()` on the p
 What no part has needed yet isn't there:
 
 - `changed` for a part that keeps no answer because the base says it all. Its keeper has to pass on the `changed` of the base.
-- An answer that isn't under the base, such as the map, and giving up an answer that isn't needed any more.
 - Reading only some answers after an order. Today it is all of the part's.

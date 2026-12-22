@@ -28,6 +28,16 @@ func test_founds_a_base_and_continues_after_a_restart() -> void:
 	assert_eq(client.time_left(client.builds()[0]), 8.0)
 
 
+## Such as on a title screen. Nothing is produced for a base that isn't there yet.
+func test_founds_a_base_after_a_while() -> void:
+	await pass_time(60)
+	await client.sign_in()
+	assert_eq(client.amount_of("food"), 100)
+
+	await pass_time(7)
+	assert_eq(client.amount_of("food"), 107)
+
+
 func test_starts_over_after_signing_out() -> void:
 	await client.sign_in()
 	await client.upgrade("barracks")

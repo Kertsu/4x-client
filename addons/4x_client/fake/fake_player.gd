@@ -17,5 +17,5 @@ var results: Dictionary[String, Dictionary] = {}
 var next_refusal := ""
 
 
-func _init(pack: Pack, now_ms: int) -> void:
-	base = FakeBase.founded(pack, now_ms)
+func _init(pack: Pack) -> void:
+	base = FakeBase.prepared(pack)

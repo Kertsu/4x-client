@@ -95,6 +95,123 @@ func test_an_answer_can_be_added_while_signed_in() -> void:
 	assert_eq(_count_of(late), 7)
 
 
+func test_an_answer_can_be_somewhere_else_than_under_the_base() -> void:
+	var under := keeper.keep("one", _count)
+	var elsewhere := keeper.keep("/list?of=things", _count)
+	keeper.start(base)
+	_ask([under, elsewhere])
+	connection.answer(200, {"count": 1})
+
+	assert_eq(connection.sent[0].path, "/bases/base-1/one")
+	assert_eq(connection.sent[1].path, "/list?of=things")
+
+
+func test_gives_a_newer_state_to_the_part_before_it_is_told() -> void:
+	var kept := keeper.keep("one", _count)
+	var told: Array[String] = []
+	kept.taken.connect(func(count: Count) -> void: told.append("taken %d" % count.count))
+	keeper.changed.connect(func() -> void: told.append("changed"))
+	keeper.start(base)
+	_ask([kept])
+	connection.answer(200, {"count": 7})
+
+	assert_eq(told, ["taken 7", "changed"])
+
+
+func test_a_part_can_look_before_it_asks() -> void:
+	var kept := keeper.keep("one", _count_for_a_while)
+	assert_false(kept.is_due(), "nobody is signed in")
+	keeper.start(base)
+	assert_true(kept.is_due())
+	assert_null(kept.find_state())
+	clock.advance(1)
+	assert_eq(connection.sent.size(), 0)
+
+	kept.read_again()
+	assert_false(kept.is_due(), "it is being read")
+	connection.answer(200, {"count": "many"})
+	assert_push_error("can't read one: count should be a number")
+	assert_false(kept.is_due(), "it waits a little")
+	clock.advance(1)
+	kept.read_again()
+	connection.answer(200, {"count": 1})
+	assert_false(kept.is_due())
+	assert_not_null(kept.find_state())
+	clock.advance(10)
+	assert_true(kept.is_due())
+
+
+func test_a_read_can_give_up_and_be_tried_again() -> void:
+	var kept := keeper.keep("one", _count)
+	keeper.start(base)
+	kept.reader.patience_seconds = 5
+	_ask([kept])
+	connection.answer_nothing()
+	clock.advance(1)
+	connection.answer_nothing()
+	clock.advance(2)
+	connection.answer_nothing()
+	assert_true(kept.reader.is_reading())
+	clock.advance(2)
+	assert_false(kept.reader.is_reading())
+	assert_true(kept.is_due(), "at once, because that was no refusal")
+
+	_ask([kept])
+	connection.answer(200, {"count": 3})
+	assert_eq(_count_of(kept), 3)
+
+
+## A busy server can tell everybody to wait for longer than that.
+func test_a_read_can_give_up_before_it_has_left() -> void:
+	var kept := keeper.keep("one", _count)
+	keeper.start(base)
+	kept.reader.patience_seconds = 5
+	@warning_ignore("missing_await")
+	courier.deliver(Request.read("/background"), INF)
+	connection.answer(503, {"error": "SERVER_BUSY"}, "60")
+	clock.advance(1)
+	_ask([kept])
+	assert_true(kept.reader.is_reading())
+	clock.advance(5)
+
+	assert_false(kept.reader.is_reading())
+	assert_eq(_sent(), ["background"])
+
+
+func test_an_answer_can_be_let_go() -> void:
+	var one := keeper.keep("one", _count)
+	keeper.keep("other", _count)
+	keeper.start(base)
+	keeper.is_known()
+	clock.advance(0)
+	keeper.let_go(one)
+	connection.answer(200, {"count": 1})
+	assert_eq(changes, 0, "its read goes on, and nobody hears of it")
+	connection.answer(200, {"count": 2})
+	assert_eq(changes, 1)
+	assert_true(keeper.is_known())
+
+	keeper.outdate()
+	keeper.is_known()
+	clock.advance(0)
+	assert_eq(_sent(), ["one", "other", "other"])
+
+
+func test_says_when_the_player_has_left() -> void:
+	var kept := keeper.keep("one", _count)
+	var known: Array[Variant] = []
+	keeper.stopped.connect(func() -> void: known.append(kept.find_state()))
+	keeper.start(base)
+	_ask([kept])
+	connection.answer(200, {"count": 1})
+	assert_eq(keeper.find_base().id, "base-1")
+	assert_eq(keeper.now_ms(), base.now_ms())
+
+	keeper.stop()
+	assert_eq(known, [null])
+	assert_null(keeper.find_base())
+
+
 func test_a_part_without_answers_is_known_with_the_base() -> void:
 	assert_false(keeper.is_known())
 	keeper.start(base)

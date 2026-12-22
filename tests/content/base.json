@@ -1,5 +1,6 @@
 {
     "grants": {
-        "buildQueues": 2
+        "buildQueues": 2,
+        "marches": 2
     }
 }

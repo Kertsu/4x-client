@@ -2,7 +2,7 @@
 
 `FourXClient` is the one class a game talks to. This page shows how its parts fit together. Every method, signal and reason is described in Godot's own help: press F1 and search for `FourXClient`.
 
-[samples/base_screen](../samples/base_screen) is a whole screen made this way.
+[samples/base_screen](../samples/base_screen) is a whole screen made this way, and [samples/map_screen](../samples/map_screen) a map to drag around.
 
 ## Set it up
 
@@ -198,9 +198,40 @@ var claim := await Client.quests.claim(quest.id, step.index)
 - **The server counts,** so quests are right a moment after an order, a job that ended or the daily reward. Until that answer is in, they show what was true before.
 - **After an update** the server can have a quest that the game has no name for yet. It is in `all()` like any other, so have words for that case. When only the server's pack has quests that start over, the base shows what they paid with its next read.
 
+## The map
+
+`map` is the part for the map that the base stands on, with the bases of all players there, hostile armies and places to gather from. An area is a `Rect2i` in tiles, and the first tile is at (0, 0). Ask for what the camera shows:
+
+```gdscript
+func _draw() -> void:
+	var area := area_of_the_camera()
+	for base in Client.map.bases_in(area):
+		draw_base(base.tiles, base.name, base.avatar, base.is_own)
+	for spawn in Client.map.spawns_in(area):
+		draw_army(spawn.tile, spawn.encounter_id, spawn.level, spawn.is_there)
+	for node in Client.map.nodes_in(area):
+		draw_node(node.tile, node.resource_id, node.left, node.occupied_by)
+
+
+Client.map.changed.connect(queue_redraw)
+Client.map.size()                 # in tiles
+Client.map.home()                 # the tiles the player's own base stands on
+Client.map.is_known(area)         # false until all of the area was read once
+```
+
+- **Ask as often as you draw, and move the camera as you like.** The client reads the map in pieces of up to 40 × 40 tiles, one after the other: first what nobody has seen yet, and what is nearest to the middle of the area. What the camera has left behind isn't read any more. A screen that shows about 12 × 20 tiles needs one to four pieces.
+- **Keep asking while the map is on the screen,** at least twice a second. What other players do shows after about 10 seconds, when the client has read the piece again. A map that nobody asks for sends nothing.
+- **An area can reach over the edge of the map.** There is nothing, and nothing to wait for.
+- **What comes back by the clock isn't told.** A beaten army has `seconds_until_back` and an empty node `seconds_until_full`. When that time is over the next question has it back, also without a connection. So draw the map a few times a second even when nobody moves it.
+- **What you get is how it was when you asked.** The army of a spawn, its reward and what a full node holds are in it too. They come from the content pack, so only read them.
+
+`is_known()` without an area is about `home()`, so a loading screen can ask it like any other part.
+
 ## What it doesn't do yet
 
-- Everything else the engine has: marches, the map and so on. An order the client doesn't know can't be given through it.
+- Everything else the engine has: marches and so on. An order the client doesn't know can't be given through it.
+- Send anything to a place on the map, tell how long the way there takes, or show the map of another world.
+- Tell that only a rally can fight an army on the map, or what a rally gets for it. The content pack has `rallyOnly` and `rallyReward` for that.
 - Items other than crates of resources and speed-ups. See [above](#use-items).
 - What research improves in fights, on marches and in an alliance. The server counts it, but the client doesn't show it.
 - Tell what the server paid for quests by itself. It files a report about it, and the client has no reports yet.

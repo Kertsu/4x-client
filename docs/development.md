@@ -1,8 +1,9 @@
-# Running the sample and the tests
+# Running the samples and the tests
 
 | To                                    | Run                                        |
 | ------------------------------------- | ------------------------------------------ |
-| Open the sample                       | `scripts/sample.sh`                        |
+| Open the base screen                  | `scripts/sample.sh`                        |
+| Open the map                          | `scripts/sample.sh map_screen`             |
 | Run every test, without a window      | `scripts/test.sh`                          |
 | Run one file of tests                 | `scripts/test.sh -gselect=test_courier.gd` |
 | Check format and lint                 | `scripts/check.sh`                         |
@@ -17,9 +18,11 @@ You need Godot 4.7.2 as `godot`, or its path in `GODOT`, and [uv](https://docs.a
 
 The tests use [GUT](https://github.com/bitwes/Gut). `scripts/test.sh` gets it the first time. To run tests from the editor, run that once and turn GUT on under Project Settings > Plugins.
 
-## The sample
+## The samples
 
-It starts on the fake server. The buttons at the top put that in the states a player can run into. Choose "Real engine" to play on the one from `scripts/run_engine.sh`. That one starts empty every time, so a player from before is refused with `NOT_FOUND`, and "New player" starts again.
+There are two: the base screen, and a map to drag around. Both start on the fake server. The buttons at the top put that in the states a player can run into. Choose "Real engine" to play on the one from `scripts/run_engine.sh`. That one starts empty every time, so a player from before is refused with `NOT_FOUND`, and "New player" starts again.
+
+The map has a content pack of its own, so its engine is `scripts/run_engine.sh ../pinned-engine samples/map_screen/pack`. Press "New player" a few times to see others on it: those from before still stand there.
 
 ## The tests
 
@@ -39,6 +42,8 @@ Every subject has a script and everything the engine answered in it, such as `te
 Every scenario has a world to itself, so nobody in it meets the players of another one. The runner opens it on the engine before the first request, and the fake server is a new one each time.
 
 `join()` brings a second player. The recorded answers have everything of the first player and then everything of the second, because two servers can answer two players in a different order. So a scenario in which one player waits for what the other did has to await that first.
+
+The engine gives a new base any free place at the edge of the map, so the map in `tests/content/` has room for only two, and is the same when seen in a mirror along its diagonal. `transcript.gd` uses that mirror, so the recorded answers don't depend on who got which place. Keep it that way: put new things on the diagonal. A third player in a scenario is refused with `MAP_FULL`.
 
 When a scenario changes, or the add-on moves on to a newer engine:
 

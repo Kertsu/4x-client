@@ -1,0 +1,10 @@
+[
+    {
+        "id": "bandits",
+        "levels": [
+            { "army": { "guard": 3 }, "reward": { "food": 100 } },
+            { "army": { "guard": 10 }, "reward": { "food": 200, "wood": 100 } },
+            { "army": { "guard": 40 }, "reward": { "food": 400, "wood": 400 } }
+        ]
+    }
+]

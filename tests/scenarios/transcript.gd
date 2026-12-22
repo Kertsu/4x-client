@@ -4,6 +4,10 @@ extends FourXConnection
 ## A line has everything that reaches the server and everything the client takes from the answer.
 ## Ids and secrets are different on every run, so they are numbered in the order they come up.
 ##
+## The place of a base is up to chance too. The map of the tests has room for two, and seen in a
+## mirror along its diagonal it is the same map. So it is written down as if the first base always
+## had the place at the top right, by looking in that mirror when it has the other one.
+##
 ## It listens to one player. They send one request at a time, so their lines have an order that
 ## every server keeps. Requests of two players can be under way at once, and then nobody can say
 ## whose answer comes first.
@@ -11,15 +15,29 @@ extends FourXConnection
 const BaseState := preload("res://addons/4x_client/base/base_state.gd")
 const DailyRewardStatus := preload("res://addons/4x_client/daily_reward/daily_reward_status.gd")
 const JsonRecord := preload("res://addons/4x_client/shared/json_record.gd")
+const MapPiece := preload("res://addons/4x_client/map/map_piece.gd")
+const Pack := preload("res://addons/4x_client/pack/pack.gd")
 const QuestBoard := preload("res://addons/4x_client/quest/quest_board.gd")
 const Transcript := preload("transcript.gd")
 
 const UUID_PATTERN := "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
+const WORLD_PATTERN := '(?:"map_world_id":"|worldId=)([^"&]+)'
+const AREA_PATTERN := "x=(\\d+)&y=(\\d+)&width=(\\d+)&height=(\\d+)"
+## The name of a base has the start of its id in it.
+const NAME_PATTERN := "Base-([0-9a-f]+)"
 const SECRET_PATTERN := '"(?:credential|refreshToken)":"([^"]+)"'
 
+static var _pack := Pack.new(FourXPackFolder.new("res://tests/content"))
+
 var _server: FourXConnection
-## With the ids as they are.
-var _lines: Array[String] = []
+var _exchanges: Array[Exchange] = []
+
+
+## A request and what came back.
+class Exchange:
+	extends RefCounted
+	var request: Request
+	var answer: Answer
 
 
 func _init(server: FourXConnection) -> void:
@@ -32,10 +50,11 @@ func _init(server: FourXConnection) -> void:
 static func lines_of(players: Array[Transcript]) -> Array[String]:
 	var lines: Array[String] = []
 	var ids: Array[String] = []
+	var is_mirrored := _is_mirrored(players)
 	for index: int in players.size():
 		var speaker := "" if index == 0 else "player %d: " % (index + 1)
-		for line: String in players[index]._lines:
-			lines.append(speaker + _number_ids(line, ids))
+		for exchange: Exchange in players[index]._exchanges:
+			lines.append(speaker + _number_ids(_line_of(exchange, is_mirrored), ids))
 	return lines
 
 
@@ -56,18 +75,40 @@ func address() -> String:
 
 
 func send(request: Request) -> Answer:
-	var answer: Answer = await _server.send(request)
-	var line := "%s %s" % [request.method, request.path]
+	var exchange := Exchange.new()
+	exchange.request = request
+	exchange.answer = await _server.send(request)
+	_exchanges.append(exchange)
+	return exchange.answer
+
+
+static func _is_mirrored(players: Array[Transcript]) -> bool:
+	for player: Transcript in players:
+		for exchange: Exchange in player._exchanges:
+			var state := _take(exchange.request, JsonRecord.of(exchange.answer.body, "", []))
+			if state is BaseState:
+				var base: BaseState = state
+				return base.place.position.x < base.place.position.y
+
+	return false
+
+
+## With the ids as they are.
+static func _line_of(exchange: Exchange, is_mirrored: bool) -> String:
+	var request := exchange.request
+	var path := request.path
+	if is_mirrored:
+		path = RegEx.create_from_string(AREA_PATTERN).sub(path, "x=$2&y=$1&width=$4&height=$3")
+	var line := "%s %s" % [request.method, path]
 	if request.key:
 		line += " key %s" % request.key
 	if request.body != null:
 		line += " %s" % JSON.stringify(request.body)
 
-	_lines.append("%s -> %s" % [line, _describe(request, answer)])
-	return answer
+	return "%s -> %s" % [line, _describe(request, exchange.answer, is_mirrored)]
 
 
-func _describe(request: Request, answer: Answer) -> String:
+static func _describe(request: Request, answer: Answer, is_mirrored: bool) -> String:
 	if not answer.is_ok():
 		var code := ("%s %s" % [answer.code(), answer.body.get("reason", "")]).strip_edges()
 		return "%d %s, wait %d" % [answer.status, code, answer.retry_after_seconds]
@@ -80,12 +121,12 @@ func _describe(request: Request, answer: Answer) -> String:
 	# nothing in it is left out unnoticed.
 	var problems: Array[String] = []
 	var taken := _take(request, JsonRecord.of(answer.body, "", problems))
-	var fields := _fields_of(taken) if taken and problems.is_empty() else answer.body
+	var fields := _fields_of(taken, is_mirrored) if taken and problems.is_empty() else answer.body
 	return "%d %s" % [answer.status, JSON.stringify(fields)]
 
 
 ## What the client makes of the answer, or null.
-func _take(request: Request, content: JsonRecord) -> Object:
+static func _take(request: Request, content: JsonRecord) -> Object:
 	if request.path.begins_with("/bases/") and request.path.ends_with("/sign-in"):
 		if request.is_action():
 			return FourXReward.of(content)
@@ -96,32 +137,54 @@ func _take(request: Request, content: JsonRecord) -> Object:
 			return FourXReward.of(content)
 		return QuestBoard.of(content, 0)
 
+	if request.path.begins_with("/map?"):
+		return MapPiece.of(content, content.moment_ms("asOf"), _pack, "")
+
 	return BaseState.of(content) if content.has("resources") else null
 
 
 ## The variables of an object, and of the objects in them.
-func _fields_of(object: Object) -> Dictionary:
+static func _fields_of(object: Object, is_mirrored: bool) -> Dictionary:
 	var fields := {}
 	for property: Dictionary in object.get_property_list():
 		var usage: int = property.usage
 		if usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
 			var name: String = property.name
-			fields[name] = _plain(object.get(name))
+			fields[name] = _plain(object.get(name), is_mirrored)
+	if object is MapPiece:
+		# By their place, like the engine, but the mirror has changed that.
+		var bases: Array = fields["bases"]
+		bases.sort_custom(
+			func(left: Dictionary, right: Dictionary) -> bool: return left["tiles"] < right["tiles"]
+		)
 	return fields
 
 
-func _plain(value: Variant) -> Variant:
+static func _plain(value: Variant, is_mirrored: bool) -> Variant:
 	if value is Array:
 		var entries: Array = value
-		return entries.map(_plain)
+		return entries.map(_plain.bind(is_mirrored))
 	if value is Object:
 		var object: Object = value
-		return _fields_of(object)
+		return _fields_of(object, is_mirrored)
+	if value is Rect2i:
+		var tiles: Rect2i = value
+		return _numbers_of(tiles.position, is_mirrored) + _numbers_of(tiles.size, is_mirrored)
+	if value is Vector2i:
+		var tile: Vector2i = value
+		return _numbers_of(tile, is_mirrored)
 	return value
+
+
+static func _numbers_of(tile: Vector2i, is_mirrored: bool) -> Array[int]:
+	return [tile.y, tile.x] if is_mirrored else [tile.x, tile.y]
 
 
 ## `ids` has those that came up before, and gets the new ones.
 static func _number_ids(line: String, ids: Array[String]) -> String:
+	# Every scenario has a world to itself, so there is only one to tell of.
+	for found: RegExMatch in RegEx.create_from_string(WORLD_PATTERN).search_all(line):
+		line = line.replace(found.get_string(1), "the world")
 	# Secrets first, because the engine's have an id in them.
 	for pattern: String in [SECRET_PATTERN, UUID_PATTERN]:
 		for found: RegExMatch in RegEx.create_from_string(pattern).search_all(line):
@@ -129,4 +192,8 @@ static func _number_ids(line: String, ids: Array[String]) -> String:
 			if id not in ids:
 				ids.append(id)
 			line = line.replace(id, "#%d" % (ids.find(id) + 1))
+	for found: RegExMatch in RegEx.create_from_string(NAME_PATTERN).search_all(line):
+		for id: String in ids:
+			if id.begins_with(found.get_string(1)):
+				line = line.replace(found.get_string(), "Base-#%d" % (ids.find(id) + 1))
 	return line

@@ -13,7 +13,7 @@ func _init() -> void:
 	super(server, FourXPackFolder.new("res://content"))
 ```
 
-Set it up before signing in, or change it while playing, with calls such as `Client.server.fill_storage()`. The client notices by itself.
+Set it up before signing in, or change it while playing, with calls such as `Client.server.fill_storage()`. The client notices by itself. A base stands still until its player has signed in: only jobs you prepared go on.
 
 | To see                                         | Use                                                                           |
 | ---------------------------------------------- | ----------------------------------------------------------------------------- |
@@ -26,6 +26,11 @@ Set it up before signing in, or change it while playing, with calls such as `Cli
 | A quest with something to claim                | `set_quest_points("daily-work", 0, 3)`, or `set_level()` for one about levels |
 | A job about to end                             | `add_build("hall", 5)`, `add_training("guard", 10, 5)`: they end in 5 seconds |
 | Research about to end                          | `add_research("archery", 5)`                                                  |
+| Other players on the map                       | `add_player("Ada")`, or at a tile: `add_player("Ada", Vector2i(4, 0))`        |
+| What a player shows of themselves              | `set_profile(id, "avatar", "frame", "motto", "TAG")`                          |
+| A beaten army on the map, back in 60 seconds   | `beat_spawn("spawn-1", 60)`                                                   |
+| A node that somebody is gathering from         | `set_node("node-1", 200, id)`, with 200 left                                  |
+| An empty node, full again in 60 seconds        | `empty_node("node-1", 60)`                                                    |
 | No connection                                  | `is_reachable = false`                                                        |
 | A busy server                                  | `is_busy = true`                                                              |
 | A slow connection                              | `answer_delay_seconds = 2`                                                    |
@@ -38,16 +43,18 @@ It forgets everything when the game closes, so every run starts with a new base.
 
 ## Several players
 
-Every client that signs in is a player with a base, a session and orders of their own, as on the engine. Two clients on one `FourXFakeServer` play side by side. They don't see each other yet.
+Every client that signs in is a player with a base, a session and orders of their own, as on the engine. Two clients on one `FourXFakeServer` play side by side, and see each other on the map.
 
-The calls that change a base, an order or a session, such as `set_amount()`, `add_research()`, `set_streak()` and `end_session()`, act on **the player who signed in last**. Before anybody has signed in, they act on the next new player. A client that goes on with a session it still has, such as after a restart in a test, doesn't sign in anew, so it changes nothing about that. The rest is the same for everybody, because it is one server: `is_reachable`, `is_busy`, `answer_delay_seconds`, `lose_next_answer()` and `skip()`.
+A map with one base on it looks empty. `add_player()` fills it without a second client: it puts a base on the map that only stands there, and gives its id. Use it to see a map with neighbours, a name, a tag. For a player who builds and trains, connect a second client. Without a tile, the base gets a free place like any new one: at the edge of the map first, and inside when that is full. Without a name, it is called `Base-` and the start of its id. When there is no free place, or no base can stand at the tile, you get an error in the log and an empty id. A new player who signs in then gets `MAP_FULL`.
+
+The calls that change a base, an order or a session, such as `set_amount()`, `add_research()`, `set_streak()` and `end_session()`, act on **the player who signed in last**. Before anybody has signed in, they act on the next new player. A client that goes on with a session it still has, such as after a restart in a test, doesn't sign in anew, so it changes nothing about that. The rest is the same for everybody, because it is one server: the map, `is_reachable`, `is_busy`, `answer_delay_seconds`, `lose_next_answer()` and `skip()`.
 
 After `sign_out()` and `sign_in()` a client is a new player, and the calls act on that one.
 
 ## How far it goes
 
-It decides by the engine's rules and answers with the engine's codes, for everything the client can do so far: signing in as a guest, production, storage, upgrades, training, research, the daily reward, quests, and the items the client can use. [Tests](development.md#the-fake-server-and-the-real-engine) hold its answers to those of the real engine.
+It decides by the engine's rules and answers with the engine's codes, for everything the client can do so far: signing in as a guest, production, storage, upgrades, training, research, the daily reward, quests, the map, and the items the client can use. [Tests](development.md#the-fake-server-and-the-real-engine) hold its answers to those of the real engine.
 
 Quests count what the client can do: builds, training, research, items, daily rewards and claims of quests. A step that counts anything else, such as a march or a VIP level, stays where it is.
 
-It doesn't have what the client can't show or change yet, such as VIP levels and points, or what research improves besides the number of queues. A pack that has them still loads.
+It doesn't have what the client can't show or change yet, such as VIP levels and points, what research improves besides the number of queues, or troops on the map: nobody gathers there or fights unless you say so with the calls above. A pack that has them still loads.

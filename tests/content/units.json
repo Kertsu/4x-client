@@ -3,7 +3,8 @@
         "id": "guard",
         "trainCost": { "food": 10 },
         "trainSeconds": 5,
-        "trainedIn": "barracks"
+        "trainedIn": "barracks",
+        "stats": { "hp": 10, "atk": 10, "load": 5 }
     },
     {
         "id": "archer",
@@ -20,7 +21,8 @@
         "id": "carrier",
         "trainCost": { "wood": 10 },
         "trainSeconds": 4,
-        "trainedIn": "storehouse"
+        "trainedIn": "storehouse",
+        "stats": { "hp": 5, "atk": 1, "load": 20 }
     },
     {
         "id": "lookout",

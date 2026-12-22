@@ -9,7 +9,9 @@ const Request := preload("../connection/request.gd")
 const Session := preload("session.gd")
 const SessionStore := preload("session_store.gd")
 
-const BASE_LIMIT_REACHED := "BASE_LIMIT_REACHED"
+## Refusals of a founding that a player who has a base can get. The engine looks for room on the map
+## first, so on a full one it doesn't come to the base that is there.
+const REFUSED_WITH_A_BASE := ["BASE_LIMIT_REACHED", "MAP_FULL"]
 
 ## The answer with the player's base in it, once `run` has succeeded.
 var base: Answer
@@ -47,7 +49,7 @@ func _enter_base(session: Session) -> FourXResult:
 		else Request.action("/bases", null, session.founding_key)
 	)
 	base = await _courier.deliver(request)
-	if base.code() == BASE_LIMIT_REACHED:
+	if base.code() in REFUSED_WITH_A_BASE:
 		return await _enter_forgotten_base(session)
 	if not base.is_ok():
 		return FourXResult.refusal(base.code(), base.message())
@@ -64,8 +66,8 @@ func _enter_base(session: Session) -> FourXResult:
 	return FourXResult.success()
 
 
-## The base was founded, but the player never heard of it, and by now the engine has forgotten the
-## founding key.
+## The base may have been founded without the player hearing of it, and by now the engine has
+## forgotten the founding key.
 func _enter_forgotten_base(session: Session) -> FourXResult:
 	var answer := await _courier.deliver(Request.read("/accounts/me/bases"))
 	if not answer.is_ok():

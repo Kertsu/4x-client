@@ -32,6 +32,37 @@ func test_can_be_prepared_before_signing_in() -> void:
 	assert_eq(client.time_left(client.builds()[0]), 5.0)
 
 
+## A game can be prepared long before the player founds the base.
+func test_what_was_prepared_waits_for_the_founding() -> void:
+	server.set_amount("food", 640)
+	server.add_build("hall", 5)
+	server.add_training("guard", 3, 90)
+	clock.advance(60)
+	server.set_items("permit", 1)
+	await client.sign_in()
+
+	assert_eq(client.amount_of("food"), 640)
+	assert_eq(client.level_of("hall"), 2)
+	assert_eq(client.time_left(client.trainings()[0]), 30.0)
+
+
+## The base was there on none of the days before, so none of them pays for a quest.
+func test_no_day_before_the_founding_pays_for_quests() -> void:
+	server.set_level("storehouse", 1)
+	server.set_quest_points("chest", 0, 10)
+	server.add_build("hall", 5)
+	server.fill_storage()
+	clock.advance(3 * 24 * 3600)
+	await client.sign_in()
+	client.quests.is_known()
+	clock.advance(0)
+
+	assert_eq(client.level_of("hall"), 2)
+	assert_eq(client.amount_of("gems"), 5)
+	assert_eq(client.amount_of("food"), 1500)
+	assert_eq(client.quests.waiting(), 1, "the storehouse is there")
+
+
 func test_fills_every_store() -> void:
 	server.set_level("storehouse", 1)
 	await client.sign_in()

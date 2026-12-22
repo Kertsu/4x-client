@@ -13,7 +13,7 @@ The client half of [4x-engine](https://github.com/Kertsu/4x-engine): a Godot add
 
 ## Try it
 
-`scripts/sample.sh` opens a plain base screen on the fake server. It needs Godot 4.7.2 and nothing else.
+`scripts/sample.sh` opens a plain base screen on the fake server, and `scripts/sample.sh map_screen` a map. It needs Godot 4.7.2 and nothing else.
 
 ## Docs
 
@@ -24,6 +24,6 @@ Each file covers one topic, so read only the one you need.
 | Installing and updating the add-on in a game, releasing versions | [docs/installing.md](docs/installing.md)     |
 | Using the client in a game: ask, do, listen                      | [docs/client.md](docs/client.md)             |
 | The fake server and the states it can be put in                  | [docs/fake-server.md](docs/fake-server.md)   |
-| Running the sample, the tests and the checks                     | [docs/development.md](docs/development.md)   |
+| Running the samples, the tests and the checks                    | [docs/development.md](docs/development.md)   |
 | How the add-on is built, and how to add an order or a part       | [docs/architecture.md](docs/architecture.md) |
 | Code layout, naming, errors, commits, branches                   | [docs/conventions.md](docs/conventions.md)   |

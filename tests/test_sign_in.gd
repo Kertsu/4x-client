@@ -73,6 +73,36 @@ func test_is_the_same_player_when_the_game_was_closed_while_signing_in() -> void
 	assert_eq(_body_of(line.sent[0]), _body_of(line.sent[1]))
 
 
+## The answer to the founding never arrived, and the engine looks for room before it sees the base.
+func test_finds_its_base_on_a_full_map() -> void:
+	var connection := ScriptedConnection.new()
+	var player := _make_new_player_on(connection)
+	var results: Array[FourXResult] = []
+	@warning_ignore("missing_await")
+	_sign_in(player, results)
+	connection.answer(201, {"accessToken": "a", "refreshToken": "b"})
+	connection.answer(409, {"error": "MAP_FULL"})
+	assert_eq(connection.sent[-1].path, "/accounts/me/bases")
+	connection.answer(200, {"bases": [{"baseId": "base-1"}]})
+	assert_eq(connection.sent[-1].path, "/bases/base-1")
+	connection.answer(200, BaseViews.EMPTY)
+
+	assert_true(results[0].ok)
+
+
+func test_says_when_the_map_has_no_room_for_a_new_player() -> void:
+	var connection := ScriptedConnection.new()
+	var player := _make_new_player_on(connection)
+	var results: Array[FourXResult] = []
+	@warning_ignore("missing_await")
+	_sign_in(player, results)
+	connection.answer(201, {"accessToken": "a", "refreshToken": "b"})
+	connection.answer(409, {"error": "MAP_FULL"})
+	connection.answer(200, {"bases": []})
+
+	assert_eq(results[0].reason, "MAP_FULL")
+
+
 func test_shares_a_sign_in_that_is_under_way() -> void:
 	server.answer_delay_seconds = 1
 	var results: Array[FourXResult] = []
@@ -312,6 +342,15 @@ func test_knows_nothing_about_the_base_before_signing_in() -> void:
 ## Starts without waiting, so that the test can go on.
 func _sign_in(player: FourXClient, results: Array[FourXResult] = []) -> void:
 	results.append(await player.sign_in())
+
+
+## A player who has never played on this phone.
+func _make_new_player_on(connection: FourXConnection) -> FourXClient:
+	var made := FourXClient.new(
+		connection, FourXPackFolder.new(PACK_FOLDER), SessionMemory.new(), clock
+	)
+	add_child_autofree(made)
+	return made
 
 
 ## A client that chooses by itself where it keeps the session.

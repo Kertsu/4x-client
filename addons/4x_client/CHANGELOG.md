@@ -13,5 +13,6 @@ The first version. Played through against 4x-engine at commit `fd8ebd6`.
 - Ask for the items of the pack, what they do, how many the base has and what is missing for using one. Open crates of resources, and end builds, training and research sooner with speed-ups.
 - Ask for the daily reward and the days in a row, and claim it with `client.daily_reward`.
 - Ask for the quests, how far the player is and how many rewards wait, and claim them with `client.quests`. The base also has what the server pays by itself at the end of a day or a week.
+- Ask for the map around the base with `client.map`: other players' bases, hostile armies with their reward, and places to gather from, for any area a camera shows.
 - Listen for finished jobs, a changed base, and the connection going away and coming back.
-- Run on a fake server inside the game, in any state you want to see, with one player or several side by side.
+- Run on a fake server inside the game, in any state you want to see, with one player or several side by side who see each other on the map.
