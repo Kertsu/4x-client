@@ -1,5 +1,8 @@
 extends "session_store.gd"
-## Keeps sessions on the phone, in the game's own folder. Other apps can't read it.
+## Keeps sessions on the phone, in the game's own folder.
+##
+## Only for development. The files are plain text and may end up in a backup, and whoever reads one
+## can play as the player. A released game needs the phone's own store for secrets.
 
 const JsonRecord := preload("../shared/json_record.gd")
 
@@ -21,7 +24,9 @@ func find_session(address: String) -> Session:
 	var json := JSON.new()
 	json.parse(FileAccess.get_file_as_string(path))
 	var saved := JsonRecord.of(json.data, path, problems)
-	var session := Session.new(saved.text("token"))
+	var session := Session.new()
+	session.guest_secret = saved.text("guestSecret")
+	session.refresh_token = saved.text("refreshToken")
 	session.base_id = saved.text("baseId")
 	session.founding_key = saved.text("foundingKey")
 	if not problems.is_empty():
@@ -38,7 +43,8 @@ func has_session(address: String) -> bool:
 func save_session(address: String, session: Session) -> void:
 	DirAccess.make_dir_recursive_absolute(_folder)
 	var content := {
-		"token": session.token,
+		"guestSecret": session.guest_secret,
+		"refreshToken": session.refresh_token,
 		"baseId": session.base_id,
 		"foundingKey": session.founding_key,
 	}

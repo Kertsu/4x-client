@@ -26,6 +26,7 @@ Don't change the copy in a game, because the next update replaces it. Change it 
 - The game needs its content pack, the same folder the engine runs with, for example at `res://content`. Godot takes its JSON files along when it exports the game.
 - Godot for Android only reaches the network with the **Internet** permission, in the export preset under "Permissions".
 - A released game should use an `https://` address, because every request carries the player's token.
+- **Don't release a game with this version.** It keeps the secret that signs the player in as plain text in the game's own folder, which is fine while you develop. A released game has to keep it in the phone's own store for secrets, and the add-on can't do that yet.
 
 Then go on with [using the client](client.md).
 

@@ -11,6 +11,8 @@ const Stopwatch := preload("../time/stopwatch.gd")
 var request: Request
 ## The last thing the server said, also when that decided nothing.
 var answer := Answer.none()
+## How often it was sent back because of its token.
+var refused_tokens := 0
 
 var _patience_seconds: float
 var _waiting: Stopwatch

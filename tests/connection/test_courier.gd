@@ -27,6 +27,26 @@ class QuickConnection:
 		return Answer.of(200, JSON.stringify({"for": request.path}))
 
 
+## Has "token-1", "token-2" and so on. Whatever has the code "ENDED" is for the player to solve.
+class NumberedAccess:
+	extends "res://addons/4x_client/connection/access.gd"
+	var _count := 0
+
+	func request_token() -> Request:
+		return Request.action("/token")
+
+	func take(answer: Answer) -> Answer:
+		if not answer.is_ok():
+			return answer
+		_count += 1
+		token = "token-%d" % _count
+		return null
+
+	func drop_token(refusal: Answer) -> Answer:
+		token = ""
+		return refusal if refusal.code() == "ENDED" else null
+
+
 func before_each() -> void:
 	clock = HandClock.new()
 	connection = ScriptedConnection.new()
@@ -43,14 +63,146 @@ func test_gives_the_answer() -> void:
 	assert_eq(given[0].body, {"x": 1.0})
 
 
-func test_sends_the_token_along_once_it_has_one() -> void:
+func test_gets_a_token_first_and_sends_it_along() -> void:
+	courier.access = NumberedAccess.new()
 	_start(Request.read("/a"))
+	assert_eq(_sent_paths(), ["/token"])
 	assert_eq(connection.sent[0].token, "")
+
+	connection.answer(200)
+	connection.answer(200)
+	_start(Request.read("/b"))
+	assert_eq(_sent_paths(), ["/token", "/a", "/b"])
+	assert_eq(connection.sent[1].token, "token-1")
+	assert_eq(connection.sent[2].token, "token-1")
+
+
+func test_sends_a_request_whose_token_ran_out_again_with_a_new_one() -> void:
+	courier.access = NumberedAccess.new()
+	_start(Request.action("/a"))
+	_start(Request.action("/b"))
+	connection.answer(200)
+	connection.answer(401, {"error": "ACCESS_TOKEN_EXPIRED"})
+	assert_eq(given.size(), 0)
+
+	connection.answer(200)
+	connection.answer(201)
+	assert_eq(_sent_paths(), ["/token", "/a", "/token", "/a", "/b"])
+	assert_eq(connection.sent[3].token, "token-2")
+	assert_eq(_sent_keys()[1], _sent_keys()[3])
+	assert_eq(given.size(), 1)
+	assert_eq(given[0].status, 201)
+
+
+## Else a server that takes no token at all would be asked forever.
+func test_gives_up_on_a_request_that_no_new_token_helps() -> void:
+	courier.access = NumberedAccess.new()
+	_start(Request.action("/a"))
+	for attempt: int in 3:
+		assert_eq(given.size(), 0)
+		connection.answer(200)
+		connection.answer(401, {"error": "UNAUTHORIZED"})
+
+	assert_eq(given[0].code(), "UNAUTHORIZED")
+	assert_eq(connection.pending_count(), 0)
+	assert_signal_not_emitted(courier, "access_lost")
+
+
+func test_asks_for_a_token_again_until_it_is_answered() -> void:
+	courier.access = NumberedAccess.new()
+	_start(Request.action("/a"))
+	connection.answer_nothing()
+	assert_signal_emit_count(courier, "connection_lost", 1)
+	clock.advance(1)
+	connection.answer_nothing()
+	clock.advance(2)
+	connection.answer(200)
+	assert_signal_emit_count(courier, "connection_restored", 1)
+
+	connection.answer(201)
+	assert_eq(_sent_paths(), ["/token", "/token", "/token", "/a"])
+	assert_eq(given[0].status, 201)
+
+
+func test_gives_up_while_it_waits_for_a_token() -> void:
+	courier.access = NumberedAccess.new()
+	_start(Request.action("/a"))
+	connection.answer(503, {"error": "SERVER_BUSY"}, "3600")
+	clock.advance(30)
+
+	assert_eq(_sent_paths(), ["/token"])
+	assert_eq(given[0].code(), "SERVER_BUSY")
+
+
+## The answer that said so decided nothing.
+func test_does_not_give_a_token_that_ran_out_as_the_reason() -> void:
+	courier.access = NumberedAccess.new()
+	_start(Request.action("/a"))
+	connection.answer(200)
+	connection.answer(401, {"error": "ACCESS_TOKEN_EXPIRED"})
+	clock.advance(30)
+	connection.answer_nothing()
+
+	assert_eq(given[0].code(), FourXResult.NO_ANSWER)
+
+
+func test_tells_when_the_player_is_not_let_in_any_more() -> void:
+	courier.access = NumberedAccess.new()
+	courier.access_lost.connect(courier.drop_everything)
+	_start(Request.action("/a"))
+	_start(Request.read("/b"), INF)
+	connection.answer(200)
+	connection.answer(401, {"error": "ENDED"})
+
+	assert_signal_emit_count(courier, "access_lost", 1)
+	assert_null(courier.access)
+	assert_eq(_sent_paths(), ["/token", "/a"])
+	assert_eq(given.size(), 2)
+	assert_eq(given[0].code(), "ENDED")
+	assert_eq(given[1].code(), "ENDED")
+
+
+func test_tells_when_the_player_gets_no_token() -> void:
+	courier.access = NumberedAccess.new()
+	courier.access_lost.connect(courier.drop_everything)
+	_start(Request.action("/a"))
+	connection.answer(403, {"error": "ACCOUNT_BANNED"})
+
+	assert_null(courier.access)
+	assert_eq(_sent_paths(), ["/token"])
+	assert_eq(given[0].code(), "ACCOUNT_BANNED")
+
+
+func test_a_token_that_comes_after_signing_out_changes_nothing() -> void:
+	var left := NumberedAccess.new()
+	courier.access = left
+	_start(Request.action("/a"))
+	courier.access = null
+	courier.drop_everything(Answer.none())
 	connection.answer(200)
 
-	courier.token = "secret"
-	_start(Request.read("/b"))
-	assert_eq(connection.sent[1].token, "secret")
+	assert_eq(left.token, "")
+	assert_eq(_sent_paths(), ["/token"])
+
+
+func test_a_refusal_that_comes_after_signing_out_changes_nothing() -> void:
+	courier.access = NumberedAccess.new()
+	_start(Request.action("/a"))
+	connection.answer(200)
+
+	var next := NumberedAccess.new()
+	next.token = "next"
+	courier.access = next
+	courier.drop_everything(Answer.none())
+	connection.answer(401, {"error": "ENDED"})
+	assert_eq(next.token, "next")
+	assert_signal_not_emitted(courier, "access_lost")
+
+
+func test_a_refusal_without_anybody_signed_in_is_for_the_sender() -> void:
+	_start(Request.read("/a"))
+	connection.answer(401, {"error": "UNAUTHORIZED"})
+	assert_eq(given[0].code(), "UNAUTHORIZED")
 
 
 func test_says_when_the_request_left_and_the_answer_came() -> void:
@@ -340,7 +492,7 @@ func test_takes_the_page_of_a_hotel_network_as_no_answer() -> void:
 func test_drops_what_is_on_its_way_and_what_waits() -> void:
 	_start(Request.action("/a"))
 	_start(Request.read("/b"), INF)
-	courier.drop_everything()
+	courier.drop_everything(Answer.none())
 	assert_eq(given.size(), 2)
 	assert_eq(given[0].code(), FourXResult.NO_ANSWER)
 
@@ -352,7 +504,7 @@ func test_drops_what_is_on_its_way_and_what_waits() -> void:
 
 func test_goes_on_after_dropping_everything() -> void:
 	_start(Request.action("/a"))
-	courier.drop_everything()
+	courier.drop_everything(Answer.none())
 	_start(Request.action("/b"))
 
 	connection.answer(201, {"for": "a"})

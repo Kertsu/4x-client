@@ -6,6 +6,7 @@ const Answer := preload("answer.gd")
 ## The status when nothing came back in time.
 const NO_STATUS := 0
 
+const UNAUTHORIZED := 401
 const BUSY := 503
 const TOO_MANY_REQUESTS := 429
 const FIRST_SERVER_ERROR := 500
@@ -39,6 +40,12 @@ static func of(http_status: int, text: String, retry_after: String = "") -> Answ
 	if is_json:
 		answer.body = json.data
 	return answer
+
+
+## In place of an answer that is there, but lacks what was asked for.
+static func unreadable(problem: String) -> Answer:
+	var content := {"error": FourXResult.ANSWER_UNREADABLE, "message": problem}
+	return Answer.of(FIRST_SERVER_ERROR, JSON.stringify(content))
 
 
 func is_ok() -> bool:

@@ -33,9 +33,18 @@ signal training_finished(training: FourXTraining)
 ## The server can't be reached. The client keeps trying for as long as it is signed in.
 signal connection_lost
 signal connection_restored
+## The server doesn't let the player go on, so the client is signed out: [method is_signed_in] is
+## false, and questions about the base give 0 or nothing. [param reason] is the engine's:
+## [br]- [code]signed-in-elsewhere[/code]: the player continued on another phone. Call
+## [method sign_in] only when the player asks for it, because it ends the session there. Two phones
+## that do it by themselves take the base from each other forever.
+## [br]- [code]ACCOUNT_BANNED[/code]: an operator keeps the player out.
+## [br]- Any other reason an engine has, such as [code]sign-out-everywhere[/code].
+signal session_ended(reason: String)
 
 signal _sign_in_ended(result: FourXResult)
 
+const Answer := preload("connection/answer.gd")
 const BaseKeeper := preload("base/base_keeper.gd")
 const BaseState := preload("base/base_state.gd")
 const Clock := preload("time/clock.gd")
@@ -84,6 +93,7 @@ func _init(
 	_courier = Courier.new(connection, _clock)
 	_courier.connection_lost.connect(connection_lost.emit)
 	_courier.connection_restored.connect(connection_restored.emit)
+	_courier.access_lost.connect(_end_session)
 	_connection.doorbell_rang.connect(_bring_up_to_date)
 
 
@@ -93,14 +103,17 @@ func _notification(what: int) -> void:
 
 
 ## Brings the player into their base: the one from last time, or a new one. Call it once the client
-## is in the tree. When it is refused you can call it again.
+## is in the tree. When it is refused you can call it again. If the player is playing on another
+## phone, this ends the session there.
 ##
 ## Refusals:
 ## [br]- [constant FourXResult.PACK_UNREADABLE]: the game's content pack can't be read.
 ## [br]- [constant FourXResult.NO_ANSWER]: there is no connection.
 ## [br]- [code]SERVER_BUSY[/code]: the server was busy for half a minute.
-## [br]- [code]UNAUTHORIZED[/code], [code]NOT_FOUND[/code]: the server doesn't know the player from
-## last time any more. After [method sign_out] this starts a new base.
+## [br]- [code]RATE_LIMITED[/code]: too many sign-ins from this network. Try again later.
+## [br]- [code]ACCOUNT_BANNED[/code]: an operator keeps the player out.
+## [br]- [code]NOT_FOUND[/code]: the server doesn't know the player from last time any more. After
+## [method sign_out] this starts a new base.
 ## [br]- [constant FourXResult.SESSION_UNREADABLE]: what this phone stored about the player is
 ## damaged. After [method sign_out] this starts a new base.
 ## [br]- [code]MAP_FULL[/code]: the server has no room for another base.
@@ -117,18 +130,11 @@ func sign_in() -> FourXResult:
 	return result
 
 
-## Forgets the player on this phone. The base stays on the server, but with today's sign-in there is
-## no way back to it. Orders that are still on their way end with [constant FourXResult.NO_ANSWER].
+## Forgets the player on this phone. The base stays on the server, but a guest has no way back to
+## it. Orders that are still on their way end with [constant FourXResult.NO_ANSWER].
 func sign_out() -> void:
 	_sessions.forget_session(_connection.address())
-
-	# Held until the end, because its orders still have to give their results.
-	var keeper := _keeper
-	_keeper = null
-	if keeper:
-		keeper.stop()
-	_courier.token = ""
-	_courier.drop_everything()
+	_leave_base(Answer.none())
 
 
 func is_signed_in() -> bool:
@@ -242,8 +248,9 @@ func missing_for_training(unit_id: String, count: int) -> Array[FourXMissing]:
 ## [br]- [constant FourXResult.NOT_SIGNED_IN]: call [method sign_in] first.
 ## [br]- [constant FourXResult.NO_ANSWER]: no connection for half a minute. It may have run.
 ## [br]- [code]SERVER_BUSY[/code]: the server was busy for half a minute.
-## [br]- [code]UNAUTHORIZED[/code], [code]NOT_FOUND[/code]: the server doesn't know the player or
-## the base any more.
+## [br]- [code]SESSION_REVOKED[/code], [code]ACCOUNT_BANNED[/code]: the server lets the player in no
+## more. [signal session_ended] says why.
+## [br]- [code]NOT_FOUND[/code]: the server doesn't know the base any more.
 ## [br]- Any other code a newer engine has.
 func upgrade(building_id: String) -> FourXResult:
 	var build := FourXBuild.new("", 0, building_id, level_of(building_id) + 1)
@@ -293,6 +300,26 @@ func _enter_base() -> FourXResult:
 	keeper.job_finished.connect(_tell_finished)
 	base_changed.emit()
 	return result
+
+
+## Orders that are still on their way end with `answer`.
+func _leave_base(answer: Answer) -> void:
+	# Held until the end, because its orders still have to give their results.
+	var keeper := _keeper
+	_keeper = null
+	if keeper:
+		keeper.stop()
+	_courier.access = null
+	_courier.drop_everything(answer)
+
+
+## The stored session stays, so that the player can come back.
+func _end_session(refusal: Answer) -> void:
+	var was_signed_in := is_signed_in()
+	_leave_base(refusal)
+	if was_signed_in:
+		var reason := str(refusal.body.get("reason", refusal.code()))
+		session_ended.emit(reason)
 
 
 func _bring_up_to_date() -> void:

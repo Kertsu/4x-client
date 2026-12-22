@@ -1,11 +1,15 @@
 extends RefCounted
 ## What the client has to remember to bring the player back to the same base.
 
+const Secret := preload("../shared/secret.gd")
 const Session := preload("session.gd")
 const Uuid := preload("../shared/uuid.gd")
 
-## Says to the server who is asking.
-var token: String
+## Made on this phone, and all there is to know the player by. Whoever has it is the player, and
+## without it nobody gets back to the base.
+var guest_secret := Secret.random()
+## Gets the next token. Empty when the player has to sign in with the secret.
+var refresh_token := ""
 ## Empty until the base is founded.
 var base_id := ""
 ## The key the base is founded with. It is kept from before the first try, so when the game is
@@ -13,12 +17,10 @@ var base_id := ""
 var founding_key := Uuid.random()
 
 
-func _init(account_token: String) -> void:
-	token = account_token
-
-
 func copy() -> Session:
-	var session := Session.new(token)
+	var session := Session.new()
+	session.guest_secret = guest_secret
+	session.refresh_token = refresh_token
 	session.base_id = base_id
 	session.founding_key = founding_key
 	return session

@@ -37,6 +37,11 @@ const app = await createApp({
     authSecret: "only for tests",
     clock: { now: () => now },
     databaseLimits: { lockMs: LOCK_MS },
+    // Every scenario is a new player from the same address, and time stands still between requests.
+    authRequestsPerMinutePerIp: 0,
+    authNewAccountsPerHourPerIp: 0,
+    rateLimitWritesPerSecond: 0,
+    rateLimitReadsPerSecond: 0,
 });
 const engineUrl = await app.listen({ host: LOCALHOST, port: 0 });
 

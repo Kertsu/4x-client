@@ -14,6 +14,8 @@ var sessions: SessionMemory
 var client: FourXClient
 ## What the client told, in order: "changed", "lost", "restored", and jobs like "hall 2", "3 guard".
 var news: Array[String]
+## Why the server ended a session, once for every time.
+var ended: Array[String]
 
 
 func before_each() -> void:
@@ -21,6 +23,7 @@ func before_each() -> void:
 	line = Line.new(start_server(), clock)
 	sessions = SessionMemory.new()
 	news = []
+	ended = []
 	client = make_client()
 
 
@@ -35,6 +38,7 @@ func make_client() -> FourXClient:
 	made.base_changed.connect(_note.bind("changed"))
 	made.connection_lost.connect(_note.bind("lost"))
 	made.connection_restored.connect(_note.bind("restored"))
+	made.session_ended.connect(func(reason: String) -> void: ended.append(reason))
 	made.build_finished.connect(
 		func(build: FourXBuild) -> void: _note("%s %d" % [build.building_id, build.level])
 	)
@@ -42,6 +46,12 @@ func make_client() -> FourXClient:
 		func(training: FourXTraining) -> void: _note("%d %s" % [training.count, training.unit_id])
 	)
 	return made
+
+
+## Closes the game and opens it again.
+func restart() -> void:
+	client.free()
+	client = make_client()
 
 
 ## The jobs that were told to be finished.

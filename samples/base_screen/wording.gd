@@ -31,6 +31,16 @@ static func running_jobs(client: FourXClient) -> String:
 	return "nothing" if lines.is_empty() else "\n".join(lines)
 
 
+static func end_of_session(reason: String) -> String:
+	match reason:
+		"signed-in-elsewhere", "session-cap":
+			return "You went on playing on another phone. Try again to play here."
+		"ACCOUNT_BANNED":
+			return "You can't play here any more."
+		_:
+			return "You were signed out: %s" % reason
+
+
 static func cost(price: FourXCost) -> String:
 	var parts: PackedStringArray = []
 	for resource_id: String in price.resources:

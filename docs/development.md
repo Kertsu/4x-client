@@ -11,7 +11,7 @@
 | Run the real engine for the sample    | `scripts/run_engine.sh ../pinned-engine`   |
 | Play the scenarios on the real engine | `scripts/test_engine.sh ../pinned-engine`  |
 
-You need Godot 4.7.2 as `godot`, or its path in `GODOT`, and [uv](https://docs.astral.sh/uv/) for the checks. The last three also need Node 24, pnpm and Docker.
+You need Godot 4.7.2 as `godot`, or its path in `GODOT`, and [uv](https://docs.astral.sh/uv/) for the checks. The last three also need Node 24.16 or newer, pnpm and Docker.
 
 `scripts/get_engine.sh` gets the engine at the one commit that this version of the add-on is made for, and builds it. The other two also take a folder of your own with another version, after `pnpm install && pnpm build` in it. They change nothing in it, and their database is gone when they end.
 

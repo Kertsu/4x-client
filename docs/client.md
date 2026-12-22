@@ -30,9 +30,21 @@ func _ready() -> void:
 		show_try_again(result.reason)
 ```
 
-Without a connection, let the player try again: call `sign_in()` again. `sign_out()` forgets the player on this phone, so only use it for starting over.
+Every player is a guest: the phone makes a secret the first time, keeps it, and signs in with it from then on. Nobody has to type anything, and there is no other way back to the base. So `sign_out()`, which forgets the secret, is only for starting over.
 
-`SESSION_UNREADABLE`, `UNAUTHORIZED` and `NOT_FOUND` mean that the player from last time can't come back. The client never starts a new base in their place by itself. Ask the player, then call `sign_out()` and `sign_in()`.
+Without a connection, let the player try again: call `sign_in()` again.
+
+`SESSION_UNREADABLE` and `NOT_FOUND` mean that the player from last time can't come back. The client never starts a new base in their place by itself. Ask the player, then call `sign_out()` and `sign_in()`.
+
+## When the player is signed out
+
+The server lets a player in on one phone at a time. When they continue on another one, `session_ended` comes here with the reason `signed-in-elsewhere`, and the client is signed out:
+
+```gdscript
+Client.session_ended.connect(func(reason: String) -> void: show_play_here_button(reason))
+```
+
+Call `sign_in()` when the player presses that button, and never by yourself. Two phones that both do it by themselves take the base from each other forever. The other reasons are in the help of `session_ended`.
 
 ## Ask
 
@@ -74,6 +86,7 @@ Client.training_finished.connect(_on_training_finished)
 Client.base_changed.connect(redraw)
 Client.connection_lost.connect(show_offline_sign)
 Client.connection_restored.connect(hide_offline_sign)
+Client.session_ended.connect(show_play_here_button)
 ```
 
 Each finished job is told once, also when it ended while the phone was asleep or offline. What ended while the game was closed isn't told. The base simply has it when the player comes back.
@@ -81,6 +94,7 @@ Each finished job is told once, also when it ended while the phone was asleep or
 ## What it doesn't do yet
 
 - Everything else the engine has: research, items, marches, the map and so on. An order the client doesn't know can't be given through it.
-- Several buildings of one kind. The engine plans them; today a base has one of each.
+- Several buildings of one kind. The engine can have them, but the client only knows the first, and an upgrade of such a building is refused with `SLOT_REQUIRED`.
+- Keep the player's secret safe enough for a released game, or take the player along to a new phone. See [installing](installing.md#in-the-game).
 - Debt after a refunded purchase. The server pays it from what comes in, so until it is paid the client counts up too early. The next read of the base puts that right.
 - A job whose order ended with `NO_ANSWER` and that was over before the connection came back isn't told. The base has its result.

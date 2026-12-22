@@ -19,7 +19,7 @@ func test_founds_a_base_the_first_time() -> void:
 
 	assert_true(result.ok)
 	assert_true(client.is_signed_in())
-	assert_eq(_sent(), ["POST /accounts", "POST /bases"])
+	assert_eq(_sent(), ["POST /auth/sign-in", "POST /bases"])
 	assert_eq(client.amount_of("food"), 100)
 	assert_eq(client.level_of("hall"), 1)
 	assert_eq(news, ["changed"])
@@ -29,17 +29,17 @@ func test_continues_after_a_restart() -> void:
 	await client.sign_in()
 	await client.upgrade("barracks")
 	clock.advance(7)
-	client.free()
 	line.sent.clear()
 
-	var restarted := make_client()
-	var result := await restarted.sign_in()
+	restart()
+	var result := await client.sign_in()
 
 	assert_true(result.ok)
-	assert_eq(_sent().size(), 1)
-	assert_string_starts_with(_sent()[0], "GET /bases/")
-	assert_eq(restarted.builds()[0].building_id, "barracks")
-	assert_almost_eq(restarted.time_left(restarted.builds()[0]), 8.0, 0.01)
+	assert_eq(_sent().size(), 2)
+	assert_eq(_sent()[0], "POST /auth/refresh")
+	assert_string_starts_with(_sent()[1], "GET /bases/")
+	assert_eq(client.builds()[0].building_id, "barracks")
+	assert_almost_eq(client.time_left(client.builds()[0]), 8.0, 0.01)
 
 
 func test_finds_the_base_again_when_the_game_was_closed_while_founding_it() -> void:
@@ -49,16 +49,28 @@ func test_finds_the_base_again_when_the_game_was_closed_while_founding_it() -> v
 	clock.advance(1)
 	line.lost_answers = 1
 	clock.advance(1)
-	assert_eq(_sent(), ["POST /accounts", "POST /bases"])
-	client.free()
+	assert_eq(_sent(), ["POST /auth/sign-in", "POST /bases"])
 
+	restart()
 	server.answer_delay_seconds = 0
-	var restarted := make_client()
-	var result := await restarted.sign_in()
+	var result := await client.sign_in()
 
 	assert_true(result.ok)
-	assert_eq(_sent(), ["POST /accounts", "POST /bases", "POST /bases"])
-	assert_eq(line.sent[1].key, line.sent[2].key)
+	assert_eq(_sent().slice(2), ["POST /auth/refresh", "POST /bases"])
+	assert_eq(line.sent[1].key, line.sent[3].key)
+
+
+## The secret is stored before the server hears of it.
+func test_is_the_same_player_when_the_game_was_closed_while_signing_in() -> void:
+	line.lost_answers = 1
+	@warning_ignore("missing_await")
+	_sign_in(client)
+	restart()
+	var result := await client.sign_in()
+
+	assert_true(result.ok)
+	assert_eq(_sent(), ["POST /auth/sign-in", "POST /auth/sign-in", "POST /bases"])
+	assert_eq(_body_of(line.sent[0]), _body_of(line.sent[1]))
 
 
 func test_shares_a_sign_in_that_is_under_way() -> void:
@@ -72,7 +84,7 @@ func test_shares_a_sign_in_that_is_under_way() -> void:
 
 	assert_eq(results.size(), 2)
 	assert_true(results[0].ok and results[1].ok)
-	assert_eq(_sent(), ["POST /accounts", "POST /bases"])
+	assert_eq(_sent(), ["POST /auth/sign-in", "POST /bases"])
 
 
 func test_signing_in_again_changes_nothing() -> void:
@@ -80,7 +92,7 @@ func test_signing_in_again_changes_nothing() -> void:
 	var result := await client.sign_in()
 
 	assert_true(result.ok)
-	assert_eq(_sent(), ["POST /accounts", "POST /bases"])
+	assert_eq(_sent(), ["POST /auth/sign-in", "POST /bases"])
 
 
 func test_gives_up_without_a_connection_and_can_try_again() -> void:
@@ -100,12 +112,12 @@ func test_gives_up_without_a_connection_and_can_try_again() -> void:
 
 
 func test_does_not_replace_a_player_the_server_has_forgotten() -> void:
-	var session := Session.new("a token from before")
+	var session := Session.new()
 	session.base_id = "some-base"
 	sessions.save_session("line", session)
 
 	var result := await client.sign_in()
-	assert_eq(result.reason, "UNAUTHORIZED")
+	assert_eq(result.reason, "NOT_FOUND")
 	assert_false(client.is_signed_in())
 	assert_not_null(sessions.find_session("line"))
 
@@ -135,15 +147,17 @@ func test_continues_after_a_restart_on_a_real_connection() -> void:
 	var first := ScriptedConnection.new()
 	@warning_ignore("missing_await")
 	_sign_in(_make_client_on(first))
-	first.answer(201, {"token": "secret"})
+	first.answer(201, {"accessToken": "access-1", "refreshToken": "refresh-1"})
 	first.answer(201, BaseViews.EMPTY)
 
 	var second := ScriptedConnection.new()
 	var restarted := _make_client_on(second)
 	@warning_ignore("missing_await")
 	_sign_in(restarted)
-	assert_eq(second.sent[0].path, "/bases/base-1")
-	assert_eq(second.sent[0].token, "secret")
+	assert_eq(_body_of(second.sent[0]), {"refreshToken": "refresh-1"})
+	second.answer(200, {"accessToken": "access-2", "refreshToken": "refresh-2"})
+	assert_eq(second.sent[1].path, "/bases/base-1")
+	assert_eq(second.sent[1].token, "access-2")
 	restarted.sign_out()
 
 
@@ -189,6 +203,67 @@ func test_signing_out_ends_a_sign_in() -> void:
 	assert_null(sessions.find_session("line"))
 
 
+func test_ends_when_the_player_continues_on_another_phone() -> void:
+	await client.sign_in()
+	server.end_session()
+	var result := await client.upgrade("barracks")
+
+	assert_eq(result.reason, "SESSION_REVOKED")
+	assert_eq(ended, ["signed-in-elsewhere"])
+	assert_false(client.is_signed_in())
+	assert_eq(client.amount_of("wood"), 0)
+
+	line.sent.clear()
+	clock.advance(3600)
+	client.notification(NOTIFICATION_APPLICATION_RESUMED)
+	assert_eq(line.sent.size(), 0)
+
+	result = await client.sign_in()
+	assert_true(result.ok)
+	assert_eq(client.amount_of("wood"), 300)
+	assert_eq(ended.size(), 1)
+
+
+## A game may answer the signal right away, for example when the player has a button for it.
+func test_can_sign_in_again_as_soon_as_the_session_ended() -> void:
+	await client.sign_in()
+	var results: Array[FourXResult] = []
+	client.session_ended.connect(_sign_in.bind(client, results).unbind(1))
+	server.end_session()
+	await client.upgrade("barracks")
+	clock.advance(0)
+
+	assert_true(results[0].ok)
+	assert_true(client.is_signed_in())
+
+
+func test_tells_a_banned_player_so() -> void:
+	var connection := ScriptedConnection.new()
+	var other := FourXClient.new(
+		connection, FourXPackFolder.new(PACK_FOLDER), SessionMemory.new(), clock
+	)
+	add_child_autofree(other)
+	other.session_ended.connect(func(reason: String) -> void: ended.append(reason))
+	var results: Array[FourXResult] = []
+	@warning_ignore("missing_await")
+	_sign_in(other, results)
+	connection.answer(201, {"accessToken": "access-1", "refreshToken": "refresh-1"})
+	connection.answer(201, BaseViews.EMPTY)
+	assert_true(results[0].ok)
+
+	clock.sleep(60)
+	clock.advance(5)
+	connection.answer(401, {"error": "SESSION_REVOKED", "reason": "ban"})
+	connection.answer(403, {"error": "ACCOUNT_BANNED"})
+	assert_eq(ended, ["ACCOUNT_BANNED"])
+
+	@warning_ignore("missing_await")
+	_sign_in(other, results)
+	connection.answer(403, {"error": "ACCOUNT_BANNED"})
+	assert_eq(results[1].reason, "ACCOUNT_BANNED")
+	assert_eq(ended.size(), 1)
+
+
 func test_does_not_start_with_a_pack_it_can_not_read() -> void:
 	var broken := FourXClient.new(line, PackInMemory.new({"resources": []}), sessions, clock)
 	add_child_autofree(broken)
@@ -208,12 +283,17 @@ func test_says_when_it_can_not_read_the_answer() -> void:
 	var results: Array[FourXResult] = []
 	@warning_ignore("missing_await")
 	_sign_in(other, results)
-	connection.answer(201, {"token": "t"})
-	connection.answer(201, {"id": "base-1", "shape": "round"})
-
+	connection.answer(201, {"accountId": "a"})
 	assert_eq(results[0].reason, FourXResult.ANSWER_UNREADABLE)
-	assert_ne(results[0].message, "")
-	assert_false(other.is_signed_in())
+
+	for body: Dictionary in [{"shape": "round"}, {"id": "base-1", "shape": "round"}]:
+		@warning_ignore("missing_await")
+		_sign_in(other, results)
+		connection.answer(201, {"accessToken": "access-1", "refreshToken": "refresh-1"})
+		connection.answer(201, body)
+		assert_eq(results[-1].reason, FourXResult.ANSWER_UNREADABLE)
+		assert_ne(results[-1].message, "")
+		assert_false(other.is_signed_in())
 
 
 func test_knows_nothing_about_the_base_before_signing_in() -> void:
@@ -243,6 +323,10 @@ func _make_client_on(connection: FourXConnection) -> FourXClient:
 
 func _upgrade(building_id: String, results: Array[FourXResult]) -> void:
 	results.append(await client.upgrade(building_id))
+
+
+func _body_of(request: FourXConnection.Request) -> Dictionary:
+	return request.body
 
 
 func _sent() -> Array[String]:

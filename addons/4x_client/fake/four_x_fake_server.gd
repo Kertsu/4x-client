@@ -9,6 +9,7 @@ extends FourXConnection
 const BaseState := preload("../base/base_state.gd")
 const Clock := preload("../time/clock.gd")
 const FakeBase := preload("fake_base.gd")
+const FakeSessions := preload("fake_sessions.gd")
 const Pack := preload("../pack/pack.gd")
 const PackSource := preload("../pack/pack_source.gd")
 const SystemClock := preload("../time/system_clock.gd")
@@ -21,7 +22,6 @@ const MS_PER_SECOND := 1000
 const CREATED := 201
 const FOUND := 200
 const BAD_REQUEST := 400
-const UNAUTHORIZED := 401
 const NOT_FOUND := 404
 const CONFLICT := 409
 
@@ -50,7 +50,7 @@ var _ahead_of_ticks_ms: int
 
 var _base: FakeBase
 var _is_founded := false
-var _token := ""
+var _sessions := FakeSessions.new()
 ## The keys of everything that has run.
 var _done_keys: Array[String] = []
 
@@ -156,6 +156,13 @@ func refuse_next_order(code: String) -> void:
 	_next_refusal = code
 
 
+## Ends the player's session for one of the engine's reasons. By default they continued on another
+## phone.
+func end_session(reason: String = "signed-in-elsewhere") -> void:
+	_sessions.end(reason)
+	doorbell_rang.emit()
+
+
 func _now_ms() -> int:
 	return _clock.ticks_ms() + _ahead_of_ticks_ms
 
@@ -171,12 +178,14 @@ func _change(change: Callable) -> void:
 
 
 func _handle(request: Request) -> Answer:
-	if request.method == Request.POST and request.path == "/accounts":
-		return _create_account()
-	if request.token != _token or not _token:
-		return _refuse(UNAUTHORIZED, "UNAUTHORIZED", "missing or invalid token")
+	if request.path == "/auth/sign-in":
+		return _sign_in(request)
+	if request.path == "/auth/refresh":
+		var refresh_token: String = request.body.refreshToken
+		return _sessions.refresh(refresh_token, _now_ms())
 
-	return _handle_player(request)
+	var refusal := _sessions.find_refusal(request.token, _now_ms())
+	return refusal if refusal else _handle_player(request)
 
 
 func _handle_player(request: Request) -> Answer:
@@ -194,12 +203,13 @@ func _handle_player(request: Request) -> Answer:
 
 
 ## A new player gets a new base, and the one before is gone.
-func _create_account() -> Answer:
-	if _is_founded:
+func _sign_in(request: Request) -> Answer:
+	var guest_secret: String = request.body.credential
+	if _is_founded and not _sessions.knows(guest_secret):
 		_base = FakeBase.founded(_pack, _now_ms())
 		_is_founded = false
-	_token = Uuid.random()
-	return Answer.of(CREATED, JSON.stringify({"accountId": Uuid.random(), "token": _token}))
+
+	return _sessions.sign_in(guest_secret, _now_ms())
 
 
 func _found_base(request: Request) -> Answer:

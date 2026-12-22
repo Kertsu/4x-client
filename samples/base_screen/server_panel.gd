@@ -31,6 +31,7 @@ var _fake: FourXFakeServer
 @onready var _sleep: Button = %Sleep
 @onready var _lose_answer: Button = %LoseAnswer
 @onready var _refuse_order: Button = %RefuseOrder
+@onready var _play_elsewhere: Button = %PlayElsewhere
 
 
 func _ready() -> void:
@@ -46,6 +47,7 @@ func _ready() -> void:
 	_sleep.pressed.connect(func() -> void: _fake.skip(SLEEP_SECONDS))
 	_lose_answer.pressed.connect(func() -> void: _fake.lose_next_answer())
 	_refuse_order.pressed.connect(func() -> void: _fake.refuse_next_order(NEW_CODE))
+	_play_elsewhere.pressed.connect(func() -> void: _fake.end_session())
 
 
 func choose_fake_server() -> void:

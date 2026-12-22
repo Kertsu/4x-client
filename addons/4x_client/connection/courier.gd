@@ -4,10 +4,16 @@ extends RefCounted
 ## One is on its way at a time. The next leaves when the answer before it is in, so every answer is
 ## newer than the one before it, and a late one can't bring old state back. An action goes before a
 ## read that still waits.
+##
+## A request whose token has run out waits here for the next token, and its sender doesn't notice.
 
 signal connection_lost
 signal connection_restored
+## The server doesn't let the player in any more, for the reason in `refusal`. `access` is gone by
+## now, and whoever listens drops what still waits.
+signal access_lost(refusal: Answer)
 
+const Access := preload("access.gd")
 const Answer := preload("answer.gd")
 const Backoff := preload("../time/backoff.gd")
 const Clock := preload("../time/clock.gd")
@@ -19,10 +25,13 @@ const LONGEST_RETRY_DELAY_SECONDS := 15.0
 ## How long something the player waits for is tried before it ends undecided.
 const PATIENCE_SECONDS := 30.0
 
+## New tokens a request is tried with. If the server refuses them all, the token isn't the reason.
+const MOST_NEW_TOKENS := 2
+
 const MS_PER_SECOND := 1000.0
 
-## Goes along with every request, once there is one.
-var token := ""
+## Lets the requests in. Null while nobody signs in.
+var access: Access
 ## Whether the last request was answered.
 var is_online := true
 
@@ -66,11 +75,12 @@ func hurry() -> void:
 		_work()
 
 
-## Ends everything that is still on its way, undecided.
-func drop_everything() -> void:
+## Ends everything that is still on its way, undecided, with `answer`.
+func drop_everything(answer: Answer) -> void:
 	var parcels := _parcels.duplicate()
 	_parcels.clear()
 	for parcel: Parcel in parcels:
+		parcel.answer = answer
 		parcel.decide()
 
 
@@ -79,6 +89,8 @@ func _work() -> void:
 	while not _parcels.is_empty():
 		if _clock.ticks_ms() < _wait_until_ms:
 			await _pause()
+		elif access and not access.token:
+			await _renew_access()
 		else:
 			var parcel := _next_parcel()
 			await _send(parcel)
@@ -98,22 +110,65 @@ func _next_parcel() -> Parcel:
 
 
 func _send(parcel: Parcel) -> void:
-	parcel.request.token = token
+	var was_online := is_online
+	parcel.request.token = access.token if access else ""
+	var answer := await _exchange(parcel.request)
+
+	# While it is still here, nobody has signed out, so `access` is the one it was sent with.
+	if parcel in _parcels:
+		if _is_for_its_token(answer, parcel):
+			parcel.refused_tokens += 1
+			_lose_access_for(access.drop_token(answer))
+		else:
+			parcel.answer = answer
+			if answer.is_final():
+				_parcels.erase(parcel)
+				parcel.decide()
+
+	_tell_connection(was_online)
+
+
+func _is_for_its_token(answer: Answer, parcel: Parcel) -> bool:
+	return (
+		answer.status == Answer.UNAUTHORIZED
+		and access != null
+		and parcel.refused_tokens < MOST_NEW_TOKENS
+	)
+
+
+func _renew_access() -> void:
+	var was_online := is_online
+	var asking := access
+	var answer := await _exchange(asking.request_token())
+
+	# After signing out, a late token must not bring the player back.
+	if asking == access and answer.is_final():
+		_lose_access_for(asking.take(answer))
+
+	_tell_connection(was_online)
+
+
+## Does nothing without a refusal.
+func _lose_access_for(refusal: Answer) -> void:
+	if refusal:
+		access = null
+		access_lost.emit(refusal)
+
+
+## Sends the request once, and plans when the next one may leave.
+func _exchange(request: Request) -> Answer:
 	var sent_ticks_ms := _clock.ticks_ms()
-	var answer: Answer = await _connection.send(parcel.request)
+	var answer: Answer = await _connection.send(request)
 	answer.sent_ticks_ms = sent_ticks_ms
 	answer.received_ticks_ms = _clock.ticks_ms()
 
-	var was_online := is_online
 	is_online = answer.status != Answer.NO_STATUS
 	_last_answer = answer
 	_plan_next_send(answer)
-	if parcel in _parcels:
-		parcel.answer = answer
-		if answer.is_final():
-			_parcels.erase(parcel)
-			parcel.decide()
+	return answer
 
+
+func _tell_connection(was_online: bool) -> void:
 	if is_online and not was_online:
 		connection_restored.emit()
 	elif was_online and not is_online:

@@ -58,6 +58,7 @@ func _play_on(connection: FourXConnection) -> void:
 	_client.training_finished.connect(_on_training_finished)
 	_client.connection_lost.connect(_tell.bind("The connection is gone."))
 	_client.connection_restored.connect(_tell.bind("The connection is back."))
+	_client.session_ended.connect(_on_session_ended)
 
 	@warning_ignore("missing_await")
 	_sign_in()
@@ -80,13 +81,24 @@ func _sign_in() -> void:
 	if client != _client:
 		return
 	if not result.ok:
-		_status.text = "Can't sign in: %s" % result.reason
-		_try_again.show()
+		_offer_to_sign_in("Can't sign in: %s" % result.reason)
 		return
 
 	_clear_rows()
 	_add_rows()
 	_redraw()
+
+
+## Signing in again is up to the player. Else two phones could take the base from each other
+## forever.
+func _on_session_ended(reason: String) -> void:
+	_clear_rows()
+	_offer_to_sign_in(Wording.end_of_session(reason))
+
+
+func _offer_to_sign_in(why: String) -> void:
+	_status.text = why
+	_try_again.show()
 
 
 func _on_build_finished(build: FourXBuild) -> void:

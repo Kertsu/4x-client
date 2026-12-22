@@ -161,7 +161,7 @@ func test_a_base_the_server_has_forgotten_refuses_orders() -> void:
 	line.switch_to(server)
 	var result := await client.upgrade("barracks")
 
-	assert_eq(result.reason, "UNAUTHORIZED")
+	assert_eq(result.reason, "NOT_FOUND")
 	clock.advance(60)
 	assert_eq(line.reads(), 1)
 

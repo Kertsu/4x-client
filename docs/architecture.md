@@ -26,20 +26,22 @@ These choices carry the rest, and each is easy to undo by accident:
 - **The server's time comes from its answers only.** `server_clock.gd` counts on from them with the ticks of the phone, which nobody can change. It starts from the earliest time an answer allows, so a job that has ended here has also ended on the server.
 - **One request is on its way at a time.** So every answer is newer than the one before it, and a late one can't bring back an old base. The base has no version number to sort answers by, and its `asOf` isn't one: a read that overlaps an order can have a later `asOf` and still lack the order.
 - **An order keeps its key** for as long as it is sent. The engine runs a key once, so sending again is always safe.
+- **A token that runs out is the courier's business.** It works for some minutes. The courier then gets the next one in the same line and sends the request again, so nobody else notices. Only one refresh can be on its way like this, which matters: the engine takes a refresh token that is used twice for a stolen one.
+- **The new refresh token is stored before anything else is sent,** and the secret before the server hears of it. So the player comes back to the same base, whenever the game is closed.
 - **A sleep shows when the phone's clock runs ahead of its ticks,** because ticks stop while it sleeps. Long waits are cut into pieces of 5 seconds to notice it. A changed clock looks the same; then the base is read once too often, and that is all.
 - **Amounts arrive rounded down.** So a store counts as full, or empty, up to one unit late rather than early, when the server surely agrees.
 
 ## What can be replaced
 
-| Behind                            | Today                                    | Later                                                                                                             |
-| --------------------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `connection/four_x_connection.gd` | `FourXHttpConnection`, `FourXFakeServer` | Live updates ([#186](https://github.com/Kertsu/4x-engine/issues/186)): emit `doorbell_rang`, and the base is read |
-| `pack/pack_source.gd`             | `FourXPackFolder`                        | The pack from the server ([#226](https://github.com/Kertsu/4x-engine/issues/226)), with the folder as a start     |
-| `session/session_store.gd`        | Files, or memory for the fake server     |                                                                                                                   |
-| `time/clock.gd`                   | The phone's clock, or a test's           |                                                                                                                   |
-| `session/sign_in.gd`              | The developer sign-in                    | Guest sign-in ([#178](https://github.com/Kertsu/4x-engine/issues/178))                                            |
+| Behind                            | Today                                                      | Later                                                                                                             |
+| --------------------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `connection/four_x_connection.gd` | `FourXHttpConnection`, `FourXFakeServer`                   | Live updates ([#186](https://github.com/Kertsu/4x-engine/issues/186)): emit `doorbell_rang`, and the base is read |
+| `pack/pack_source.gd`             | `FourXPackFolder`                                          | The pack from the server ([#226](https://github.com/Kertsu/4x-engine/issues/226)), with the folder as a start     |
+| `session/session_store.gd`        | Files, only for development, or memory for the fake server | The phone's own store for secrets, before a game is released                                                      |
+| `time/clock.gd`                   | The phone's clock, or a test's                             |                                                                                                                   |
+| `connection/access.gd`            | `session/guest_access.gd`                                  | Signing in with an account of a store, so that a player can continue on a new phone                                  |
 
-None of these changes a game's code. `sign_in.gd` has no interface of its own, because there is only one way to sign in at a time. It is the only file that knows how.
+None of these changes a game's code.
 
 ## The check
 

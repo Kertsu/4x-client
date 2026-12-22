@@ -3,10 +3,11 @@
 #
 #     scripts/get_engine.sh <new folder>
 #
-# Choose a folder outside this project, or Godot imports what is in it. It needs Node 24 and pnpm.
+# Choose a folder outside this project, or Godot imports what is in it. It needs Node 24.16 or newer
+# and pnpm.
 set -euo pipefail
 
-commit=78a89ab4304e43c45eee22fc0115c388cc872d83
+commit=fd8ebd6158d3b569c64bf1fdd92664e0cb5aa554
 folder=${1:?the new folder is missing}
 
 if [[ -e "$folder" ]]; then

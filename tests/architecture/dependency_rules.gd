@@ -36,6 +36,7 @@ const ADAPTERS := {
 	"pack/four_x_pack_folder.gd": ["DirAccess", "FileAccess"],
 	"session/session_files.gd": ["DirAccess", "FileAccess"],
 	"shared/iso_time.gd": ["Time"],
+	"shared/secret.gd": ["Crypto", "Marshalls"],
 	"shared/uuid.gd": ["Crypto"],
 	"time/system_clock.gd": ["Time", "SceneTree", "Engine"],
 }
