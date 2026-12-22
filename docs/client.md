@@ -75,7 +75,7 @@ if not result.ok:
 
 - `reason` is the engine's code, such as `QUEUE_BUSY`. A newer engine can have codes the game doesn't know, so have a message for any other code too.
 - The client sends an order again when its answer gets lost, and waits when the server is busy. It still runs once.
-- After half a minute without an answer the reason is `NO_ANSWER`. The order may have run. The base shows it as soon as the connection is back.
+- After half a minute without an answer the reason is `NO_ANSWER`. The order may have run. The base shows it as soon as the connection is back. `SERVER_BUSY` can mean the same, when an answer got lost before the server was busy.
 - Free the client only when nothing waits for an order any more, because an `await` on a freed client never ends. An autoload is never freed while the game runs.
 - Every call is a new order. Disable the button while one is under way, or a double tap gives two.
 
@@ -157,4 +157,4 @@ A **reward** is resources and items by their id. A **claim** is the result of an
 - Several buildings of one kind. The engine can have them, but the client only knows the first, and an upgrade of such a building is refused with `SLOT_REQUIRED`.
 - Keep the player's secret safe enough for a released game, or take the player along to a new phone. See [installing](installing.md#in-the-game).
 - Debt after a refunded purchase. The server pays it from what comes in, so until it is paid the client counts up too early. The next read of the base puts that right.
-- A job whose order ended with `NO_ANSWER` and that was over before the connection came back isn't told. The base has its result.
+- A job whose order ended with `NO_ANSWER` or `SERVER_BUSY` and that was over before the base was read again isn't told. The base has its result.

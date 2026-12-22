@@ -323,7 +323,8 @@ func missing_for_item(item_id: String, count: int = 1, job: FourXJob = null) -> 
 ## Refusals of every order:
 ## [br]- [constant FourXResult.NOT_SIGNED_IN]: call [method sign_in] first.
 ## [br]- [constant FourXResult.NO_ANSWER]: no connection for half a minute. It may have run.
-## [br]- [code]SERVER_BUSY[/code]: the server was busy for half a minute.
+## [br]- [code]SERVER_BUSY[/code]: the server was busy for half a minute. It may have run, when an
+## answer got lost before that.
 ## [br]- [code]SESSION_REVOKED[/code], [code]ACCOUNT_BANNED[/code]: the server lets the player in no
 ## more. [signal session_ended] says why.
 ## [br]- [code]NOT_FOUND[/code]: the server doesn't know the base any more.
@@ -367,7 +368,8 @@ func research(research_id: String) -> FourXResult:
 ## have ended the job. A job that ends by it is told like any other, before this gives its result.
 ##
 ## Refusals, besides those of every order (see [method upgrade]). After
-## [constant FourXResult.NO_ANSWER] the items may be gone. Nothing is spent for these:
+## [constant FourXResult.NO_ANSWER] or [code]SERVER_BUSY[/code] the items may be gone. Nothing is
+## spent for these:
 ## [br]- [code]BAD_REQUEST[/code]: the server takes 1 to 10,000 items at once.
 ## [br]- [code]UNKNOWN_ITEM[/code]: the server's pack has no such item.
 ## [br]- [constant FourXResult.ITEM_NOT_SUPPORTED]: the add-on can't use this kind of item yet.
