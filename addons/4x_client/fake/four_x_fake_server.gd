@@ -551,8 +551,9 @@ func _claim_quest(
 	return null
 
 
+## With every digit, like the engine. What a store took can be a hair less than a whole number.
 func _give(content: Dictionary) -> Answer:
-	return Answer.of(FOUND, JSON.stringify(content))
+	return Answer.of(FOUND, JSON.stringify(content, "", true, true))
 
 
 func _show_base(status: int, base: FakeBase) -> Answer:
