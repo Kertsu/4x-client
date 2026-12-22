@@ -16,8 +16,14 @@ func _do_all_compile(folder: String) -> bool:
 	for file: String in DirAccess.get_files_at(folder):
 		if file.get_extension() == "gd":
 			var script: GDScript = load(folder.path_join(file))
-			is_fine = script and (script.can_instantiate() or script.is_abstract()) and is_fine
+			is_fine = script and _compiles(script) and is_fine
 	for child: String in DirAccess.get_directories_at(folder):
 		is_fine = _do_all_compile(folder.path_join(child)) and is_fine
 
 	return is_fine
+
+
+## A script that is there to be extended can never be instantiated, whether it is broken or not. So
+## it is compiled once more to tell.
+func _compiles(script: GDScript) -> bool:
+	return script.can_instantiate() or (script.is_abstract() and script.reload(true) == OK)
