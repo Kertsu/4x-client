@@ -5,6 +5,7 @@ const BaseKeeper := preload("res://addons/4x_client/base/base_keeper.gd")
 const BaseViews := preload("res://tests/support/base_views.gd")
 const Courier := preload("res://addons/4x_client/connection/courier.gd")
 const HandClock := preload("res://tests/support/hand_clock.gd")
+const IsoTime := preload("res://addons/4x_client/shared/iso_time.gd")
 const ScriptedConnection := preload("res://tests/support/scripted_connection.gd")
 
 var clock: HandClock
@@ -144,8 +145,119 @@ func test_says_when_it_can_not_read_the_answer_to_an_order() -> void:
 	assert_eq(told, [])
 
 
+## Whoever counts what happens hears of it before the game does, and then a question reads it again.
+func test_says_that_things_moved_on_before_it_tells_the_news() -> void:
+	var order: Array[String] = []
+	keeper.moved_on.connect(func() -> void: order.append("moved on"))
+	keeper.changed.connect(func() -> void: order.append("changed"))
+	keeper.adopt(_answer({"buildQueue": [BaseViews.build("build", "hall", 2, 5)]}))
+	assert_eq(order, ["changed"])
+
+	order.clear()
+	clock.advance(5)
+	assert_eq(order[0], "moved on")
+	assert_has(order, "changed")
+
+	keeper.adopt(_answer({"buildQueue": [BaseViews.build("next", "hall", 3, 600)]}))
+	order.clear()
+	keeper.adopt(_answer({}))
+	assert_eq(order, ["moved on", "changed"])
+
+
+## Another server answers, and there the build still runs. Its end is told once, but only now has
+## that server counted it.
+func test_things_move_on_again_when_a_job_ends_on_a_server_that_is_behind() -> void:
+	var build := BaseViews.build("build", "hall", 2, 5)
+	keeper.adopt(_answer({"buildQueue": [build]}))
+	clock.advance(5)
+	connection.answer(200, _view_after(3).merged({"buildQueue": [build]}, true))
+	var moves: Array[bool] = []
+	keeper.moved_on.connect(func() -> void: moves.append(true))
+	clock.advance(1.9)
+	assert_eq(moves.size(), 0)
+
+	clock.advance(0.1)
+	assert_eq(moves.size(), 1)
+	assert_eq(told, ["build"])
+
+
+func test_things_move_on_twice_more_after_a_job_for_servers_that_are_behind() -> void:
+	keeper.adopt(_answer({"buildQueue": [BaseViews.build("build", "hall", 2, 5)]}))
+	clock.advance(5)
+	connection.answer(200, _view_after(5))
+	var moves: Array[bool] = []
+	keeper.moved_on.connect(func() -> void: moves.append(true))
+	clock.advance(4.9)
+	assert_eq(moves.size(), 0)
+	clock.advance(0.1)
+	assert_eq(moves.size(), 1)
+	clock.advance(54.9)
+	assert_eq(moves.size(), 1)
+	clock.advance(0.1)
+	assert_eq(moves.size(), 2)
+	clock.advance(600)
+	assert_eq(moves.size(), 2)
+	assert_eq(connection.sent.size(), 1, "the base isn't read for it")
+
+
+func test_things_move_on_when_a_job_is_gone_or_an_order_is_decided() -> void:
+	var moves: Array[bool] = []
+	keeper.adopt(_answer({"buildQueue": [BaseViews.build("build", "hall", 2, 600)]}))
+	keeper.moved_on.connect(func() -> void: moves.append(true))
+	keeper.adopt(_answer({}))
+	assert_eq(moves.size(), 1)
+
+	keeper.adopt(_answer({}))
+	assert_eq(moves.size(), 1)
+
+	@warning_ignore("missing_await")
+	_give_order([], null)
+	assert_eq(moves.size(), 1)
+	connection.answer(409, {"error": "QUEUE_BUSY"})
+	assert_eq(moves.size(), 2)
+
+
+func test_reads_the_base_again_when_the_server_may_have_paid() -> void:
+	_keep_with_payments_every(60)
+	keeper.adopt(_answer({}))
+	clock.advance(59.9)
+	assert_eq(connection.sent.size(), 0)
+	clock.advance(0.1)
+	assert_eq(connection.sent.size(), 1)
+
+	connection.answer(200, _view_after(60))
+	clock.advance(59.9)
+	assert_eq(connection.sent.size(), 1)
+	clock.advance(0.1)
+	assert_eq(connection.sent.size(), 2)
+
+
+## Another server answers, and there it is still a second before the end of the day.
+func test_reads_once_more_when_the_answer_is_from_before_the_payment() -> void:
+	_keep_with_payments_every(60)
+	keeper.adopt(_answer({}))
+	clock.advance(60)
+	connection.answer(200, _view_after(59))
+	clock.advance(0.9)
+	assert_eq(connection.sent.size(), 1)
+	clock.advance(0.1)
+	assert_eq(connection.sent.size(), 2)
+
+
 func _note(job: FourXJob) -> void:
 	told.append(job.id)
+
+
+## In the view of the tests, the day starts at a whole number of these.
+func _keep_with_payments_every(seconds: int) -> void:
+	var every_ms := seconds * 1000
+	var next := func(after_ms: int) -> int: return (after_ms / every_ms + 1) * every_ms
+	keeper = BaseKeeper.new(Courier.new(connection, clock), clock, next)
+
+
+func _view_after(seconds: int) -> Dictionary:
+	var as_of := IsoTime.from_unix_ms(BaseViews.AS_OF_MS + seconds * 1000)
+	return {"asOf": as_of}.merged(BaseViews.EMPTY)
 
 
 func _answer(fields: Dictionary) -> Answer:

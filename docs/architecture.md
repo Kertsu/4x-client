@@ -22,7 +22,7 @@
 
 - **A question** is worked out when it is asked: from the last base the server sent, and the time on the server now. Nothing runs in between, which saves battery. `base_state.gd` never changes; a newer answer makes a new one.
 - **An order** goes from the client to `base_keeper.gd`, which hands it to `courier.gd`. That sends it until it is decided. The answer is the new base.
-- **News** starts with an alarm. `base_keeper.gd` sets one for the next moment something happens by itself: a job ends, a store fills up, a resource runs out. Then it tells the game and reads the base again.
+- **News** starts with an alarm. `base_keeper.gd` sets one for the next moment something happens by itself: a job ends, a store fills up, a resource runs out, or a day ends at which the server pays for quests. Then it tells the game and reads the base again.
 - **A part** is a subject of its own beside the base, such as the daily reward. It answers from what the server last said about it, and `part/kept_answer.gd` keeps that true: a question makes it read again when it may be old. Nothing runs while nobody asks.
 
 These choices carry the rest, and each is easy to undo by accident:
@@ -110,7 +110,9 @@ What isn't about the base itself becomes a part. Reading, joining reads, being o
 3. A property of the client for it, made in `_init` with `_new_part_keeper()`.
 4. The folder in the table above and in `tests/architecture/dependency_rules.gd`, the same rules in the fake server, and a scenario recorded on the real engine. `tests/scenarios/transcript.gd` has to know what the client takes from the answers. Until it does, the whole answers are compared.
 
-When something else makes a part old, such as an order on the base, whoever knows it calls `outdate()` on the part's keeper. It can be called at any time and costs nothing until somebody asks.
+A part whose answers depend on what the player does, such as the progress of quests, sets `follows_base` on its keeper. It is old then after every order, also one of another part, and after every job that ends. `base_keeper.gd` is the one place that knows all of these, and its signal `moved_on` says so. It says so again 5 seconds and a minute after a job has ended, because another server may be a little behind and not count the job before then.
+
+When anything else makes a part old, whoever knows it calls `outdate()` on the part's keeper. It can be called at any time and costs nothing until somebody asks.
 
 What no part has needed yet isn't there:
 
