@@ -278,6 +278,31 @@ func test_sends_the_same_request_again_until_it_is_answered() -> void:
 	assert_eq(given.size(), 1)
 
 
+## An action that comes while a read fails isn't held up by it, however long that has gone on.
+func test_an_action_does_not_wait_when_the_read_before_it_fails() -> void:
+	_start(Request.read("/a"), INF)
+	for seconds: int in [1, 2, 4, 8]:
+		connection.answer_nothing()
+		clock.advance(seconds)
+	_start(Request.action("/b"))
+	connection.answer_nothing()
+	assert_eq(_sent_paths().slice(-1), ["/b"])
+
+	connection.answer_nothing()
+	clock.advance(1)
+	assert_eq(_sent_paths().slice(-2), ["/b", "/b"])
+
+
+func test_an_action_does_not_make_a_failing_token_urgent() -> void:
+	courier.access = NumberedAccess.new()
+	_start(Request.read("/a"), INF)
+	_start(Request.action("/b"))
+	connection.answer_nothing()
+	connection.answer_nothing()
+
+	assert_eq(_sent_paths(), ["/token", "/token"])
+
+
 func test_a_read_that_the_server_fails_to_answer_lets_the_others_go_first() -> void:
 	_start(Request.read("/broken"), INF)
 	connection.answer(500, {"error": "INTERNAL"})
