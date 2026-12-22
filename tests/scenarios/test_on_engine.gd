@@ -52,3 +52,4 @@ func test_reads_the_example_pack_of_the_engine() -> void:
 	assert_eq(pack.problems, [])
 	assert_gt(pack.buildings.size(), 0)
 	assert_gt(pack.units.size(), 0)
+	assert_gt(pack.items.size(), 0)

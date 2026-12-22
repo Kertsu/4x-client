@@ -14,6 +14,9 @@ const PACK_UNREADABLE := "PACK_UNREADABLE"
 const SESSION_UNREADABLE := "SESSION_UNREADABLE"
 ## The server said something this version of the add-on can't read. [member message] says what.
 const ANSWER_UNREADABLE := "ANSWER_UNREADABLE"
+## This version of the add-on can't do what the item does, so it wasn't sent and nothing is spent.
+## See [method FourXItem.is_supported].
+const ITEM_NOT_SUPPORTED := "ITEM_NOT_SUPPORTED"
 
 var ok: bool
 ## Why not: the engine's code, such as [code]QUEUE_BUSY[/code], or one of the constants here. Empty

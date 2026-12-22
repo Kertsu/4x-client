@@ -2,18 +2,19 @@
 
 `FourXClient` is the only class a game has to know. Behind it, every folder has one subject and only uses the folders named here:
 
-| Folder                   | What is in it                                         | Uses                           |
-| ------------------------ | ----------------------------------------------------- | ------------------------------ |
-| `shared/`                | Results, reading JSON, ids                            |                                |
-| `time/`                  | The clock, the time on the server, how long to wait   |                                |
-| `pack/`                  | The game's content                                    | `shared`                       |
-| `connection/`            | Requests and answers, and sending until it is decided | `shared`, `time`               |
-| `base/`                  | What the base is like, and keeping that true          | `shared`, `time`, `connection` |
-| `order/`                 | What every order costs and requires                   | `base`, `pack`                 |
-| `building/`, `training/` | The rules of one order each                           | `base`, `order`, `pack`        |
-| `session/`               | Signing in, and remembering the player                | `shared`, `connection`         |
-| `fake/`                  | The fake server                                       | all of the above but `session` |
-| `four_x_client.gd`       | What a game can ask, do and listen to                 | all of the above but `fake`    |
+| Folder                   | What is in it                                         | Uses                              |
+| ------------------------ | ----------------------------------------------------- | --------------------------------- |
+| `shared/`                | Results, reading JSON, ids                            |                                   |
+| `time/`                  | The clock, the time on the server, how long to wait   |                                   |
+| `pack/`                  | The game's content                                    | `shared`                          |
+| `connection/`            | Requests and answers, and sending until it is decided | `shared`, `time`                  |
+| `base/`                  | What the base is like, and keeping that true          | `shared`, `time`, `connection`    |
+| `order/`                 | What every order costs and requires                   | `base`, `pack`                    |
+| `building/`, `training/` | The rules of one order each                           | `base`, `order`, `pack`           |
+| `item/`                  | The rules for using an item                           | `shared`, `base`, `order`, `pack` |
+| `session/`               | Signing in, and remembering the player                | `shared`, `connection`            |
+| `fake/`                  | The fake server                                       | all of the above but `session`    |
+| `four_x_client.gd`       | What a game can ask, do and listen to                 | all of the above but `fake`       |
 
 ## How it works
 

@@ -61,3 +61,56 @@ func test_says_where_a_definition_is_wrong() -> void:
 			"buildings[0].levels[1].buildSeconds should be a number",
 		]
 	)
+
+
+func test_knows_what_an_item_does() -> void:
+	var items := _items_with(
+		{
+			"crate": {"type": "resources", "amounts": {"food": 5, "gems": 0.5}},
+			"hurry": {"type": "speedup", "seconds": 60, "queue": "any"},
+			"build-hurry": {"type": "speedup", "seconds": 60, "queue": "build"},
+		}
+	)
+
+	assert_eq(items.keys(), ["crate", "hurry", "build-hurry"])
+	assert_eq(items["crate"].effect, FourXItem.RESOURCES)
+	assert_eq(items["crate"].resources, {"food": 5.0, "gems": 0.5})
+	assert_false(items["crate"].works_on("build"))
+	assert_eq(items["hurry"].effect, FourXItem.SPEED_UP)
+	assert_eq(items["hurry"].seconds, 60)
+	assert_true(items["hurry"].works_on("research"))
+	assert_true(items["build-hurry"].works_on("build"))
+	assert_false(items["build-hurry"].works_on("training"))
+
+
+## The rest of what the engine knows, and something from a newer one.
+func test_has_items_it_can_not_use() -> void:
+	var effects := {
+		"points": {"type": "vipPoints", "amount": 5},
+		"banner": {"type": "perk", "seconds": 60, "modifiers": [{"stat": "attack"}]},
+		"face": {"type": "unlock", "avatar": "first"},
+		"chest": {"type": "drop", "drop": "common"},
+		"wand": {"type": "magic", "seconds": "forever", "amounts": 3, "queue": null},
+	}
+	var items := _items_with(effects)
+
+	for item_id: String in effects:
+		var effect: String = effects[item_id]["type"]
+		assert_eq(items[item_id].effect, effect)
+		assert_false(items[item_id].is_supported())
+		assert_false(items[item_id].works_on("build"))
+
+
+func test_has_no_items_unless_it_says_so() -> void:
+	assert_eq(Pack.new(PackInMemory.new(GOOD)).items.size(), 0)
+
+
+## A good pack with items that have these effects, by id.
+func _items_with(effects: Dictionary) -> Dictionary[String, FourXItem]:
+	var items: Array[Dictionary] = []
+	for item_id: String in effects:
+		items.append({"id": item_id, "effect": effects[item_id]})
+	var pack := Pack.new(PackInMemory.new(GOOD.merged({"items": items})))
+
+	assert_eq(pack.problems, [])
+	return pack.items
