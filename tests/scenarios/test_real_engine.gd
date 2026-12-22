@@ -1,57 +1,18 @@
-extends "building_slot_scenarios.gd"
-## Needs the real engine, so it only runs with scripts/test_engine.sh.
+extends "scenario_test.gd"
+## What only the real engine can show, so only scripts/test_engine.sh runs it.
 
-const EngineServer := preload("engine_server.gd")
 const Pack := preload("res://addons/4x_client/pack/pack.gd")
-
-## While recording, what the engine answers is written down instead of compared.
-var _is_recording := OS.has_environment("FOUR_X_RECORD")
-var _recorded := {}
-
-var _engine: EngineServer
 
 ## Without a return type, like GUT's own. Godot doesn't see them as the same otherwise.
 @warning_ignore("untyped_declaration")
 func should_skip_script():
-	if OS.has_environment("FOUR_X_ENGINE_URL"):
+	if EngineServer.is_running():
 		return false
 
 	return "needs the real engine, see scripts/test_engine.sh"
 
 
-## No scenario sees the players of another one.
-func before_each() -> void:
-	super()
-	await _engine.open_world()
-
-
-func start_server() -> FourXConnection:
-	_engine = EngineServer.new(clock)
-	return _engine
-
-
-func skip(seconds: float) -> void:
-	_engine.skip(seconds)
-
-
-func set_busy(is_busy: bool) -> void:
-	_engine.is_busy = is_busy
-
-
-func compare_answers(scenario: String, answers: Array[String]) -> void:
-	if not _is_recording:
-		super(scenario, answers)
-	elif not answers.is_empty():
-		_recorded[scenario] = answers
-
-
-func after_all() -> void:
-	if _is_recording:
-		var file := FileAccess.open(ANSWERS_FILE, FileAccess.WRITE)
-		file.store_line(JSON.stringify(_recorded, "    "))
-
-
-func test_has_the_world_to_itself() -> void:
+func test_every_scenario_has_a_world_to_itself() -> void:
 	await client.sign_in()
 	await before_each()
 	# The fake server has no map, so there is nothing to compare.

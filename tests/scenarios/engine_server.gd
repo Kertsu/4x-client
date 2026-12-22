@@ -8,9 +8,11 @@ const MS_PER_SECOND := 1000
 
 const MOST_TRIES := 3
 
+const URL_VARIABLE := "FOUR_X_ENGINE_URL"
+
 var is_busy := false
 
-var _engine := FourXHttpConnection.new(OS.get_environment("FOUR_X_ENGINE_URL"))
+var _engine := FourXHttpConnection.new(OS.get_environment(URL_VARIABLE))
 var _control := FourXHttpConnection.new(OS.get_environment("FOUR_X_ENGINE_CONTROL_URL"))
 var _clock: HandClock
 var _ahead_of_ticks_ms: int
@@ -19,6 +21,11 @@ var _ahead_of_ticks_ms: int
 func _init(clock: HandClock) -> void:
 	_clock = clock
 	_ahead_of_ticks_ms = clock.wall_ms() - clock.ticks_ms()
+
+
+## Whether scripts/test_engine.sh has started an engine for this run.
+static func is_running() -> bool:
+	return OS.has_environment(URL_VARIABLE)
 
 
 ## Moves the engine's time on, and not the phone's.

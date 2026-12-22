@@ -1,8 +1,8 @@
-@abstract
-extends "scenarios.gd"
-## What two players do on one server, for the fake server and the real engine like all scenarios.
+extends "scenario_test.gd"
+## What two players do on one server.
 
-const RequestScript := preload("res://addons/4x_client/connection/request.gd")
+const Session := preload("res://addons/4x_client/session/session.gd")
+const Uuid := preload("res://addons/4x_client/shared/uuid.gd")
 
 
 func test_two_players_play_side_by_side() -> void:
@@ -184,15 +184,6 @@ func test_one_player_continuing_elsewhere_does_not_stop_another() -> void:
 	assert_eq(other.ended, [])
 	assert_eq(other.client.level_of("farm"), 2)
 	assert_true((await other_phone.upgrade("barracks")).ok)
-
-
-## Another player on the same server. Every player has a transcript of their own.
-func join() -> OtherPlayer:
-	var transcript := Transcript.new(server)
-	transcripts.append(transcript)
-	var other := add_player(transcript)
-	lines.append(other.line)
-	return other
 
 
 ## Sends something that the client of `other` wouldn't.
