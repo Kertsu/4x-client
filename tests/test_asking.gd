@@ -95,27 +95,28 @@ func test_reads_the_base_when_a_full_store_stops_a_building() -> void:
 ## The sawmill takes far more wood than comes in, so the store is as good as empty all the time.
 ## Every phone with such a base would read it every second otherwise.
 func test_reads_for_limits_get_further_apart_when_one_leads_to_the_next() -> void:
-	var resources := [
-		{"id": "wood", "starting": 1, "defaultStorage": 1000},
-		{"id": "planks", "defaultStorage": 1000},
-	]
-	var trickle := {"buildSeconds": 0, "productionPerHour": {"wood": 10}}
-	var sawmill := {
-		"buildSeconds": 0,
-		"consumptionPerHour": {"wood": 3600},
-		"productionPerHour": {"planks": 1800},
-	}
-	var buildings := [
-		{"id": "woodcutter", "startingLevel": 1, "levels": [trickle]},
-		{"id": "sawmill", "startingLevel": 1, "levels": [sawmill]},
-	]
-	var pack := PackInMemory.new({"resources": resources, "buildings": buildings})
-	line.switch_to(FourXFakeServer.new(pack, clock))
+	line.switch_to(FourXFakeServer.new(_trickling_pack(), clock))
 	await client.sign_in()
 	clock.advance(600)
 
 	assert_eq(client.amount_of("wood"), 0)
 	assert_between(line.reads(), 5, 20)
+
+
+## An order can change every rate, so what was learned about the limits before it is worth nothing.
+func test_reads_for_a_limit_at_once_after_an_order() -> void:
+	line.switch_to(FourXFakeServer.new(_trickling_pack(), clock))
+	await client.sign_in()
+	clock.advance(600)
+	line.sent.clear()
+	while line.reads() == 0:
+		clock.advance(1)
+	clock.advance(5)
+	assert_eq(line.reads(), 1, "the next one is far away")
+
+	assert_true((await client.upgrade("signpost")).ok)
+	clock.advance(5)
+	assert_gt(line.reads(), 1)
 
 
 func test_the_finished_level_counts_before_the_server_was_asked() -> void:
@@ -208,3 +209,23 @@ func test_gives_prices_and_everything_that_is_missing() -> void:
 			"INSUFFICIENT_ITEMS",
 		]
 	)
+
+
+## The sawmill takes far more wood than comes in.
+func _trickling_pack() -> PackInMemory:
+	var resources := [
+		{"id": "wood", "starting": 1, "defaultStorage": 1000},
+		{"id": "planks", "defaultStorage": 1000},
+	]
+	var trickle := {"buildSeconds": 0, "productionPerHour": {"wood": 10}}
+	var sawmill := {
+		"buildSeconds": 0,
+		"consumptionPerHour": {"wood": 3600},
+		"productionPerHour": {"planks": 1800},
+	}
+	var buildings := [
+		{"id": "woodcutter", "startingLevel": 1, "levels": [trickle]},
+		{"id": "sawmill", "startingLevel": 1, "levels": [sawmill]},
+		{"id": "signpost", "levels": [{"buildSeconds": 60}]},
+	]
+	return PackInMemory.new({"resources": resources, "buildings": buildings})

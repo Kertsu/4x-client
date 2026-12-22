@@ -27,7 +27,8 @@ var _amounts: Dictionary[String, float] = {}
 ## `INF` for a resource without a limit.
 var _storages: Dictionary[String, float] = {}
 var _per_hour: Dictionary[String, float] = {}
-var _levels: Dictionary[String, int] = {}
+## A level for every slot of a building, 0 for an empty one.
+var _levels: Dictionary[String, PackedInt32Array] = {}
 var _units: Dictionary[String, int] = {}
 var _items: Dictionary[String, int] = {}
 var _research: Dictionary[String, int] = {}
@@ -55,11 +56,9 @@ static func of(view: JsonRecord) -> BaseState:
 		state._storages[resource_id] = resource.number("cap", INF)
 		state._per_hour[resource_id] = resource.number("perHour")
 
-	# A list per building, for the day a base can have several of one. Today it has one.
 	var buildings := view.record("buildings")
 	for building_id: String in buildings.names():
-		for level: Variant in buildings.list(building_id).slice(0, 1):
-			state._levels[building_id] = type_convert(level, TYPE_INT)
+		state._levels[building_id] = PackedInt32Array(buildings.list(building_id))
 
 	state._units = view.whole_numbers("units")
 	state._items = view.whole_numbers("items")
@@ -71,6 +70,7 @@ static func of(view: JsonRecord) -> BaseState:
 				job.text("id"),
 				job.moment_ms("endsAt"),
 				job.text("buildingId"),
+				job.whole_number("slot"),
 				job.whole_number("targetLevel")
 			)
 		)
@@ -147,13 +147,29 @@ func rate_of(resource_id: String) -> float:
 	return _per_hour.get(resource_id, 0.0)
 
 
-func level_at(building_id: String, now_ms: int) -> int:
-	var level: int = _levels.get(building_id, 0)
+func level_at(building_id: String, slot: int, now_ms: int) -> int:
+	var levels := levels_at(building_id, now_ms)
+	return levels[slot] if slot >= 0 and slot < levels.size() else 0
+
+
+## The level of every slot of a building, 0 for an empty one. It can have more slots than the pack,
+## when that had more of them once.
+func levels_at(building_id: String, now_ms: int) -> PackedInt32Array:
+	var levels: PackedInt32Array = _levels.get(building_id, PackedInt32Array())
 	for build: FourXBuild in _builds:
 		if build.building_id == building_id and build.ends_ms <= now_ms:
-			level = build.level
+			levels = with_level(levels, build.slot, build.level)
 
-	return level
+	return levels
+
+
+## A copy of `levels` with `slot` at `level`. Slots that are missing before it are empty.
+static func with_level(levels: PackedInt32Array, slot: int, level: int) -> PackedInt32Array:
+	var changed := levels.duplicate()
+	while changed.size() <= slot:
+		changed.append(0)
+	changed[slot] = level
+	return changed
 
 
 func units_at(unit_id: String, now_ms: int) -> int:

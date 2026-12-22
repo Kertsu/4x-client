@@ -3,6 +3,8 @@ extends GutTest
 
 const BaseScreen := preload("res://samples/base_screen/base_screen.tscn")
 
+const Wording := preload("res://samples/base_screen/wording.gd")
+
 const LONGEST_WAIT_SECONDS := 5.0
 
 var screen: Node
@@ -31,6 +33,32 @@ func test_starts_research_and_tells_when_it_is_done() -> void:
 
 	_press("Sleep 1 hour")
 	await _until(func() -> bool: return _text_of("%News").contains("planning reached level 1"))
+
+
+## The second farm can be built, and the third is locked until the hall is better.
+func test_shows_every_farm_and_builds_another() -> void:
+	await _until(func() -> bool: return _text_of("%Status") == "Online")
+	assert_true(_is_on_screen("%Buildings", "farm, level 1"))
+	assert_true(_is_on_screen("%Buildings", "farm 2, level 0"))
+	assert_string_contains(_texts_in_row("farm 3, level 0"), "Missing: hall level 2")
+	assert_string_contains(_texts_in_row("farm 2, level 0"), "Costs 40 wood, 0:10")
+	assert_string_contains(_texts_in_row("farm 2, level 0"), "Nothing missing")
+
+	_press_in("%Buildings", 2)
+	await _until(func() -> bool: return _text_of("%Jobs").begins_with("farm 2 to level 1"))
+	_press("Sleep 1 hour")
+	await _until(func() -> bool: return _text_of("%News").contains("farm 2 is now level 1"))
+	assert_true(_is_on_screen("%Buildings", "farm 2, level 1"))
+
+
+func test_says_how_many_buildings_are_missing() -> void:
+	var missing := FourXMissing.new("PREREQUISITE_NOT_MET")
+	missing.any_of = [
+		FourXLevelRequirement.new(FourXLevelRequirement.BUILDING, "farm", 3, 2),
+		FourXLevelRequirement.new(FourXLevelRequirement.RESEARCH, "planning", 1, 1),
+	]
+
+	assert_eq(Wording.missing([missing]), "Missing: 2 × farm level 3 or planning level 1")
 
 
 func test_tells_why_an_order_is_refused() -> void:
@@ -116,6 +144,18 @@ func _texts_in(part_name: String) -> String:
 	):
 		texts.append(choice.text)
 	return "\n".join(texts)
+
+
+## Everything that is written in the building's row with this title.
+func _texts_in_row(title: String) -> String:
+	for row: Node in screen.get_node("%Buildings").get_children():
+		var texts: PackedStringArray = []
+		for label: Label in row.find_children("*", "Label", true, false):
+			texts.append(label.text)
+		if title in texts:
+			return "\n".join(texts)
+
+	return ""
 
 
 func _is_shown(control_name: String) -> bool:

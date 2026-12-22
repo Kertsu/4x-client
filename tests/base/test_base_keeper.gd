@@ -102,6 +102,25 @@ func test_tells_the_level_that_a_research_has_reached() -> void:
 	assert_eq(ordered.level, 2)
 
 
+func test_does_not_take_a_build_in_another_slot_for_the_one_just_ordered() -> void:
+	var other := BaseViews.build("other", "farm", 1, 600, 1)
+	var ordered := FourXBuild.new("ordered", 0, "farm", 2, 1)
+	keeper.adopt(_answer({}))
+	keeper.adopt(_answer({"buildings": {"farm": [1, 0, 1]}, "buildQueue": [other]}), ordered)
+
+	assert_eq(told, ["ordered"])
+
+
+## The same for a build.
+func test_tells_the_level_that_a_building_has_reached() -> void:
+	var ordered := FourXBuild.new("ordered", 0, "farm", 1, 1)
+	keeper.adopt(_answer({"buildings": {"farm": [5, 1]}}))
+	keeper.adopt(_answer({"buildings": {"farm": [5, 2]}}), ordered)
+
+	assert_eq(told, ["ordered"])
+	assert_eq(ordered.level, 2)
+
+
 func test_knows_a_research_it_ordered_by_another_level() -> void:
 	var started := BaseViews.research("started", "archery", 2, 600)
 	keeper.adopt(_answer({"research": {"archery": 1}}))

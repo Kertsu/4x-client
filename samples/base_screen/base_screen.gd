@@ -111,7 +111,9 @@ func _offer_to_sign_in(why: String) -> void:
 
 
 func _on_build_finished(build: FourXBuild) -> void:
-	_tell("The %s is now level %d." % [build.building_id, build.level])
+	_tell(
+		"The %s is now level %d." % [Wording.building(build.building_id, build.slot), build.level]
+	)
 
 
 func _on_training_finished(training: FourXTraining) -> void:
@@ -122,7 +124,8 @@ func _on_research_finished(job: FourXResearch) -> void:
 	_tell("Research of %s reached level %d." % [job.research_id, job.level])
 
 
-## One row for each resource, item, building, unit and research in the game's pack.
+## One row for each resource, item, unit and research in the game's pack, and for each building the
+## base may have.
 func _add_rows() -> void:
 	for resource_id: String in _client.resource_ids():
 		var label := Label.new()
@@ -136,7 +139,8 @@ func _add_rows() -> void:
 	for item_id: String in _client.item_ids():
 		_add_row(ItemRow.new(_client, item_id), _items)
 	for building_id: String in _client.building_ids():
-		_add_row(BuildingRow.new(_client, building_id), _buildings)
+		for slot: int in _client.slots_of(building_id):
+			_add_row(BuildingRow.new(_client, building_id, slot), _buildings)
 	for unit_id: String in _client.unit_ids():
 		_add_row(UnitRow.new(_client, unit_id), _units)
 	for research_id: String in _client.research_ids():

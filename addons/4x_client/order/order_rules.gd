@@ -48,12 +48,16 @@ static func unpaid(
 
 static func _is_met(base: BaseState, requirement: Requirement, now_ms: int) -> bool:
 	for option: FourXLevelRequirement in requirement.any_of:
-		var level := (
-			base.level_at(option.id, now_ms)
+		var levels := (
+			base.levels_at(option.id, now_ms)
 			if option.kind == FourXLevelRequirement.BUILDING
-			else base.research_level_at(option.id, now_ms)
+			else PackedInt32Array([base.research_level_at(option.id, now_ms)])
 		)
-		if level >= option.level:
+		var reached := 0
+		for level: int in levels:
+			if level >= option.level:
+				reached += 1
+		if reached >= option.count:
 			return true
 
 	return false

@@ -24,13 +24,14 @@
         "id": "farm",
         "startingLevel": 1,
         "levels": [
-            { "buildSeconds": 0, "productionPerHour": { "food": 3600 } },
+            { "cost": { "wood": 40 }, "buildSeconds": 10, "productionPerHour": { "food": 3600 } },
             {
                 "cost": { "wood": 60 },
                 "buildSeconds": 20,
                 "productionPerHour": { "food": 7200 }
             }
-        ]
+        ],
+        "slots": [{}, {}, { "requires": [{ "buildingId": "hall", "level": 2 }] }]
     },
     {
         "id": "woodcutter",
@@ -74,7 +75,12 @@
                 "trainCapacity": 10,
                 "requires": [{ "buildingId": "hall", "level": 2 }]
             },
-            { "cost": { "wood": 250 }, "buildSeconds": 40, "trainCapacity": 25 }
+            {
+                "cost": { "wood": 250 },
+                "buildSeconds": 40,
+                "trainCapacity": 25,
+                "requires": [{ "buildingId": "farm", "level": 1, "count": 2 }]
+            }
         ]
     }
 ]

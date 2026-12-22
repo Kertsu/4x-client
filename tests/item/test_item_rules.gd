@@ -69,8 +69,8 @@ func test_a_speed_up_works_only_on_the_jobs_it_is_for() -> void:
 
 func test_a_speed_up_needs_a_job_that_still_runs() -> void:
 	assert_eq(_reasons("speed-up", 1, null), ["INVALID_TARGET"])
-	assert_eq(_reasons("speed-up", 1, FourXBuild.new("", 0, "hall", 2)), ["INVALID_TARGET"])
-	assert_eq(_reasons("speed-up", 1, FourXBuild.new("b0", 0, "hall", 2)), ["INVALID_TARGET"])
+	assert_eq(_reasons("speed-up", 1, FourXBuild.new("", 0, "hall", 0, 2)), ["INVALID_TARGET"])
+	assert_eq(_reasons("speed-up", 1, FourXBuild.new("b0", 0, "hall", 0, 2)), ["INVALID_TARGET"])
 	assert_eq(_reasons("speed-up", 1, build, 59_999), [])
 	assert_eq(_reasons("speed-up", 1, build, 60_000), ["INVALID_TARGET"])
 

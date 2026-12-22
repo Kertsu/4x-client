@@ -143,6 +143,20 @@ func test_an_order_that_ran_without_an_answer_shows_up_later() -> void:
 	assert_eq(client.amount_of("wood"), 290)
 
 
+func test_an_order_that_ran_before_the_server_got_busy_shows_up_later() -> void:
+	line.lost_answers = 1
+	_upgrade("woodcutter")
+	server.is_busy = true
+	clock.advance(31)
+	assert_eq(results[0].reason, "SERVER_BUSY")
+	assert_eq(client.builds().size(), 0)
+
+	server.is_busy = false
+	clock.advance(15)
+	assert_eq(client.builds().size(), 1)
+	assert_eq(client.amount_of("wood"), 290)
+
+
 ## The read left first, so its answer knows nothing of the order.
 func test_a_late_answer_does_not_replace_newer_state() -> void:
 	server.answer_delay_seconds = 3

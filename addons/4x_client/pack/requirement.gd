@@ -21,7 +21,12 @@ static func of(entry: JsonRecord) -> Requirement:
 			kind = FourXLevelRequirement.RESEARCH
 			id_field = "researchId"
 		requirement.any_of.append(
-			FourXLevelRequirement.new(kind, option.text(id_field), option.whole_number("level"))
+			FourXLevelRequirement.new(
+				kind,
+				option.text(id_field),
+				option.whole_number("level"),
+				option.whole_number("count", 1)
+			)
 		)
 
 	return requirement

@@ -32,13 +32,18 @@ static func running_jobs(client: FourXClient) -> String:
 static func job(running: FourXJob) -> String:
 	if running is FourXBuild:
 		var build: FourXBuild = running
-		return "%s to level %d" % [build.building_id, build.level]
+		return "%s to level %d" % [building(build.building_id, build.slot), build.level]
 	if running is FourXResearch:
 		var research: FourXResearch = running
 		return "%s to level %d" % [research.research_id, research.level]
 
 	var training: FourXTraining = running
 	return "%d × %s" % [training.count, training.unit_id]
+
+
+## Slots count from 0 and players from 1: the second farm is "farm 2". The first is just "farm".
+static func building(building_id: String, slot: int) -> String:
+	return "%s %d" % [building_id, slot + 1] if slot > 0 else building_id
 
 
 ## What using `count` of an item does, and how much of that would be lost.
@@ -132,6 +137,7 @@ static func time(seconds: float) -> String:
 static func _requirement(entry: FourXMissing) -> String:
 	var options: PackedStringArray = []
 	for option: FourXLevelRequirement in entry.any_of:
-		options.append("%s level %d" % [option.id, option.level])
+		var number := "%d × " % option.count if option.count > 1 else ""
+		options.append("%s%s level %d" % [number, option.id, option.level])
 
 	return " or ".join(options)

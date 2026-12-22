@@ -76,10 +76,7 @@ func adopt(answer: Answer, ordered: FourXJob = null) -> String:
 	var finished := _find_gone(newer)
 	if ordered and not _has_started(ordered, newer):
 		ordered.ends_ms = newer.as_of_ms
-		var research := ordered as FourXResearch
-		if research:
-			# The level before it can have ended after the order was given.
-			research.level = newer.research_level_at(research.research_id, newer.as_of_ms)
+		_correct_level(ordered, newer)
 		finished.append(ordered)
 
 	_server_clock.learn(newer.as_of_ms, answer.sent_ticks_ms, answer.received_ticks_ms)
@@ -148,6 +145,17 @@ func _has_started(ordered: FourXJob, newer: BaseState) -> bool:
 	return newer.jobs().any(
 		func(job: FourXJob) -> bool: return job.id not in known and job.is_like(ordered)
 	)
+
+
+## Gives a job that is over the level the base has now. The level before it can have ended after the
+## order was given.
+func _correct_level(ordered: FourXJob, newer: BaseState) -> void:
+	if ordered is FourXBuild:
+		var build: FourXBuild = ordered
+		build.level = newer.level_at(build.building_id, build.slot, newer.as_of_ms)
+	elif ordered is FourXResearch:
+		var research: FourXResearch = ordered
+		research.level = newer.research_level_at(research.research_id, newer.as_of_ms)
 
 
 ## Tells what is new: the base, then `finished` and the jobs in it that have ended by now, in the

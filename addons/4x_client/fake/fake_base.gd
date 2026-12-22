@@ -20,7 +20,8 @@ const RATE_PRECISION := 1e6
 
 var id := Uuid.random()
 var amounts: Dictionary[String, float] = {}
-var levels: Dictionary[String, int] = {}
+## By building and slot, like in the base view.
+var levels: Dictionary[String, PackedInt32Array] = {}
 var units: Dictionary[String, int] = {}
 var items: Dictionary[String, int] = {}
 var research: Dictionary[String, int] = {}
@@ -43,7 +44,9 @@ static func founded(pack: Pack, now_ms: int) -> FakeBase:
 	for resource_id: String in pack.resources:
 		base.amounts[resource_id] = pack.resources[resource_id].starting
 	for building_id: String in pack.buildings:
-		base.levels[building_id] = pack.buildings[building_id].starting_level
+		for slot: int in pack.buildings[building_id].slots.size():
+			base.set_level(building_id, slot, 0)
+		base.set_level(building_id, 0, pack.buildings[building_id].starting_level)
 
 	return base
 
@@ -67,6 +70,11 @@ func settled_to(now_ms: int) -> FakeBase:
 
 	settled._produce_until(now_ms)
 	return settled
+
+
+func set_level(building_id: String, slot: int, level: int) -> void:
+	var current: PackedInt32Array = levels.get(building_id, PackedInt32Array())
+	levels[building_id] = BaseState.with_level(current, slot, level)
 
 
 func pay(cost: Dictionary[String, float], item_cost: Dictionary[String, int], count: int) -> void:
@@ -138,7 +146,7 @@ func _to_exact_view() -> Dictionary:
 
 	var buildings := {}
 	for building_id: String in levels:
-		buildings[building_id] = [levels[building_id]]
+		buildings[building_id] = Array(levels[building_id])
 
 	return {
 		"id": id,
@@ -159,6 +167,7 @@ func _build_to_view(build: FourXBuild) -> Dictionary:
 	return {
 		"id": build.id,
 		"buildingId": build.building_id,
+		"slot": build.slot,
 		"targetLevel": build.level,
 		"endsAt": IsoTime.from_unix_ms(build.ends_ms),
 	}
@@ -238,7 +247,7 @@ func _produce_until(moment_ms: int) -> void:
 func _finish(job: FourXJob) -> void:
 	if job is FourXBuild:
 		var build: FourXBuild = job
-		levels[build.building_id] = build.level
+		set_level(build.building_id, build.slot, build.level)
 		builds.erase(build)
 	elif job is FourXTraining:
 		var training: FourXTraining = job

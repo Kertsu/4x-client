@@ -21,5 +21,12 @@
         "trainCost": { "wood": 10 },
         "trainSeconds": 4,
         "trainedIn": "storehouse"
+    },
+    {
+        "id": "lookout",
+        "trainCost": { "food": 1 },
+        "trainSeconds": 1,
+        "trainedIn": "watchtower",
+        "requires": [{ "buildingId": "farm", "level": 1, "count": 2 }]
     }
 ]

@@ -37,14 +37,13 @@ static func missing(
 			FourXMissing.new("TRAINING_BUSY", unit.trained_in, running, base.training_queues)
 		)
 
-	var building := _find_level(pack, base, unit, now_ms)
-	if not building:
+	var built := _built_levels(pack, base, unit, now_ms)
+	var capacity := _capacity_of(built)
+	if built.is_empty():
 		entries.append(FourXMissing.new("TRAINING_BUILDING_NOT_BUILT", unit.trained_in, 1))
-	elif building.train_capacity != BuildingLevel.NO_LIMIT and count > building.train_capacity:
+	elif capacity != BuildingLevel.NO_LIMIT and count > capacity:
 		entries.append(
-			FourXMissing.new(
-				"TRAINING_CAPACITY_EXCEEDED", unit.trained_in, count, building.train_capacity
-			)
+			FourXMissing.new("TRAINING_CAPACITY_EXCEEDED", unit.trained_in, count, capacity)
 		)
 
 	entries.append_array(OrderRules.unmet(base, unit.requires, now_ms))
@@ -52,7 +51,7 @@ static func missing(
 	return entries
 
 
-## Every building that trains has its own queue.
+## Every kind of building that trains has its own queue, however many of them there are.
 static func _running_in(pack: Pack, base: BaseState, building_id: String, now_ms: int) -> int:
 	var count := 0
 	for training: FourXTraining in base.trainings_at(now_ms):
@@ -65,10 +64,28 @@ static func _running_in(pack: Pack, base: BaseState, building_id: String, now_ms
 	return count
 
 
-static func _find_level(
+## The level of every building that can train it, one for each slot that isn't empty.
+static func _built_levels(
 	pack: Pack, base: BaseState, unit: UnitDefinition, now_ms: int
-) -> BuildingLevel:
+) -> Array[BuildingLevel]:
+	var built: Array[BuildingLevel] = []
 	if unit.trained_in not in pack.buildings:
-		return null
+		return built
 
-	return pack.buildings[unit.trained_in].find_level(base.level_at(unit.trained_in, now_ms))
+	for current: int in base.levels_at(unit.trained_in, now_ms):
+		var level := pack.buildings[unit.trained_in].find_level(current)
+		if level:
+			built.append(level)
+
+	return built
+
+
+## What they train in one order together. One without a limit lifts it for all.
+static func _capacity_of(built: Array[BuildingLevel]) -> int:
+	var capacity := 0
+	for level: BuildingLevel in built:
+		if level.train_capacity == BuildingLevel.NO_LIMIT:
+			return BuildingLevel.NO_LIMIT
+		capacity += level.train_capacity
+
+	return capacity

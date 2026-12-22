@@ -110,6 +110,49 @@ func test_a_building_without_a_limit_trains_any_number() -> void:
 	assert_eq(_reasons("carrier", 400), [])
 
 
+func test_all_buildings_of_a_kind_train_one_order_together() -> void:
+	view["buildings"]["farm"] = [1, 1]
+	view["buildings"]["watchtower"] = [0, 1]
+	assert_eq(_reasons("lookout", 5), [])
+	assert_eq(_reasons("lookout", 6), ["TRAINING_CAPACITY_EXCEEDED"])
+
+	view["buildings"]["watchtower"] = [1, 2]
+	assert_eq(_reasons("lookout", 17), [])
+	assert_eq(_reasons("lookout", 18), ["TRAINING_CAPACITY_EXCEEDED"])
+	assert_eq(_missing("lookout", 18)[0].available, 17)
+
+	view["trainingQueue"] = [BaseViews.training("t1", "lookout", 1, 60)]
+	assert_eq(_reasons("lookout", 1), ["TRAINING_BUSY"], "the queue stays one")
+
+
+func test_one_building_without_a_limit_lifts_it_for_all() -> void:
+	view["buildings"]["farm"] = [1, 1]
+	for levels: Array in [[1, 3], [3, 1]]:
+		view["buildings"]["watchtower"] = levels
+		assert_eq(_reasons("lookout", 400), [])
+
+
+## One that has just been built counts, and also one in a slot the pack has lost.
+func test_counts_every_building_that_is_there_now() -> void:
+	view["buildings"]["farm"] = [1, 1]
+	view["buildings"]["watchtower"] = [1, 0, 1]
+	view["buildQueue"] = [BaseViews.build("b1", "watchtower", 1, 60, 1)]
+	assert_eq(_missing("lookout", 100)[0].available, 10)
+
+	var later := TrainingRules.missing(pack, BaseViews.state(view), "lookout", 100, NOW_MS + 60_000)
+	assert_eq(later[0].available, 15)
+
+
+func test_a_requirement_can_ask_for_several_buildings() -> void:
+	view["buildings"]["farm"] = [1, 0]
+	view["buildings"]["watchtower"] = [1]
+	assert_eq(_reasons("lookout", 1), ["PREREQUISITE_NOT_MET"])
+	assert_eq(_missing("lookout", 1)[0].any_of[0].count, 2)
+
+	view["buildings"]["farm"] = [1, 1]
+	assert_eq(_reasons("lookout", 1), [])
+
+
 func test_does_not_know_every_unit() -> void:
 	assert_eq(_reasons("giant", 1), ["UNKNOWN_UNIT"])
 	assert_eq(TrainingRules.cost(pack, "giant", 1).resources, {})

@@ -193,6 +193,14 @@ func test_finds_a_job_only_in_its_own_queue() -> void:
 	assert_true((await server.send(use)).is_ok())
 
 
+func test_takes_the_items_that_a_build_costs() -> void:
+	server.set_items("permit", 3)
+	await client.sign_in()
+	assert_true((await client.upgrade("monument")).ok)
+
+	assert_eq(client.items_of("permit"), 2)
+
+
 func test_takes_the_items_that_research_costs() -> void:
 	server.set_level("barracks", 1)
 	server.set_items("permit", 1)

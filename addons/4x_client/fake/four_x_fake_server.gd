@@ -116,8 +116,10 @@ func fill_storage() -> void:
 			set_amount(resource_id, resources.storage_of(resource_id))
 
 
-func set_level(building_id: String, level: int) -> void:
-	_change(func(base: FakeBase) -> void: base.levels[building_id] = level)
+## Of the first building of this kind, or of the one in [param slot]. It can also be a slot the pack
+## doesn't have, as in a base from before the pack lost some.
+func set_level(building_id: String, level: int, slot: int = 0) -> void:
+	_change(func(base: FakeBase) -> void: base.set_level(building_id, slot, level))
 
 
 func set_units(unit_id: String, count: int) -> void:
@@ -144,11 +146,14 @@ func set_streak(days: int) -> void:
 
 
 ## Lets an upgrade to the next level end in [param seconds], without asking what it costs or needs.
-func add_build(building_id: String, seconds: float) -> void:
+## It is for the first building of this kind, or for the one in [param slot].
+func add_build(building_id: String, seconds: float, slot: int = 0) -> void:
 	_change(
 		func(base: FakeBase) -> void:
-			var level := base.levels[building_id] + 1
-			base.builds.append(FourXBuild.new(Uuid.random(), _ms_in(seconds), building_id, level))
+			var level := base.to_state().level_at(building_id, slot, _now_ms()) + 1
+			base.builds.append(
+				FourXBuild.new(Uuid.random(), _ms_in(seconds), building_id, slot, level)
+			)
 	)
 
 
@@ -285,7 +290,8 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 	match order:
 		"builds":
 			var building_id: String = body.buildingId
-			refusal = _start_upgrade(settled, building_id)
+			var slot: int = body.slot
+			refusal = _start_upgrade(settled, building_id, slot)
 		"training":
 			var unit_id: String = body.unitId
 			var count: int = body.count
@@ -311,17 +317,17 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 
 
 ## Null when it has started.
-func _start_upgrade(base: FakeBase, building_id: String) -> Answer:
-	var missing := UpgradeRules.missing(_pack, base.to_state(), building_id, _now_ms())
+func _start_upgrade(base: FakeBase, building_id: String, slot: int) -> Answer:
+	var state := base.to_state()
+	var missing := UpgradeRules.missing(_pack, state, building_id, slot, _now_ms())
 	if not missing.is_empty():
 		return _refuse_for(missing[0])
 
-	var next := _pack.buildings[building_id].find_level(base.levels[building_id] + 1)
+	var level := state.level_at(building_id, slot, _now_ms()) + 1
+	var next := _pack.buildings[building_id].find_level(level)
 	base.pay(next.cost, next.item_cost, 1)
 	base.builds.append(
-		FourXBuild.new(
-			Uuid.random(), _ms_in(next.build_seconds), building_id, base.levels[building_id] + 1
-		)
+		FourXBuild.new(Uuid.random(), _ms_in(next.build_seconds), building_id, slot, level)
 	)
 	return null
 
@@ -411,6 +417,7 @@ func _refuse_for(missing: FourXMissing) -> Answer:
 		missing.reason
 		in [
 			"UNKNOWN_BUILDING",
+			"UNKNOWN_SLOT",
 			"UNKNOWN_UNIT",
 			"UNKNOWN_RESEARCH",
 			"UNKNOWN_ITEM",

@@ -116,6 +116,20 @@ func test_a_build_that_has_ended_meets_a_requirement() -> void:
 	assert_eq(ResearchRules.missing(pack, base, "archery", NOW_MS + 60_000), [])
 
 
+func test_one_of_several_requirements_can_ask_for_several_buildings() -> void:
+	view["research"] = {"archery": 1, "logistics": 1, "fletching": 1}
+	view["buildings"] = {"farm": [1, 1, 0], "watchtower": [3, 1]}
+	assert_eq(_reasons("fletching"), ["PREREQUISITE_NOT_MET"])
+	var options := _missing("fletching")[0].any_of
+	assert_eq([options[0].id, options[0].count], ["farm", 3])
+	assert_eq([options[1].id, options[1].count], ["watchtower", 2])
+
+	view["buildings"] = {"farm": [1, 1, 1], "watchtower": []}
+	assert_eq(_reasons("fletching"), [])
+	view["buildings"] = {"farm": [], "watchtower": [3, 2]}
+	assert_eq(_reasons("fletching"), [])
+
+
 func test_nothing_comes_after_the_last_level() -> void:
 	view["research"] = {"archery": 2}
 	assert_eq(_reasons("archery"), ["MAX_LEVEL_REACHED"])

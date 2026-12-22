@@ -1,4 +1,4 @@
-extends "two_player_scenarios.gd"
+extends "building_slot_scenarios.gd"
 
 var _fake: FourXFakeServer
 

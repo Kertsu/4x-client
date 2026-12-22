@@ -89,7 +89,7 @@ func test_refuses_the_base_of_another_player() -> void:
 	await other.client.sign_in()
 	var base_id := sessions.find_session("line").base_id
 	var path := "/bases/%s/builds" % base_id
-	var order := RequestScript.action(path, {"buildingId": "farm"})
+	var order := RequestScript.action(path, {"buildingId": "farm", "slot": 0})
 	assert_eq((await send_as(other, order)).code(), "NOT_FOUND")
 
 	var session := other.sessions.find_session("line")
@@ -137,7 +137,7 @@ func test_the_same_key_from_two_players_is_two_orders() -> void:
 	await client.upgrade("farm")
 	var key := line.sent[-1].key
 	var path := "/bases/%s/builds" % other.sessions.find_session("line").base_id
-	var order := RequestScript.action(path, {"buildingId": "farm"}, key)
+	var order := RequestScript.action(path, {"buildingId": "farm", "slot": 0}, key)
 	assert_true((await send_as(other, order)).is_ok())
 	assert_true((await send_as(other, order)).is_ok())
 

@@ -19,6 +19,8 @@ Set it up before signing in, or change it while playing, with calls such as `Cli
 | ---------------------------------------------- | ----------------------------------------------------------------------------- |
 | Full stores                                    | `fill_storage()`                                                              |
 | Any amount, level, number of units or of items | `set_amount()`, `set_level()`, `set_units()`, `set_items()`                   |
+| Several buildings of one kind                  | `set_level("farm", 2, 1)`, `add_build("farm", 5, 1)`: 1 is the second farm    |
+| A building in a slot the pack has lost         | `set_level("farm", 1, 3)`, when the pack has three slots                      |
 | Finished research                              | `set_research("archery", 1)`                                                  |
 | Days in a row, with today's reward waiting     | `set_streak(6)`                                                               |
 | A job about to end                             | `add_build("hall", 5)`, `add_training("guard", 10, 5)`: they end in 5 seconds |
