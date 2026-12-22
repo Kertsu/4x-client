@@ -22,4 +22,4 @@ These follow [4x-engine's conventions](https://github.com/Kertsu/4x-engine/blob/
 
 **Branches.** Work happens on a branch named after its type (`feat/first-slice`, `fix/late-answers`) and goes through a pull request into `next`, the branch that collects finished work until it is merged into `main`.
 
-**CI.** On every pull request and push to `main` or `next`, GitHub Actions checks the subjects of new commits with the same hook, the format and lint, and runs the tests. Before you push, run the last two yourself: `scripts/check.sh` and `scripts/test.sh`. Do not merge a pull request until its checks pass.
+**CI.** On every pull request and push to `main` or `next`, GitHub Actions checks the subjects of new commits with the same hook, the format and lint, runs the tests, and plays the scenarios on the real engine. Before you push, run `scripts/check.sh` and `scripts/test.sh` yourself. Do not merge a pull request until its checks pass.
