@@ -52,16 +52,21 @@ func after_each() -> void:
 	await until_answered()
 	var scenario: String = gut.get_current_test_object().name
 	var answers := Transcript.lines_of(transcripts)
-	if not _is_recording:
-		_compare_answers(scenario, answers)
-	elif not answers.is_empty():
+	assert_false(answers.is_empty(), "a scenario asks the server something")
+	if _is_recording:
 		_recorded[scenario] = answers
+		return
+
+	var expected: Array = _recorded.get(scenario, [])
+	var difference := Transcript.find_difference(answers, expected)
+	assert_true(difference.is_empty(), difference)
 
 
 func after_all() -> void:
-	# A scenario that is gone leaves its answers behind.
+	# A scenario that got lost, in a merge for example, leaves its answers behind.
 	for scenario: String in _recorded.keys():
 		if not has_method(scenario):
+			assert_true(_is_recording, "%s is gone. If that is right, record again" % scenario)
 			_recorded.erase(scenario)
 
 	if _is_recording and not _recorded.is_empty():
@@ -181,17 +186,6 @@ func _new_transcript() -> Transcript:
 	var transcript := Transcript.new(server)
 	transcripts.append(transcript)
 	return transcript
-
-
-func _compare_answers(scenario: String, answers: Array[String]) -> void:
-	var expected: Array = _recorded.get(scenario, [])
-	assert_eq(answers.size(), expected.size(), "answers as often as the engine")
-
-	for index: int in mini(answers.size(), expected.size()):
-		if answers[index] != expected[index]:
-			var answer := "\n%s\nand not like the engine\n%s" % [answers[index], expected[index]]
-			fail_test("Answer %d is%s" % [index + 1, answer])
-			return
 
 
 ## `answers/items.json` for the scenarios in `test_items.gd`.

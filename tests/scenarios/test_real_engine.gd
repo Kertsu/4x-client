@@ -12,11 +12,14 @@ func should_skip_script():
 	return "needs the real engine, see scripts/test_engine.sh"
 
 
+## The fake server has none of this, so there is nothing to compare.
+func after_each() -> void:
+	await until_answered()
+
+
 func test_every_scenario_has_a_world_to_itself() -> void:
 	await client.sign_in()
 	await before_each()
-	# The fake server has no map, so there is nothing to compare.
-	line.switch_to(_engine)
 	await client.sign_in()
 	var bases: Array = (await _ask("/accounts/me/bases"))["bases"]
 	var world: Dictionary = bases[0]["world"]

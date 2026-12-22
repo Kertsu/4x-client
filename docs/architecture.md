@@ -108,7 +108,7 @@ What isn't about the base itself becomes a part. Reading, joining reads, being o
     `_keeper.claim()` is for an order that gives a reward, and `_keeper.give_order()` for any other. A part can keep several answers, each with an age of its own.
 
 3. A property of the client for it, made in `_init` with `_new_part_keeper()`.
-4. The folder in the table above and in `tests/architecture/dependency_rules.gd`, the same rules in the fake server, and a scenario recorded on the real engine. `tests/scenarios/transcript.gd` has to know what the client takes from the answers.
+4. The folder in the table above and in `tests/architecture/dependency_rules.gd`, the same rules in the fake server, and a scenario recorded on the real engine. `tests/scenarios/transcript.gd` has to know what the client takes from the answers. Until it does, the whole answers are compared.
 
 When something else makes a part old, such as an order on the base, whoever knows it calls `outdate()` on the part's keeper. It can be called at any time and costs nothing until somebody asks.
 

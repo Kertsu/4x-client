@@ -73,9 +73,13 @@ async function openWorld() {
     }
 }
 
+// Whether the command has opened a world to play in.
+let isPlayed = false;
+
 const control = createServer(async (request, response) => {
     if (request.url === "/world") {
         await openWorld();
+        isPlayed = true;
     } else {
         await setState(await json(request));
     }
@@ -100,3 +104,7 @@ control.close();
 await locker.end();
 await app.close();
 process.exitCode = exitCode ?? 1;
+if (!isPlayed) {
+    console.error("Nothing was played on the engine.");
+    process.exitCode = 1;
+}
