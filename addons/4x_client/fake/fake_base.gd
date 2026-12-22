@@ -9,6 +9,7 @@ const FakeBase := preload("fake_base.gd")
 const FakeQuests := preload("fake_quests.gd")
 const FakeStreak := preload("fake_streak.gd")
 const GamePeriod := preload("../time/game_period.gd")
+const Grants := preload("../pack/grants.gd")
 const IsoTime := preload("../shared/iso_time.gd")
 const JsonRecord := preload("../shared/json_record.gd")
 const Pack := preload("../pack/pack.gd")
@@ -222,21 +223,17 @@ func _research_to_view(job: FourXResearch) -> Dictionary:
 
 
 func _queue_limits() -> Dictionary:
-	var limits := {
-		"build": _pack.build_queues,
-		"training": _pack.training_queues,
-		"research": _pack.research_queues,
-	}
+	var sources: Array[Dictionary] = [_pack.grants]
 	for level: BuildingLevel in Economy.built(_pack, levels):
-		limits.build += level.build_queues
-		limits.training += level.training_queues
-		limits.research += level.research_queues
+		sources.append(level.grants)
 	for level: ResearchLevel in _finished_research():
-		limits.build += level.build_queues
-		limits.training += level.training_queues
-		limits.research += level.research_queues
+		sources.append(level.grants)
 
-	return limits
+	return {
+		"build": Grants.total(sources, Grants.BUILD_QUEUES),
+		"training": Grants.total(sources, Grants.TRAINING_QUEUES),
+		"research": Grants.total(sources, Grants.RESEARCH_QUEUES),
+	}
 
 
 ## The current level of every research that has one.

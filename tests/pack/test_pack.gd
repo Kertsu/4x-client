@@ -127,19 +127,31 @@ func test_finds_the_levels_of_research() -> void:
 	assert_eq(pack.problems, [])
 	assert_null(archery.find_level(0))
 	assert_eq(archery.find_level(1).cost, {"food": 5.0})
-	assert_eq(archery.find_level(1).research_queues, 0)
+	assert_eq(archery.find_level(1).grants, {})
 	assert_eq(archery.find_level(2).research_seconds, 2)
-	assert_eq(archery.find_level(2).research_queues, 1)
+	assert_eq(archery.find_level(2).grants, {"researchQueues": 1})
 	assert_null(archery.find_level(3))
 
 
 func test_has_one_queue_of_each_kind_unless_it_says_otherwise() -> void:
 	var pack := Pack.new(PackInMemory.new(GOOD))
-	assert_eq([pack.build_queues, pack.training_queues, pack.research_queues], [1, 1, 1])
+	assert_eq(pack.grants, {"buildQueues": 1, "trainingQueues": 1, "researchQueues": 1})
 
 	var kinds := GOOD.merged({"base": {"grants": {"buildQueues": 3, "researchQueues": 2}}})
 	pack = Pack.new(PackInMemory.new(kinds))
-	assert_eq([pack.build_queues, pack.training_queues, pack.research_queues], [3, 1, 2])
+	assert_eq(pack.grants, {"buildQueues": 3, "trainingQueues": 1, "researchQueues": 2})
+
+
+func test_reads_every_grant_that_is_a_number() -> void:
+	var grants := {"marches": 2, "buildQueues": 1, "banners": {"red": 1}}
+	var level := {"buildSeconds": 1, "grants": grants}
+	var kinds := GOOD.merged({"buildings": [{"id": "hall", "levels": [level]}]}, true)
+	var pack := Pack.new(PackInMemory.new(kinds))
+	assert_eq(pack.problems, [])
+	assert_eq(pack.buildings["hall"].find_level(1).grants, {"marches": 2, "buildQueues": 1})
+
+	grants["buildQueues"] = "two"
+	assert_eq(Pack.new(PackInMemory.new(kinds)).problems.size(), 1)
 
 
 func test_a_new_day_starts_at_midnight_unless_it_says_otherwise() -> void:

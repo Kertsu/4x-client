@@ -6,6 +6,7 @@ extends RefCounted
 
 const BuildingDefinition := preload("building_definition.gd")
 const EncounterDefinition := preload("encounter_definition.gd")
+const Grants := preload("grants.gd")
 const JsonRecord := preload("../shared/json_record.gd")
 const MapDefinition := preload("map_definition.gd")
 const PackSource := preload("pack_source.gd")
@@ -15,7 +16,6 @@ const ResourceDefinition := preload("resource_definition.gd")
 const RewardLadder := preload("reward_ladder.gd")
 const UnitDefinition := preload("unit_definition.gd")
 
-const DEFAULT_QUEUES := 1
 const DEFAULT_DAY_START := 0
 const DEFAULT_WEEK_START := "monday"
 const DEFAULT_AVATAR := {"id": "default", "default": true}
@@ -33,10 +33,8 @@ var research: Dictionary[String, ResearchDefinition] = {}
 var quests: Dictionary[String, QuestDefinition] = {}
 var encounters: Dictionary[String, EncounterDefinition] = {}
 
-## Jobs that may run at once before any building or research adds to it.
-var build_queues: int
-var training_queues: int
-var research_queues: int
+## What every base may do before anything adds to it, by the engine's names.
+var grants: Dictionary[String, int]
 
 ## The hour in UTC at which a new day starts for everybody.
 var day_starts_at_hour: int
@@ -78,10 +76,8 @@ func _init(source: PackSource) -> void:
 		var quest := QuestDefinition.new(entry)
 		quests[quest.id] = quest
 
-	var grants := _read_settings(source, "base").record("grants", {})
-	build_queues = grants.whole_number("buildQueues", DEFAULT_QUEUES)
-	training_queues = grants.whole_number("trainingQueues", DEFAULT_QUEUES)
-	research_queues = grants.whole_number("researchQueues", DEFAULT_QUEUES)
+	grants = Grants.of(_read_settings(source, "base"))
+	grants.merge(Grants.DEFAULTS)
 
 	var time := _read_settings(source, "time")
 	day_starts_at_hour = time.whole_number("dayStartsAtHourUtc", DEFAULT_DAY_START)
