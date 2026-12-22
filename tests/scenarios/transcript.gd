@@ -38,6 +38,18 @@ static func lines_of(players: Array[Transcript]) -> Array[String]:
 	return lines
 
 
+## Where `lines` are not like those of the engine. Empty when they are the same.
+static func find_difference(lines: Array[String], engine_lines: Array) -> String:
+	for index: int in mini(lines.size(), engine_lines.size()):
+		if lines[index] != engine_lines[index]:
+			var both := [index + 1, lines[index], engine_lines[index]]
+			return "Answer %d is\n%s\nand not like the engine\n%s" % both
+
+	if lines.size() != engine_lines.size():
+		return "%d answers, and the engine gave %d" % [lines.size(), engine_lines.size()]
+	return ""
+
+
 func address() -> String:
 	return _server.address()
 
@@ -59,15 +71,19 @@ func _describe(request: Request, answer: Answer) -> String:
 		var code := ("%s %s" % [answer.code(), answer.body.get("reason", "")]).strip_edges()
 		return "%d %s, wait %d" % [answer.status, code, answer.retry_after_seconds]
 
-	var taken := _take(request, JsonRecord.of(answer.body, "", []))
-	return (
-		"%d %s" % [answer.status, JSON.stringify(_fields_of(taken))]
-		if taken
-		else str(answer.status)
-	)
+	if request.path.begins_with("/auth/") or request.path == "/accounts/me/bases":
+		# Only about who the player is.
+		return str(answer.status)
+
+	# An answer that `_take` doesn't know, or takes for something else, is written down whole, so that
+	# nothing in it is left out unnoticed.
+	var problems: Array[String] = []
+	var taken := _take(request, JsonRecord.of(answer.body, "", problems))
+	var fields := _fields_of(taken) if taken and problems.is_empty() else answer.body
+	return "%d %s" % [answer.status, JSON.stringify(fields)]
 
 
-## What the client makes of the answer. Null for one that is only about who the player is.
+## What the client makes of the answer, or null.
 func _take(request: Request, content: JsonRecord) -> Object:
 	if request.path.begins_with("/bases/") and request.path.ends_with("/sign-in"):
 		if request.is_action():

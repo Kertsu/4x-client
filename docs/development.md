@@ -32,20 +32,18 @@ It starts on the fake server. The buttons at the top put that in the states a pl
 
 ## The fake server and the real engine
 
-`tests/scenarios/scenarios.gd` plays what a game can do, from the first start on, with nothing but orders and time. `scripts/test.sh` plays it on the fake server and `scripts/test_engine.sh` on the real engine.
+The scenarios in `tests/scenarios/` play what a game can do, from the first start on, with nothing but orders and time. `scripts/test.sh` plays them on the fake server and `scripts/test_engine.sh` on the real engine.
+
+Every subject has a script and everything the engine answered in it, such as `test_items.gd` and `answers/items.json`. The fake has to answer the same, down to the last number, so a difference also shows without an engine to ask. A new subject starts with a script that extends `scenario_test.gd`, and gets its answers with the first recording. What a new part of the client needs besides is in [architecture](architecture.md#adding-a-part).
 
 Every scenario has a world to itself, so nobody in it meets the players of another one. The runner opens it on the engine before the first request, and the fake server is a new one each time.
 
-`engine_answers.json` has everything the engine answered. The fake has to answer the same, down to the last number, so a difference also shows without an engine to ask.
-
-Scenarios about several buildings of one kind are in `building_slot_scenarios.gd`.
-
-Scenarios with two players are in `two_player_scenarios.gd`, where `join()` brings the second one. The recorded answers have everything of the first player and then everything of the second, because two servers can answer two players in a different order. So a scenario in which one player waits for what the other did has to await that first.
+`join()` brings a second player. The recorded answers have everything of the first player and then everything of the second, because two servers can answer two players in a different order. So a scenario in which one player waits for what the other did has to await that first.
 
 When a scenario changes, or the add-on moves on to a newer engine:
 
 1. For a newer engine, put its commit in `scripts/get_engine.sh` and in the add-on's [changelog](../addons/4x_client/CHANGELOG.md), and get it.
-2. `scripts/test_engine.sh ../pinned-engine --record` writes down what that engine answers.
+2. `scripts/test_engine.sh ../pinned-engine --record` writes down what that engine answers. With `-gselect=test_items.gd` at the end, it plays and records only that subject.
 3. `scripts/test.sh` shows where the fake differs. Change the fake, not the file.
 
 GitHub Actions plays the scenarios on that same commit of the engine for every pull request. It gets the engine without signing in, so this works for as long as 4x-engine is public.

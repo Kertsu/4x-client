@@ -6,11 +6,17 @@ const RequestScript := preload("res://addons/4x_client/connection/request.gd")
 
 const MS_PER_SECOND := 1000
 
-const MOST_TRIES := 3
+## How long Godot sleeps in every frame. A request takes some frames, and with the 7 ms that Godot
+## sleeps without a window, most of the run would be sleep.
+const FRAME_USEC := 1000
+
+const MOST_TRIES := 5
+
+const URL_VARIABLE := "FOUR_X_ENGINE_URL"
 
 var is_busy := false
 
-var _engine := FourXHttpConnection.new(OS.get_environment("FOUR_X_ENGINE_URL"))
+var _engine := FourXHttpConnection.new(OS.get_environment(URL_VARIABLE))
 var _control := FourXHttpConnection.new(OS.get_environment("FOUR_X_ENGINE_CONTROL_URL"))
 var _clock: HandClock
 var _ahead_of_ticks_ms: int
@@ -19,6 +25,12 @@ var _ahead_of_ticks_ms: int
 func _init(clock: HandClock) -> void:
 	_clock = clock
 	_ahead_of_ticks_ms = clock.wall_ms() - clock.ticks_ms()
+	OS.low_processor_usage_mode_sleep_usec = FRAME_USEC
+
+
+## Whether scripts/test_engine.sh has started an engine for this run.
+static func is_running() -> bool:
+	return OS.has_environment(URL_VARIABLE)
 
 
 ## Moves the engine's time on, and not the phone's.
@@ -51,8 +63,8 @@ func _control_with(path: String, body: Variant) -> void:
 	assert(answer.is_ok(), "The engine can't be set.")
 
 
-## Godot fails to open a connection now and then, about once in a thousand times. That says nothing
-## about the engine.
+## Godot fails to open a connection now and then, a few times in a thousand, and more often the
+## shorter its frames are. That says nothing about the engine.
 func _reach(connection: FourXConnection, request: Request) -> Answer:
 	var answer := Answer.none()
 	for attempt: int in MOST_TRIES:

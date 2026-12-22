@@ -1,7 +1,5 @@
-@abstract
-extends "two_player_scenarios.gd"
-## What a base does with several buildings of one kind, for the fake server and the real engine like
-## all scenarios.
+extends "scenario_test.gd"
+## What a base does with several buildings of one kind.
 
 
 ## Two of them end at the same moment.
