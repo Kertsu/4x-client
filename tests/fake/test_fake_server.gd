@@ -55,11 +55,13 @@ func test_has_jobs_that_are_about_to_end() -> void:
 	await client.sign_in()
 	server.add_build("hall", 2)
 	server.add_training("guard", 6, 3)
-	clock.advance(3)
+	server.add_research("archery", 4)
+	clock.advance(4)
 
-	assert_eq(finished(), ["hall 2", "6 guard"])
+	assert_eq(finished(), ["hall 2", "6 guard", "archery 1"])
 	assert_eq(client.level_of("hall"), 2)
 	assert_eq(client.units_of("guard"), 6)
+	assert_eq(client.research_level_of("archery"), 1)
 
 
 func test_loses_its_connection_and_finds_it_again() -> void:
@@ -181,6 +183,29 @@ func test_finds_a_job_only_in_its_own_queue() -> void:
 	assert_true((await server.send(use)).is_ok())
 
 
+func test_takes_the_items_that_research_costs() -> void:
+	server.set_level("barracks", 1)
+	server.set_items("permit", 1)
+	server.set_research("archery", 1)
+	await client.sign_in()
+	assert_true((await client.research("archery")).ok)
+	clock.advance(90)
+	assert_eq(client.research_level_of("archery"), 2)
+
+	server.set_research("archery", 1)
+	assert_eq(reasons(client.missing_for_research("archery")), ["INSUFFICIENT_ITEMS"])
+
+
+func test_ends_the_next_level_of_a_research() -> void:
+	server.set_research("archery", 1)
+	server.add_research("archery", 5)
+	await client.sign_in()
+	assert_eq(client.researches()[0].level, 2)
+	clock.advance(5)
+
+	assert_eq(finished(), ["archery 2"])
+
+
 func test_has_research_that_an_order_needs() -> void:
 	server.set_level("barracks", 2)
 	server.set_items("permit", 3)
@@ -188,6 +213,20 @@ func test_has_research_that_an_order_needs() -> void:
 	await client.sign_in()
 
 	assert_eq(reasons(client.missing_for_training("archer", 3)), [])
+
+
+## Only the level it has now gives queues, not the ones before it.
+func test_has_the_queues_that_finished_research_gives() -> void:
+	server.set_research("logistics", 1)
+	server.add_research("archery", 600)
+	await client.sign_in()
+	assert_eq(reasons(client.missing_for_research("counting")), [])
+
+	server.set_research("logistics", 2)
+	server.add_build("hall", 600)
+	server.add_build("farm", 600)
+	assert_eq(reasons(client.missing_for_research("counting")), ["RESEARCH_BUSY"])
+	assert_eq(reasons(client.missing_for_upgrade("signpost")), [])
 
 
 func _upgrade(building_id: String, results: Array[FourXResult]) -> void:

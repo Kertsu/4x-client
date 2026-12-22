@@ -23,6 +23,8 @@ static func running_jobs(client: FourXClient) -> String:
 		lines.append("%s: %s" % [job(build), time(client.time_left(build))])
 	for training: FourXTraining in client.trainings():
 		lines.append("%s: %s" % [job(training), time(client.time_left(training))])
+	for research: FourXResearch in client.researches():
+		lines.append("%s: %s" % [job(research), time(client.time_left(research))])
 
 	return "nothing" if lines.is_empty() else "\n".join(lines)
 
@@ -31,6 +33,9 @@ static func job(running: FourXJob) -> String:
 	if running is FourXBuild:
 		var build: FourXBuild = running
 		return "%s to level %d" % [build.building_id, build.level]
+	if running is FourXResearch:
+		var research: FourXResearch = running
+		return "%s to level %d" % [research.research_id, research.level]
 
 	var training: FourXTraining = running
 	return "%d × %s" % [training.count, training.unit_id]
@@ -89,8 +94,8 @@ static func missing(entries: Array[FourXMissing]) -> String:
 			"MAX_LEVEL_REACHED":
 				parts.append("nothing above this level")
 			"ALREADY_QUEUED":
-				parts.append("already being upgraded")
-			"QUEUE_BUSY", "TRAINING_BUSY":
+				parts.append("already under way")
+			"QUEUE_BUSY", "TRAINING_BUSY", "RESEARCH_BUSY":
 				parts.append("a free queue")
 			"TRAINING_BUILDING_NOT_BUILT":
 				parts.append("a %s" % entry.id)

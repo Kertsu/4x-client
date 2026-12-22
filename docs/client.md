@@ -53,6 +53,7 @@ Every question is answered at once, without asking the server:
 ```gdscript
 Client.amount_of("food")        # counts up, and stops when the store is full
 Client.level_of("barracks")     # 0 while it isn't built
+Client.research_level_of("archery")
 Client.time_left(build)         # right even if the phone's clock is wrong
 
 var cost := Client.cost_of_upgrade("barracks")
@@ -64,7 +65,7 @@ Nothing counts by itself. A screen asks again when it wants to show something ne
 
 ## Do
 
-One call gives one order. It comes back when the server has decided:
+One call gives one order: `upgrade()`, `train()` or `research()`. It comes back when the server has decided:
 
 ```gdscript
 var result := await Client.upgrade("barracks")
@@ -80,7 +81,7 @@ if not result.ok:
 
 ## Use items
 
-`item_ids()` gives every item of the pack, and `items_of()` how many the base has. `use_item()` opens crates of resources and uses speed-ups on a job of `builds()` or `trainings()`:
+`item_ids()` gives every item of the pack, and `items_of()` how many the base has. `use_item()` opens crates of resources and uses speed-ups on a job of `builds()`, `trainings()` or `researches()`:
 
 ```gdscript
 await Client.use_item("food-crate", 3)
@@ -89,7 +90,7 @@ await Client.use_item("speed-up", 1, build)
 Client.missing_for_item("speed-up", 1, build)    # empty when it can be used
 ```
 
-A build or training that a speed-up ends comes with `build_finished` or `training_finished`, like any other. When it ended just before the tap, the reason is `INVALID_TARGET` and nothing is spent.
+A build, training or research that a speed-up ends comes with `build_finished`, `training_finished` or `research_finished`, like any other. When it ended just before the tap, the reason is `INVALID_TARGET` and nothing is spent.
 
 Every item that is used is spent, also when a store is full or fewer speed-ups would have done. `find_item()` says what one of them does, so a game can warn the player first:
 
@@ -110,6 +111,7 @@ The engine has more kinds of items: perks, VIP points, drops and cosmetics. The 
 ```gdscript
 Client.build_finished.connect(func(build: FourXBuild) -> void: play_sparkles(build.building_id))
 Client.training_finished.connect(_on_training_finished)
+Client.research_finished.connect(_on_research_finished)
 Client.base_changed.connect(redraw)
 Client.connection_lost.connect(show_offline_sign)
 Client.connection_restored.connect(hide_offline_sign)
@@ -120,8 +122,9 @@ Each finished job is told once, also when it ended while the phone was asleep or
 
 ## What it doesn't do yet
 
-- Everything else the engine has: research, marches, the map and so on. An order the client doesn't know can't be given through it.
+- Everything else the engine has: marches, the map and so on. An order the client doesn't know can't be given through it.
 - Items other than crates of resources and speed-ups. See [above](#use-items).
+- What research improves in fights, on marches and in an alliance. The server counts it, but the client doesn't show it.
 - Several buildings of one kind. The engine can have them, but the client only knows the first, and an upgrade of such a building is refused with `SLOT_REQUIRED`.
 - Keep the player's secret safe enough for a released game, or take the player along to a new phone. See [installing](installing.md#in-the-game).
 - Debt after a refunded purchase. The server pays it from what comes in, so until it is paid the client counts up too early. The next read of the base puts that right.

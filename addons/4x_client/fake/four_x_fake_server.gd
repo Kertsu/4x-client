@@ -13,6 +13,7 @@ const FakeSessions := preload("fake_sessions.gd")
 const ItemRules := preload("../item/item_rules.gd")
 const Pack := preload("../pack/pack.gd")
 const PackSource := preload("../pack/pack_source.gd")
+const ResearchRules := preload("../research/research_rules.gd")
 const SystemClock := preload("../time/system_clock.gd")
 const TrainingRules := preload("../training/training_rules.gd")
 const UpgradeRules := preload("../building/upgrade_rules.gd")
@@ -142,6 +143,17 @@ func add_training(unit_id: String, count: int, seconds: float) -> void:
 	)
 
 
+## Lets a research reach its next level in [param seconds], without asking what it costs or needs.
+func add_research(research_id: String, seconds: float) -> void:
+	_change(
+		func(base: FakeBase) -> void:
+			var level: int = base.research.get(research_id, 0) + 1
+			base.researches.append(
+				FourXResearch.new(Uuid.random(), _ms_in(seconds), research_id, level)
+			)
+	)
+
+
 ## Moves the server's time on, as if the phone had been asleep for that long.
 func skip(seconds: float) -> void:
 	_ahead_of_ticks_ms += int(seconds * MS_PER_SECOND)
@@ -250,6 +262,9 @@ func _take_order(request: Request, steps: PackedStringArray) -> Answer:
 			var unit_id: String = body.unitId
 			var count: int = body.count
 			refusal = _start_training(settled, unit_id, count)
+		"research":
+			var research_id: String = body.researchId
+			refusal = _start_research(settled, research_id)
 		"items":
 			refusal = _use_item(settled, steps[1], body)
 		_:
@@ -293,6 +308,21 @@ func _start_training(base: FakeBase, unit_id: String, count: int) -> Answer:
 	return null
 
 
+## Null when it has started.
+func _start_research(base: FakeBase, research_id: String) -> Answer:
+	var missing := ResearchRules.missing(_pack, base.to_state(), research_id, _now_ms())
+	if not missing.is_empty():
+		return _refuse_for(missing[0])
+
+	var level: int = base.research.get(research_id, 0) + 1
+	var next := _pack.research[research_id].find_level(level)
+	base.pay(next.cost, next.item_cost, 1)
+	base.researches.append(
+		FourXResearch.new(Uuid.random(), _ms_in(next.research_seconds), research_id, level)
+	)
+	return null
+
+
 ## Null when it has been used.
 func _use_item(base: FakeBase, item_id: String, body: Dictionary) -> Answer:
 	var count: int = body.count
@@ -332,7 +362,14 @@ func _show(status: int, base: FakeBase) -> Answer:
 func _refuse_for(missing: FourXMissing) -> Answer:
 	var is_nonsense := (
 		missing.reason
-		in ["UNKNOWN_BUILDING", "UNKNOWN_UNIT", "UNKNOWN_ITEM", "BAD_REQUEST", "INVALID_TARGET"]
+		in [
+			"UNKNOWN_BUILDING",
+			"UNKNOWN_UNIT",
+			"UNKNOWN_RESEARCH",
+			"UNKNOWN_ITEM",
+			"BAD_REQUEST",
+			"INVALID_TARGET",
+		]
 	)
 	return _refuse(
 		BAD_REQUEST if is_nonsense else CONFLICT, missing.reason, "refused for %s" % missing.id

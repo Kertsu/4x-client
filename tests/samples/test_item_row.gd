@@ -44,6 +44,17 @@ func test_lists_only_the_jobs_an_item_is_for() -> void:
 	assert_eq(row._job_choice.item_count, 0)
 
 
+func test_speeds_up_research() -> void:
+	await client.research("archery")
+	_show("speed-up")
+	assert_eq(row._job_choice.text, "archery to level 1")
+	row._button.pressed.emit()
+	assert_eq(client.time_left(client.researches()[0]), 56.0)
+
+	_show("training-speed-up")
+	assert_eq(row._job_choice.item_count, 0)
+
+
 func test_keeps_the_job_the_player_chose() -> void:
 	await client.upgrade("storehouse")
 	await client.upgrade("farm")

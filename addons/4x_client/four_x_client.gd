@@ -30,6 +30,8 @@ signal base_changed
 signal build_finished(build: FourXBuild)
 ## Units joined the base. It comes like [signal build_finished].
 signal training_finished(training: FourXTraining)
+## A research reached its next level. It comes like [signal build_finished].
+signal research_finished(research: FourXResearch)
 ## The server can't be reached. The client keeps trying for as long as it is signed in.
 signal connection_lost
 signal connection_restored
@@ -52,6 +54,7 @@ const Courier := preload("connection/courier.gd")
 const ItemRules := preload("item/item_rules.gd")
 const Pack := preload("pack/pack.gd")
 const PackSource := preload("pack/pack_source.gd")
+const ResearchRules := preload("research/research_rules.gd")
 const SessionFiles := preload("session/session_files.gd")
 const SessionMemory := preload("session/session_memory.gd")
 const SessionStore := preload("session/session_store.gd")
@@ -162,6 +165,11 @@ func unit_ids() -> Array[String]:
 	return _ids_of(_pack.units)
 
 
+## Every research of the pack, in the pack's order. Empty for a game without research.
+func research_ids() -> Array[String]:
+	return _ids_of(_pack.research)
+
+
 ## Every item of the pack, in the pack's order, also one the base has none of. A pack without items
 ## gives none.
 func item_ids() -> Array[String]:
@@ -201,6 +209,11 @@ func units_of(unit_id: String) -> int:
 	return _base().units_at(unit_id, _now_ms())
 
 
+## The finished level of a research. 0 for one that was never finished.
+func research_level_of(research_id: String) -> int:
+	return _base().research_level_at(research_id, _now_ms())
+
+
 ## How many of an item the base has.
 func items_of(item_id: String) -> int:
 	return _base().items_of(item_id)
@@ -214,6 +227,11 @@ func builds() -> Array[FourXBuild]:
 ## The running training jobs, oldest first.
 func trainings() -> Array[FourXTraining]:
 	return _base().trainings_at(_now_ms())
+
+
+## The running research, oldest first.
+func researches() -> Array[FourXResearch]:
+	return _base().researches_at(_now_ms())
 
 
 ## Seconds until [param job] ends, or 0 when it has. It doesn't depend on the phone's clock, and
@@ -252,6 +270,20 @@ func missing_for_training(unit_id: String, count: int) -> Array[FourXMissing]:
 		return [FourXMissing.new(FourXResult.NOT_SIGNED_IN)]
 
 	return TrainingRules.missing(_pack, _base(), unit_id, count, _now_ms())
+
+
+## The price of the research's next level. Empty at its last one.
+func cost_of_research(research_id: String) -> FourXCost:
+	return ResearchRules.cost(_pack, _base(), research_id, _now_ms())
+
+
+## Everything the next level of a research still needs. Empty when it can start. The first entry has
+## the reason the server would give.
+func missing_for_research(research_id: String) -> Array[FourXMissing]:
+	if not is_signed_in():
+		return [FourXMissing.new(FourXResult.NOT_SIGNED_IN)]
+
+	return ResearchRules.missing(_pack, _base(), research_id, _now_ms())
 
 
 ## Everything that using [param count] of an item still needs. Empty when it can be used. The first
@@ -300,6 +332,20 @@ func upgrade(building_id: String) -> FourXResult:
 func train(unit_id: String, count: int) -> FourXResult:
 	var training := FourXTraining.new("", 0, unit_id, count)
 	return await _give_order("training", {"unitId": unit_id, "count": count}, training)
+
+
+## Starts the next level of a research.
+##
+## Refusals, besides those of every order (see [method upgrade]):
+## [br]- [code]UNKNOWN_RESEARCH[/code]: the server's pack has no such research.
+## [br]- [code]RESEARCH_BUSY[/code]: as much research is running as may run at once.
+## [br]- [code]ALREADY_QUEUED[/code]: this research is running.
+## [br]- [code]MAX_LEVEL_REACHED[/code]: there is no next level.
+## [br]- [code]PREREQUISITE_NOT_MET[/code]: a building or another research comes first.
+## [br]- [code]INSUFFICIENT_RESOURCES[/code], [code]INSUFFICIENT_ITEMS[/code]: the base can't pay.
+func research(research_id: String) -> FourXResult:
+	var job := FourXResearch.new("", 0, research_id, research_level_of(research_id) + 1)
+	return await _give_order("research", {"researchId": research_id}, job)
 
 
 ## Uses [param count] of an item: opens crates of resources, or ends [param job] sooner with
@@ -388,6 +434,8 @@ func _tell_finished(job: FourXJob) -> void:
 		build_finished.emit(job)
 	elif job is FourXTraining:
 		training_finished.emit(job)
+	elif job is FourXResearch:
+		research_finished.emit(job)
 
 
 func _base() -> BaseState:

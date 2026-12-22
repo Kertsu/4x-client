@@ -109,6 +109,25 @@ func test_a_speed_up_can_end_a_job_at_once() -> void:
 	assert_eq(client.units_of("guard"), 3)
 
 
+func test_speeds_up_research_and_tells_it_once() -> void:
+	await client.research("archery")
+	var research := client.researches()[0]
+	assert_eq(_missing("speed-up", 1, research), [])
+	assert_eq(_missing("build-speed-up", 1, research), ["INVALID_TARGET"])
+	await client.use_item("speed-up", 2, research)
+	assert_eq(client.time_left(research), 52.0)
+	clock.advance(45)
+	assert_eq(finished(), [])
+
+	news.clear()
+	await client.use_item("speed-up", 2, research)
+	assert_eq(news, ["changed", "archery 1"])
+	assert_eq(client.research_level_of("archery"), 1)
+	assert_eq(client.researches(), [])
+	clock.advance(60)
+	assert_eq(finished(), ["archery 1"])
+
+
 func test_a_speed_up_leaves_other_jobs_alone() -> void:
 	await client.upgrade("farm")
 	await client.upgrade("storehouse")

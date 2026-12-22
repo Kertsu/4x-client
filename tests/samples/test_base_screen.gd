@@ -21,6 +21,18 @@ func test_starts_on_the_fake_server_and_upgrades_a_building() -> void:
 	await _until(func() -> bool: return _text_of("%Jobs").begins_with("hall to level 2"))
 
 
+func test_starts_research_and_tells_when_it_is_done() -> void:
+	await _until(func() -> bool: return _text_of("%Status") == "Online")
+	assert_true(_is_on_screen("%Research", "Costs 60 wood, 0:15"))
+
+	_press("Research")
+	await _until(func() -> bool: return _text_of("%Jobs").begins_with("planning to level 1"))
+	assert_true(_is_on_screen("%Research", "Missing: a free queue, already under way"))
+
+	_press("Sleep 1 hour")
+	await _until(func() -> bool: return _text_of("%News").contains("planning reached level 1"))
+
+
 func test_tells_why_an_order_is_refused() -> void:
 	await _until(func() -> bool: return _text_of("%Status") == "Online")
 
@@ -82,6 +94,12 @@ func _texts_in(part_name: String) -> String:
 func _is_shown(control_name: String) -> bool:
 	var control: Control = screen.get_node(control_name)
 	return control.visible
+
+
+func _is_on_screen(container_name: String, text: String) -> bool:
+	return screen.get_node(container_name).find_children("*", "Label", true, false).any(
+		func(label: Label) -> bool: return label.text == text
+	)
 
 
 ## Presses the first button that says `text`.

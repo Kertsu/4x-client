@@ -45,6 +45,9 @@ func make_client() -> FourXClient:
 	made.training_finished.connect(
 		func(training: FourXTraining) -> void: _note("%d %s" % [training.count, training.unit_id])
 	)
+	made.research_finished.connect(
+		func(job: FourXResearch) -> void: _note("%s %d" % [job.research_id, job.level])
+	)
 	return made
 
 

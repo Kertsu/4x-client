@@ -35,6 +35,26 @@ func test_training_starts_at_once() -> void:
 	assert_eq(client.amount_of("food"), 60)
 
 
+func test_research_starts_at_once() -> void:
+	var result := await client.research("archery")
+
+	assert_true(result.ok)
+	assert_eq(client.researches()[0].research_id, "archery")
+	assert_eq(client.researches()[0].level, 1)
+	assert_ne(client.researches()[0].id, "")
+	assert_eq(client.time_left(client.researches()[0]), 60.0)
+	assert_eq(client.amount_of("food"), 60)
+	assert_eq(client.research_level_of("archery"), 0)
+
+
+func test_nobody_who_is_signed_out_can_order_research() -> void:
+	client.sign_out()
+
+	assert_eq((await client.research("archery")).reason, FourXResult.NOT_SIGNED_IN)
+	assert_eq(reasons(client.missing_for_research("archery")), [FourXResult.NOT_SIGNED_IN])
+	assert_eq(client.researches(), [])
+
+
 func test_a_refusal_is_a_result_with_the_code_of_the_engine() -> void:
 	var result := await client.train("guard", 4)
 
