@@ -42,6 +42,26 @@ func test_continues_after_a_restart() -> void:
 	assert_almost_eq(client.time_left(client.builds()[0]), 8.0, 0.01)
 
 
+## The base that arrives is from before the sleep.
+func test_notices_a_sleep_while_signing_in() -> void:
+	await client.sign_in()
+	await client.upgrade("storehouse")
+	restart()
+	line.seconds_back = 1
+	@warning_ignore("missing_await")
+	_sign_in(client)
+	clock.advance(1.5)
+	assert_string_starts_with(_sent()[-1], "GET /bases/")
+	let_phone_sleep(3600)
+	clock.advance(0.5)
+	assert_true(client.is_signed_in())
+	assert_eq(finished(), [])
+
+	line.seconds_back = 0
+	clock.advance(5)
+	assert_eq(finished(), ["storehouse 1"])
+
+
 func test_finds_the_base_again_when_the_game_was_closed_while_founding_it() -> void:
 	server.answer_delay_seconds = 1
 	@warning_ignore("missing_await")
