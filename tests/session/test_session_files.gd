@@ -20,74 +20,82 @@ func after_each() -> void:
 
 
 func test_finds_what_was_saved_after_a_restart() -> void:
-	var session := Session.new("secret")
+	var session := Session.new()
+	session.refresh_token = "refresh-1"
 	session.base_id = "base-1"
 	sessions.save_session(ADDRESS, session)
 
 	var found := SessionFiles.new(FOLDER).find_session(ADDRESS)
-	assert_eq(found.token, "secret")
+	assert_eq(found.guest_secret, session.guest_secret)
+	assert_eq(found.refresh_token, "refresh-1")
 	assert_eq(found.base_id, "base-1")
 	assert_eq(found.founding_key, session.founding_key)
 
 
 func test_keeps_one_for_every_server() -> void:
-	sessions.save_session(ADDRESS, Session.new("here"))
-	sessions.save_session("http://127.0.0.1:3000", Session.new("there"))
+	sessions.save_session(ADDRESS, _session_with("here"))
+	sessions.save_session("http://127.0.0.1:3000", _session_with("there"))
 
-	assert_eq(sessions.find_session(ADDRESS).token, "here")
-	assert_eq(sessions.find_session("http://127.0.0.1:3000").token, "there")
+	assert_eq(sessions.find_session(ADDRESS).refresh_token, "here")
+	assert_eq(sessions.find_session("http://127.0.0.1:3000").refresh_token, "there")
 	assert_null(sessions.find_session("https://other.example.com"))
 
 
 func test_saves_over_the_one_before() -> void:
-	sessions.save_session(ADDRESS, Session.new("old"))
-	sessions.save_session(ADDRESS, Session.new("new"))
+	sessions.save_session(ADDRESS, _session_with("old"))
+	sessions.save_session(ADDRESS, _session_with("new"))
 
-	assert_eq(sessions.find_session(ADDRESS).token, "new")
+	assert_eq(sessions.find_session(ADDRESS).refresh_token, "new")
 	assert_eq(DirAccess.get_files_at(FOLDER).size(), 1)
 
 
 func test_forgets() -> void:
 	sessions.forget_session(ADDRESS)
-	sessions.save_session(ADDRESS, Session.new("secret"))
+	sessions.save_session(ADDRESS, _session_with("secret"))
 	sessions.forget_session(ADDRESS)
 
 	assert_null(sessions.find_session(ADDRESS))
 
 
 func test_a_crash_while_saving_leaves_the_old_one() -> void:
-	sessions.save_session(ADDRESS, Session.new("old"))
+	sessions.save_session(ADDRESS, _session_with("old"))
 	var path := FOLDER.path_join(DirAccess.get_files_at(FOLDER)[0])
 	var half := FileAccess.open(path + ".new", FileAccess.WRITE)
-	half.store_string('{"token": "n')
+	half.store_string('{"guestSecret": "n')
 	half.close()
-	assert_eq(sessions.find_session(ADDRESS).token, "old")
+	assert_eq(sessions.find_session(ADDRESS).refresh_token, "old")
 
-	sessions.save_session(ADDRESS, Session.new("new"))
-	assert_eq(sessions.find_session(ADDRESS).token, "new")
+	sessions.save_session(ADDRESS, _session_with("new"))
+	assert_eq(sessions.find_session(ADDRESS).refresh_token, "new")
 
 
 ## A folder in its place stands in for a phone that can't write the new file.
 func test_a_save_that_fails_leaves_the_old_one() -> void:
-	sessions.save_session(ADDRESS, Session.new("old"))
+	sessions.save_session(ADDRESS, _session_with("old"))
 	var path := FOLDER.path_join(DirAccess.get_files_at(FOLDER)[0])
 	DirAccess.make_dir_absolute(path + ".new")
-	sessions.save_session(ADDRESS, Session.new("new"))
+	sessions.save_session(ADDRESS, _session_with("new"))
 	DirAccess.remove_absolute(path + ".new")
 
 	assert_push_error("can't store the session")
-	assert_eq(sessions.find_session(ADDRESS).token, "old")
+	assert_eq(sessions.find_session(ADDRESS).refresh_token, "old")
 
 
 func test_a_broken_file_is_not_the_same_as_none() -> void:
 	assert_false(sessions.has_session(ADDRESS))
-	sessions.save_session(ADDRESS, Session.new("secret"))
+	sessions.save_session(ADDRESS, _session_with("secret"))
 	var path := FOLDER.path_join(DirAccess.get_files_at(FOLDER)[0])
 	var broken := FileAccess.open(path, FileAccess.WRITE)
-	broken.store_string('{"token": 7')
+	broken.store_string('{"guestSecret": 7')
 	broken.close()
 
 	assert_null(sessions.find_session(ADDRESS))
 	assert_true(sessions.has_session(ADDRESS))
 	sessions.forget_session(ADDRESS)
 	assert_false(sessions.has_session(ADDRESS))
+
+
+func _session_with(refresh_token: String) -> Session:
+	var session := Session.new()
+	session.refresh_token = refresh_token
+	return session

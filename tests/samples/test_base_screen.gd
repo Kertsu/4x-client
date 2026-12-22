@@ -28,6 +28,18 @@ func test_tells_why_an_order_is_refused() -> void:
 	await _until(func() -> bool: return _text_of("%News").contains("TRAINING_BUILDING_NOT_BUILT"))
 
 
+func test_lets_the_player_come_back_from_another_phone() -> void:
+	await _until(func() -> bool: return _text_of("%Status") == "Online")
+
+	_press("Play on another phone")
+	await _until(func() -> bool: return _text_of("%Status").contains("on another phone"))
+	assert_false(_is_shown("%Base"))
+
+	_press("Try again")
+	await _until(func() -> bool: return _text_of("%Status") == "Online")
+	assert_true(_is_shown("%Base"))
+
+
 func _until(is_so: Callable) -> void:
 	var has_come: bool = await wait_until(is_so, LONGEST_WAIT_SECONDS)
 	assert_true(has_come)
@@ -36,6 +48,11 @@ func _until(is_so: Callable) -> void:
 func _text_of(label_name: String) -> String:
 	var label: Label = screen.get_node(label_name)
 	return label.text
+
+
+func _is_shown(control_name: String) -> bool:
+	var control: Control = screen.get_node(control_name)
+	return control.visible
 
 
 ## Presses the first button that says `text`.

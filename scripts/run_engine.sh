@@ -13,4 +13,7 @@ pack=$(cd "${2:-$(dirname "$0")/../samples/base_screen/pack}" && pwd)
 start_database
 
 echo "The engine listens on http://localhost:${PORT:-3000}. Ctrl+C ends it."
+# Signs the players' tokens. A new one every time will do, because the players are new too.
+AUTH_SECRET=$(openssl rand -base64 32)
+export AUTH_SECRET
 CONTENT_PACK="$pack" node "$engine/modules/bootstrap/dist/index.js"

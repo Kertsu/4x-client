@@ -49,8 +49,9 @@ func test_amounts_count_up_without_asking_the_server() -> void:
 
 
 func test_amounts_stop_at_the_limit_and_the_base_is_read_then() -> void:
+	server.set_amount("food", 500)
 	await client.sign_in()
-	clock.advance(899.9)
+	clock.advance(499.9)
 	assert_eq(client.amount_of("food"), 999)
 	assert_eq(line.reads(), 0)
 

@@ -12,6 +12,8 @@ const Uuid := preload("res://addons/4x_client/shared/uuid.gd")
 
 const ANSWERS_FILE := "res://tests/scenarios/engine_answers.json"
 
+const SECONDS_PER_DAY := 24 * 3600
+
 ## In real time. Only a server that has crashed takes this long.
 const LONGEST_ANSWER_MS := 20_000
 
@@ -61,8 +63,7 @@ func test_founds_a_base_and_continues_after_a_restart() -> void:
 
 	await client.upgrade("barracks")
 	await pass_time(7)
-	client.free()
-	client = make_client()
+	restart()
 	assert_eq(client.level_of("hall"), 0)
 
 	result = await client.sign_in()
@@ -85,9 +86,13 @@ func test_starts_over_after_signing_out() -> void:
 
 
 func test_refuses_a_player_it_does_not_know() -> void:
-	sessions.save_session("line", Session.new("a token of another server"))
+	var session := Session.new()
+	session.refresh_token = "a token of another server"
+	session.base_id = Uuid.random()
+	sessions.save_session("line", session)
+
 	var result := await client.sign_in()
-	assert_eq(result.reason, "UNAUTHORIZED")
+	assert_eq(result.reason, "NOT_FOUND")
 
 
 func test_refuses_a_base_it_does_not_know() -> void:
@@ -95,8 +100,7 @@ func test_refuses_a_base_it_does_not_know() -> void:
 	var session := sessions.find_session("line")
 	session.base_id = Uuid.random()
 	sessions.save_session("line", session)
-	client.free()
-	client = make_client()
+	restart()
 
 	var result := await client.sign_in()
 	assert_eq(result.reason, "NOT_FOUND")
@@ -106,14 +110,108 @@ func test_refuses_a_base_it_does_not_know() -> void:
 func test_finds_a_base_that_was_founded_long_ago() -> void:
 	await client.sign_in()
 	await client.upgrade("barracks")
-	sessions.save_session("line", Session.new(sessions.find_session("line").token))
-	client.free()
-	client = make_client()
+	var session := sessions.find_session("line")
+	session.base_id = ""
+	session.founding_key = Uuid.random()
+	sessions.save_session("line", session)
+	restart()
 
 	var result := await client.sign_in()
 	assert_true(result.ok)
 	assert_eq(client.builds()[0].building_id, "barracks")
 	assert_ne(sessions.find_session("line").base_id, "")
+
+
+func test_an_order_whose_token_has_run_out() -> void:
+	await client.sign_in()
+	await pass_time(1000)
+	assert_eq(line.sent_to("/auth/refresh").size(), 1)
+	await pass_time(890)
+	var result := await client.upgrade("barracks")
+
+	assert_true(result.ok)
+	assert_eq(line.sent_to("/auth/refresh").size(), 2)
+	assert_eq(line.sent_to("/builds").size(), 2)
+	assert_eq(client.amount_of("wood"), 240)
+
+
+func test_a_new_token_that_got_lost() -> void:
+	await client.sign_in()
+	restart()
+	line.lost_answers = 1
+	start(client.sign_in)
+	await pass_time(1)
+	assert_true(results[0].ok)
+	assert_eq(line.sent_to("/auth/refresh").size(), 2)
+
+	await pass_time(1000)
+	assert_true((await client.upgrade("barracks")).ok)
+	assert_eq(line.sent_to("/auth/sign-in").size(), 1)
+
+
+## By then the server takes the token for a stolen one and ends the session.
+func test_a_new_token_that_was_lost_for_too_long() -> void:
+	await client.sign_in()
+	await client.upgrade("barracks")
+	restart()
+	line.lost_answers = 1
+	start(client.sign_in)
+	await until_answered()
+	line.is_cut = true
+	await pass_time(31)
+	assert_eq(results[0].reason, FourXResult.NO_ANSWER)
+
+	line.is_cut = false
+	var result := await client.sign_in()
+	assert_true(result.ok)
+	assert_eq(client.level_of("barracks"), 1)
+	assert_eq(ended, [])
+
+
+func test_comes_back_after_months() -> void:
+	await client.sign_in()
+	await client.upgrade("barracks")
+	restart()
+	skip(61 * SECONDS_PER_DAY)
+
+	var result := await client.sign_in()
+	assert_true(result.ok)
+	assert_eq(client.level_of("barracks"), 1)
+
+
+func test_stops_when_the_player_continues_on_another_phone() -> void:
+	await client.sign_in()
+	var other := make_other_phone()
+	await other.sign_in()
+	await other.upgrade("barracks")
+
+	var result := await client.upgrade("farm")
+	assert_eq(result.reason, "SESSION_REVOKED")
+	await until_answered()
+	assert_eq(ended, ["signed-in-elsewhere"])
+	assert_false(client.is_signed_in())
+	await pass_time(60)
+	assert_true(other.is_signed_in())
+
+	result = await client.sign_in()
+	assert_true(result.ok)
+	assert_eq(client.level_of("barracks"), 1)
+	result = await other.upgrade("farm")
+	assert_eq(result.reason, "SESSION_REVOKED")
+
+
+## Opening the game is the player's choice to play here.
+func test_opens_on_this_phone_after_playing_on_another() -> void:
+	await client.sign_in()
+	var other := make_other_phone()
+	await other.sign_in()
+	await other.upgrade("barracks")
+	restart()
+
+	var result := await client.sign_in()
+	assert_true(result.ok)
+	assert_eq(client.builds()[0].building_id, "barracks")
+	assert_eq(ended, [])
 
 
 func test_amounts_count_up_to_the_storage_limit() -> void:
@@ -346,6 +444,19 @@ func test_a_phone_that_slept_while_jobs_ended() -> void:
 	assert_eq(client.amount_of("planks"), 42)
 	await pass_time(60)
 	assert_eq(finished().size(), 2)
+
+
+## A phone that knows the player's secret, and nothing else of them.
+func make_other_phone() -> FourXClient:
+	var session := sessions.find_session("line")
+	session.refresh_token = ""
+
+	var on_this_phone := sessions
+	sessions = SessionMemory.new()
+	sessions.save_session("line", session)
+	var other := make_client()
+	sessions = on_this_phone
+	return other
 
 
 ## Starts an order without waiting for its result, which will be in `results`.

@@ -11,7 +11,8 @@ var method: String
 var path: String
 ## Null for a request without one.
 var body: Variant
-## Lets the server see that a request sent again is the same one, so that it runs only once.
+## Lets the server see that a request sent again is the same one, so that it runs only once. Empty
+## for a request that needs none.
 var key: String
 ## Who is asking. The courier fills it in.
 var token: String

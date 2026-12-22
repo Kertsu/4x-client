@@ -27,11 +27,12 @@ Set it up before signing in, or change it while playing, with calls such as `Cli
 | An order whose answer gets lost                | `lose_next_answer()`                                                          |
 | Any refusal, also with a code you make up      | `refuse_next_order("QUEUE_BUSY")`                                             |
 | What happened while the phone was asleep       | `skip(3600)`                                                                  |
+| The player continuing on another phone         | `end_session()`, or with another of the engine's reasons                      |
 
 It forgets everything when the game closes, so every run starts with a new base.
 
 ## How far it goes
 
-It decides by the engine's rules and answers with the engine's codes, for everything the client can do so far: production, storage, upgrades and training. [Tests](development.md#the-fake-server-and-the-real-engine) hold its answers to those of the real engine.
+It decides by the engine's rules and answers with the engine's codes, for everything the client can do so far: signing in as a guest, production, storage, upgrades and training. [Tests](development.md#the-fake-server-and-the-real-engine) hold its answers to those of the real engine.
 
 It doesn't have what the client can't show or change yet, such as the bonuses of research or VIP levels. A pack that has them still loads.

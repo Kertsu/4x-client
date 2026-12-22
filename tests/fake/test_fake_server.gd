@@ -140,6 +140,16 @@ func test_gives_a_new_player_a_new_base() -> void:
 	assert_eq(client.amount_of("food"), 100)
 
 
+func test_ends_the_session() -> void:
+	await client.sign_in()
+	server.end_session()
+	assert_eq(ended, ["signed-in-elsewhere"])
+
+	await client.sign_in()
+	server.end_session("sign-out-everywhere")
+	assert_eq(ended[1], "sign-out-everywhere")
+
+
 func test_takes_items_as_payment() -> void:
 	server.set_level("barracks", 2)
 	server.set_items("permit", 3)
