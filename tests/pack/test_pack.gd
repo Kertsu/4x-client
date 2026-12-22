@@ -1,5 +1,6 @@
 extends GutTest
 
+const MapDefinition := preload("res://addons/4x_client/pack/map_definition.gd")
 const Pack := preload("res://addons/4x_client/pack/pack.gd")
 const PackInMemory := preload("res://tests/support/pack_in_memory.gd")
 
@@ -177,6 +178,57 @@ func test_a_ladder_can_have_what_the_client_does_not_know() -> void:
 func test_says_what_is_wrong_with_a_ladder() -> void:
 	var problems := Pack.new(PackInMemory.new(GOOD.merged({"signIn": {}}))).problems
 	assert_eq(problems, ["signIn.days should be a list"])
+
+
+func test_has_the_map_of_the_engine_unless_it_brings_one() -> void:
+	var map := Pack.new(PackInMemory.new(GOOD)).map
+
+	assert_eq(map.size, Vector2i(100, 100))
+	assert_eq(map.base_size, 2)
+	assert_eq(map.most_tiles_at_once, MapDefinition.NO_LIMIT)
+	assert_eq(map.spawns.size() + map.nodes.size(), 0)
+
+
+func test_knows_what_is_on_the_map() -> void:
+	var spawn := {"id": "den", "encounterId": "wolves", "level": 2, "x": 3, "y": 4}
+	var node := {"id": "meadow", "resource": "food", "amount": 7.5, "x": 5, "y": 6}
+	var layout := {
+		"width": 20,
+		"height": 30,
+		"baseSize": 3,
+		"maxViewportArea": 400,
+		"spawns": [spawn],
+		"nodes": [node, node.merged({"id": "field", "level": 4}, true)],
+	}
+	var levels := [
+		{"army": {"guard": 1}},
+		{"army": {"guard": 5}, "reward": {"food": 2.5}, "items": {"key": 1}},
+	]
+	var kinds := GOOD.merged({"map": layout, "encounters": [{"id": "wolves", "levels": levels}]})
+	var pack := Pack.new(PackInMemory.new(kinds))
+
+	assert_eq(pack.problems, [])
+	assert_eq(pack.map.size, Vector2i(20, 30))
+	assert_eq(pack.map.base_size, 3)
+	assert_eq(pack.map.most_tiles_at_once, 400)
+	assert_eq(pack.map.spawns["den"].tile, Vector2i(3, 4))
+	assert_eq(pack.map.nodes["meadow"].tile, Vector2i(5, 6))
+	assert_eq(pack.map.nodes["meadow"].amount, 7.5)
+	assert_eq(pack.map.nodes["meadow"].level, 1)
+	assert_eq(pack.map.nodes["field"].level, 4)
+
+	var wolves := pack.encounters[pack.map.spawns["den"].encounter_id]
+	assert_eq(wolves.find_level(1).reward.resources, {})
+	assert_eq(wolves.find_level(2).army, {"guard": 5})
+	assert_eq(wolves.find_level(2).reward.resources, {"food": 2})
+	assert_eq(wolves.find_level(2).reward.items, {"key": 1})
+	assert_null(wolves.find_level(0))
+	assert_null(wolves.find_level(3))
+
+
+func test_says_what_is_wrong_with_a_map() -> void:
+	var problems := Pack.new(PackInMemory.new(GOOD.merged({"map": {"width": 9}}))).problems
+	assert_eq(problems, ["map.height should be a number"])
 
 
 func test_skips_what_it_does_not_know() -> void:

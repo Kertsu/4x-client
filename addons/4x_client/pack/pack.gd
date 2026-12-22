@@ -5,7 +5,9 @@ extends RefCounted
 ## needs can be read. Fields and kinds it doesn't know are skipped, so a newer pack still loads.
 
 const BuildingDefinition := preload("building_definition.gd")
+const EncounterDefinition := preload("encounter_definition.gd")
 const JsonRecord := preload("../shared/json_record.gd")
+const MapDefinition := preload("map_definition.gd")
 const PackSource := preload("pack_source.gd")
 const QuestDefinition := preload("quest_definition.gd")
 const ResearchDefinition := preload("research_definition.gd")
@@ -27,6 +29,7 @@ var units: Dictionary[String, UnitDefinition] = {}
 var items: Dictionary[String, FourXItem] = {}
 var research: Dictionary[String, ResearchDefinition] = {}
 var quests: Dictionary[String, QuestDefinition] = {}
+var encounters: Dictionary[String, EncounterDefinition] = {}
 
 ## Jobs that may run at once before any building or research adds to it.
 var build_queues: int
@@ -39,6 +42,9 @@ var day_starts_at_hour: int
 var week_starts_on: String
 ## Null for a pack without daily rewards.
 var daily_rewards: RewardLadder
+
+## What every world's map is like.
+var map: MapDefinition
 
 
 func _init(source: PackSource) -> void:
@@ -57,6 +63,9 @@ func _init(source: PackSource) -> void:
 	for entry: JsonRecord in _read_entries(source, "research", []):
 		var definition := ResearchDefinition.new(entry)
 		research[definition.id] = definition
+	for entry: JsonRecord in _read_entries(source, "encounters", []):
+		var encounter := EncounterDefinition.new(entry)
+		encounters[encounter.id] = encounter
 
 	for entry: JsonRecord in _read_quests(source):
 		var quest := QuestDefinition.new(entry)
@@ -73,6 +82,10 @@ func _init(source: PackSource) -> void:
 	var ladder: Variant = source.read_kind("signIn", problems)
 	if ladder != null:
 		daily_rewards = RewardLadder.new(JsonRecord.of(ladder, "signIn", problems))
+	var layout: Variant = source.read_kind("map", problems)
+	map = MapDefinition.new(
+		JsonRecord.of(layout if layout else MapDefinition.DEFAULT, "map", problems)
+	)
 
 
 ## A kind that is one object. Empty when the pack doesn't have it.
