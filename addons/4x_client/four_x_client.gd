@@ -1,0 +1,323 @@
+class_name FourXClient
+extends Node
+## One player's base on a server that runs 4x-engine: ask about it, do something with it, and listen
+## for what happens to it.
+##
+## Make one, add it to the tree and sign in:
+## [codeblock]
+## var client := FourXClient.new(
+##     FourXHttpConnection.new("https://play.example.com"), FourXPackFolder.new("res://content")
+## )
+##
+## func _ready() -> void:
+##     add_child(client)
+##     client.build_finished.connect(_on_build_finished)
+##     var result := await client.sign_in()
+## [/codeblock]
+## Questions are answered at once, from what the client knows and what follows from that by the
+## clock. Nothing counts by itself, so ask again whenever the screen should show something newer.
+## Before [method sign_in] every answer about the base is 0 or empty.
+##
+## An order gives a [FourXResult] once the server has decided. The client sends it again when the
+## connection fails and waits for a busy server, and the order runs only once.
+
+## There is news about the base: from an order, a job that ended, or a read. Ask again for what the
+## screen shows.
+signal base_changed
+## A building reached its next level. It comes once for every build, after [signal base_changed],
+## also when the build ended while the phone was asleep or offline. What ended while the game was
+## closed isn't told.
+signal build_finished(build: FourXBuild)
+## Units joined the base. It comes like [signal build_finished].
+signal training_finished(training: FourXTraining)
+## The server can't be reached. The client keeps trying for as long as it is signed in.
+signal connection_lost
+signal connection_restored
+
+signal _sign_in_ended(result: FourXResult)
+
+const BaseKeeper := preload("base/base_keeper.gd")
+const BaseState := preload("base/base_state.gd")
+const Clock := preload("time/clock.gd")
+const Courier := preload("connection/courier.gd")
+const Pack := preload("pack/pack.gd")
+const PackSource := preload("pack/pack_source.gd")
+const SessionFiles := preload("session/session_files.gd")
+const SessionMemory := preload("session/session_memory.gd")
+const SessionStore := preload("session/session_store.gd")
+const SignIn := preload("session/sign_in.gd")
+const SystemClock := preload("time/system_clock.gd")
+const TrainingRules := preload("training/training_rules.gd")
+const UpgradeRules := preload("building/upgrade_rules.gd")
+
+const MS_PER_SECOND := 1000.0
+
+var _connection: FourXConnection
+var _pack: Pack
+var _sessions: SessionStore
+var _clock: Clock
+var _courier: Courier
+
+## Null until signed in.
+var _keeper: BaseKeeper
+var _is_signing_in := false
+
+
+## [param pack] is the content pack that the server runs. [param sessions] and [param clock] are for
+## tests.
+func _init(
+	connection: FourXConnection,
+	pack: PackSource,
+	sessions: SessionStore = null,
+	clock: Clock = null
+) -> void:
+	_connection = connection
+	_pack = Pack.new(pack)
+	_clock = clock if clock else SystemClock.new()
+	if sessions:
+		_sessions = sessions
+	elif connection.address():
+		_sessions = SessionFiles.new()
+	else:
+		_sessions = SessionMemory.new()
+
+	_courier = Courier.new(connection, _clock)
+	_courier.connection_lost.connect(connection_lost.emit)
+	_courier.connection_restored.connect(connection_restored.emit)
+	_connection.doorbell_rang.connect(_bring_up_to_date)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_RESUMED:
+		_bring_up_to_date()
+
+
+## Brings the player into their base: the one from last time, or a new one. Call it once the client
+## is in the tree. When it is refused you can call it again.
+##
+## Refusals:
+## [br]- [constant FourXResult.PACK_UNREADABLE]: the game's content pack can't be read.
+## [br]- [constant FourXResult.NO_ANSWER]: there is no connection.
+## [br]- [code]SERVER_BUSY[/code]: the server was busy for half a minute.
+## [br]- [code]UNAUTHORIZED[/code], [code]NOT_FOUND[/code]: the server doesn't know the player from
+## last time any more. After [method sign_out] this starts a new base.
+## [br]- [constant FourXResult.SESSION_UNREADABLE]: what this phone stored about the player is
+## damaged. After [method sign_out] this starts a new base.
+## [br]- [code]MAP_FULL[/code]: the server has no room for another base.
+func sign_in() -> FourXResult:
+	if is_signed_in():
+		return FourXResult.success()
+	if _is_signing_in:
+		return await _sign_in_ended
+
+	_is_signing_in = true
+	var result := await _enter_base()
+	_is_signing_in = false
+	_sign_in_ended.emit(result)
+	return result
+
+
+## Forgets the player on this phone. The base stays on the server, but with today's sign-in there is
+## no way back to it. Orders that are still on their way end with [constant FourXResult.NO_ANSWER].
+func sign_out() -> void:
+	_sessions.forget_session(_connection.address())
+
+	# Held until the end, because its orders still have to give their results.
+	var keeper := _keeper
+	_keeper = null
+	if keeper:
+		keeper.stop()
+	_courier.token = ""
+	_courier.drop_everything()
+
+
+func is_signed_in() -> bool:
+	return _keeper != null
+
+
+## Whether the server answered the last time it was asked something.
+func is_online() -> bool:
+	return _courier.is_online
+
+
+## Every resource of the pack, in the pack's order.
+func resource_ids() -> Array[String]:
+	return _ids_of(_pack.resources)
+
+
+## Every building of the pack, in the pack's order, built or not.
+func building_ids() -> Array[String]:
+	return _ids_of(_pack.buildings)
+
+
+## Every unit of the pack, in the pack's order.
+func unit_ids() -> Array[String]:
+	return _ids_of(_pack.units)
+
+
+## What the base has now. It goes up to the storage limit and down to zero. The server rounds its
+## amounts down, so this can be one less than the server counts with, but not more. When a job ends
+## without a connection, the rates from before it count on until the base can be read again.
+func amount_of(resource_id: String) -> int:
+	return floori(_base().amount_at(resource_id, _now_ms()))
+
+
+## The most that production fills up to, or [constant @GDScript.INF] for a resource without a limit.
+func storage_of(resource_id: String) -> float:
+	return _base().storage_of(resource_id)
+
+
+## What comes in per hour, less what the buildings use. Below zero when they use more.
+func rate_of(resource_id: String) -> float:
+	return _base().rate_of(resource_id)
+
+
+## 0 for a building that isn't built yet.
+func level_of(building_id: String) -> int:
+	return _base().level_at(building_id, _now_ms())
+
+
+## The units that are in the base.
+func units_of(unit_id: String) -> int:
+	return _base().units_at(unit_id, _now_ms())
+
+
+## The running builds, oldest first.
+func builds() -> Array[FourXBuild]:
+	return _base().builds_at(_now_ms())
+
+
+## The running training jobs, oldest first.
+func trainings() -> Array[FourXTraining]:
+	return _base().trainings_at(_now_ms())
+
+
+## Seconds until [param job] ends, or 0 when it has. It doesn't depend on the phone's clock.
+func time_left(job: FourXJob) -> float:
+	if not is_signed_in():
+		return 0.0
+
+	return maxi(0, job.ends_ms - _now_ms()) / MS_PER_SECOND
+
+
+## The price of the building's next level. Empty at its last one.
+func cost_of_upgrade(building_id: String) -> FourXCost:
+	return UpgradeRules.cost(_pack, _base(), building_id, _now_ms())
+
+
+## Everything the next level still needs, so that a screen can show it at once. Empty when the
+## upgrade can start. The first entry has the reason the server would give.
+func missing_for_upgrade(building_id: String) -> Array[FourXMissing]:
+	if not is_signed_in():
+		return [FourXMissing.new(FourXResult.NOT_SIGNED_IN)]
+
+	return UpgradeRules.missing(_pack, _base(), building_id, _now_ms())
+
+
+## The price of [param count] units, trained in one order.
+func cost_of_training(unit_id: String, count: int) -> FourXCost:
+	return TrainingRules.cost(_pack, unit_id, count)
+
+
+## Everything that training [param count] units still needs. Empty when it can start. The first
+## entry has the reason the server would give. The server takes 1 to 10,000 units in one order.
+func missing_for_training(unit_id: String, count: int) -> Array[FourXMissing]:
+	if not is_signed_in():
+		return [FourXMissing.new(FourXResult.NOT_SIGNED_IN)]
+
+	return TrainingRules.missing(_pack, _base(), unit_id, count, _now_ms())
+
+
+## Starts the next level of a building.
+##
+## Refusals, besides those of every order:
+## [br]- [code]UNKNOWN_BUILDING[/code]: the server's pack has no such building.
+## [br]- [code]QUEUE_BUSY[/code]: as many builds are running as may run at once.
+## [br]- [code]ALREADY_QUEUED[/code]: this building is being upgraded.
+## [br]- [code]MAX_LEVEL_REACHED[/code]: there is no next level.
+## [br]- [code]PREREQUISITE_NOT_MET[/code]: another building or a research comes first.
+## [br]- [code]INSUFFICIENT_RESOURCES[/code], [code]INSUFFICIENT_ITEMS[/code]: the base can't pay.
+##
+## Refusals of every order:
+## [br]- [constant FourXResult.NOT_SIGNED_IN]: call [method sign_in] first.
+## [br]- [constant FourXResult.NO_ANSWER]: no connection for half a minute. It may have run.
+## [br]- [code]SERVER_BUSY[/code]: the server was busy for half a minute.
+## [br]- [code]UNAUTHORIZED[/code], [code]NOT_FOUND[/code]: the server doesn't know the player or
+## the base any more.
+## [br]- Any other code a newer engine has.
+func upgrade(building_id: String) -> FourXResult:
+	var build := FourXBuild.new("", 0, building_id, level_of(building_id) + 1)
+	return await _give_order("builds", {"buildingId": building_id}, build)
+
+
+## Starts training [param count] units.
+##
+## Refusals, besides those of every order (see [method upgrade]):
+## [br]- [code]BAD_REQUEST[/code]: the server takes 1 to 10,000 units in one order.
+## [br]- [code]UNKNOWN_UNIT[/code]: the server's pack has no such unit.
+## [br]- [code]TRAINING_BUSY[/code]: the building that trains it has no free queue.
+## [br]- [code]TRAINING_BUILDING_NOT_BUILT[/code]: the building that trains it isn't there yet.
+## [br]- [code]TRAINING_CAPACITY_EXCEEDED[/code]: more than the building trains in one order.
+## [br]- [code]PREREQUISITE_NOT_MET[/code]: another building or a research comes first.
+## [br]- [code]INSUFFICIENT_RESOURCES[/code], [code]INSUFFICIENT_ITEMS[/code]: the base can't pay.
+func train(unit_id: String, count: int) -> FourXResult:
+	var training := FourXTraining.new("", 0, unit_id, count)
+	return await _give_order("training", {"unitId": unit_id, "count": count}, training)
+
+
+## An order is a path under the base, its body, and the job it starts. Resending, refusals and the
+## new state of the base are the same for all of them.
+func _give_order(path: String, body: Dictionary, job: FourXJob) -> FourXResult:
+	if not is_signed_in():
+		return FourXResult.refusal(FourXResult.NOT_SIGNED_IN)
+
+	return await _keeper.give_order(path, body, job)
+
+
+func _enter_base() -> FourXResult:
+	if not _pack.problems.is_empty():
+		return FourXResult.refusal(FourXResult.PACK_UNREADABLE, "\n".join(_pack.problems))
+
+	var entry := SignIn.new(_courier, _sessions, _connection.address())
+	var result := await entry.run()
+	if not result.ok:
+		return result
+
+	var keeper := BaseKeeper.new(_courier, _clock)
+	var problem := keeper.adopt(entry.base)
+	if problem:
+		return FourXResult.refusal(FourXResult.ANSWER_UNREADABLE, problem)
+
+	_keeper = keeper
+	keeper.changed.connect(base_changed.emit)
+	keeper.job_finished.connect(_tell_finished)
+	base_changed.emit()
+	return result
+
+
+func _bring_up_to_date() -> void:
+	if _keeper:
+		_keeper.read_again()
+	else:
+		_courier.hurry()
+
+
+func _tell_finished(job: FourXJob) -> void:
+	if job is FourXBuild:
+		build_finished.emit(job)
+	elif job is FourXTraining:
+		training_finished.emit(job)
+
+
+func _base() -> BaseState:
+	return _keeper.state if _keeper else BaseState.new()
+
+
+func _now_ms() -> int:
+	return _keeper.now_ms() if _keeper else 0
+
+
+func _ids_of(definitions: Dictionary) -> Array[String]:
+	var ids: Array[String] = []
+	ids.assign(definitions.keys())
+	return ids

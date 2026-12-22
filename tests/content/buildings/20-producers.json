@@ -1,0 +1,27 @@
+[
+    {
+        "id": "farm",
+        "startingLevel": 1,
+        "levels": [
+            { "buildSeconds": 0, "productionPerHour": { "food": 3600 } },
+            { "cost": { "wood": 20 }, "buildSeconds": 30, "productionPerHour": { "food": 7200 } }
+        ]
+    },
+    {
+        "id": "woodcutter",
+        "levels": [
+            { "cost": { "wood": 10 }, "buildSeconds": 60, "productionPerHour": { "wood": 1200 } }
+        ]
+    },
+    {
+        "id": "sawmill",
+        "levels": [
+            {
+                "cost": { "wood": 40 },
+                "buildSeconds": 20,
+                "consumptionPerHour": { "wood": 3600 },
+                "productionPerHour": { "planks": 1800 }
+            }
+        ]
+    }
+]

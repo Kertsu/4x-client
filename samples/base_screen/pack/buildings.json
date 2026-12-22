@@ -1,0 +1,80 @@
+[
+    {
+        "id": "hall",
+        "startingLevel": 1,
+        "levels": [
+            { "buildSeconds": 0 },
+            { "cost": { "wood": 100 }, "buildSeconds": 15, "grants": { "buildQueues": 1 } },
+            {
+                "cost": { "wood": 800, "planks": 200 },
+                "buildSeconds": 120,
+                "requires": [
+                    { "buildingId": "storehouse", "level": 1 },
+                    {
+                        "anyOf": [
+                            { "buildingId": "barracks", "level": 2 },
+                            { "buildingId": "farm", "level": 2 }
+                        ]
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        "id": "farm",
+        "startingLevel": 1,
+        "levels": [
+            { "buildSeconds": 0, "productionPerHour": { "food": 3600 } },
+            {
+                "cost": { "wood": 60 },
+                "buildSeconds": 20,
+                "productionPerHour": { "food": 7200 }
+            }
+        ]
+    },
+    {
+        "id": "woodcutter",
+        "startingLevel": 1,
+        "levels": [
+            { "buildSeconds": 0, "productionPerHour": { "wood": 3600 } },
+            {
+                "cost": { "food": 80 },
+                "buildSeconds": 20,
+                "productionPerHour": { "wood": 7200 }
+            }
+        ]
+    },
+    {
+        "id": "sawmill",
+        "levels": [
+            {
+                "cost": { "wood": 80 },
+                "buildSeconds": 10,
+                "consumptionPerHour": { "wood": 14400 },
+                "productionPerHour": { "planks": 7200 }
+            }
+        ]
+    },
+    {
+        "id": "storehouse",
+        "levels": [
+            {
+                "cost": { "wood": 100 },
+                "buildSeconds": 20,
+                "storage": { "food": 500, "wood": 500 }
+            }
+        ]
+    },
+    {
+        "id": "barracks",
+        "levels": [
+            {
+                "cost": { "wood": 120 },
+                "buildSeconds": 20,
+                "trainCapacity": 10,
+                "requires": [{ "buildingId": "hall", "level": 2 }]
+            },
+            { "cost": { "wood": 250 }, "buildSeconds": 40, "trainCapacity": 25 }
+        ]
+    }
+]

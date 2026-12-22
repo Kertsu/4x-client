@@ -1,0 +1,34 @@
+class_name FourXMissing
+extends RefCounted
+## One thing that stands in the way of an order.
+##
+## [member reason] is the engine's code, the same the server would refuse the order with. What the
+## other fields hold depends on it:
+## [br]- [code]INSUFFICIENT_RESOURCES[/code], [code]INSUFFICIENT_ITEMS[/code]: [member id] is the
+## resource or item, [member needed] what the order costs and [member available] what the base has.
+## [br]- [code]PREREQUISITE_NOT_MET[/code]: one of [member any_of] is enough.
+## [br]- [code]TRAINING_CAPACITY_EXCEEDED[/code]: [member id] is the building, [member needed] the
+## units asked for and [member available] the most it trains in one order.
+## [br]- [code]BAD_REQUEST[/code]: [member id] is the unit, [member needed] the units asked for and
+## [member available] the most the server takes in one order. It takes no fewer than 1.
+## [br]- [code]QUEUE_BUSY[/code], [code]TRAINING_BUSY[/code]: [member needed] is the jobs that are
+## running and [member available] how many may run at once. For training, [member id] is the
+## building.
+## [br]- [code]ALREADY_QUEUED[/code], [code]MAX_LEVEL_REACHED[/code],
+## [code]TRAINING_BUILDING_NOT_BUILT[/code], [code]UNKNOWN_BUILDING[/code],
+## [code]UNKNOWN_UNIT[/code]: [member id] is the building or unit.
+
+var reason: String
+var id: String
+var needed: int
+var available: int
+var any_of: Array[FourXLevelRequirement] = []
+
+
+func _init(
+	code: String, of_id: String = "", needed_count: int = 0, available_count: int = 0
+) -> void:
+	reason = code
+	id = of_id
+	needed = needed_count
+	available = available_count

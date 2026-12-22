@@ -1,0 +1,5 @@
+{
+    "grants": {
+        "buildQueues": 2
+    }
+}

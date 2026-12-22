@@ -1,0 +1,41 @@
+# Running the sample and the tests
+
+| To                                    | Run                                        |
+| ------------------------------------- | ------------------------------------------ |
+| Open the sample                       | `scripts/sample.sh`                        |
+| Run every test, without a window      | `scripts/test.sh`                          |
+| Run one file of tests                 | `scripts/test.sh -gselect=test_courier.gd` |
+| Check format and lint                 | `scripts/check.sh`                         |
+| Put the format right                  | `scripts/check.sh --fix`                   |
+| Run the real engine for the sample    | `scripts/run_engine.sh ../4x-engine`       |
+| Play the scenarios on the real engine | `scripts/test_engine.sh ../4x-engine`      |
+
+You need Godot 4.7.2 as `godot`, or its path in `GODOT`, and [uv](https://docs.astral.sh/uv/) for the checks. The last two also need Node 24, Docker and a build of 4x-engine in that folder: `pnpm install && pnpm build`. They change nothing in it, and their database is gone when they end.
+
+The tests use [GUT](https://github.com/bitwes/Gut). `scripts/test.sh` gets it the first time. To run tests from the editor, run that once and turn GUT on under Project Settings > Plugins.
+
+## The sample
+
+It starts on the fake server. The buttons at the top put that in the states a player can run into. Choose "Real engine" to play on the one from `scripts/run_engine.sh`. That one starts empty every time, so a player from before is refused with `NOT_FOUND`, and "New player" starts again.
+
+## The tests
+
+`tests/` has the same folders as the add-on. What a game sees is tested through `FourXClient`, right in `tests/`.
+
+- A test owns the time. `hand_clock.gd` moves only when the test says so, and can also put the phone to sleep or change its clock.
+- A test owns the line. `line.gd` sits between the client and its server, writes down every request, and can cut the connection, lose answers or bring them late.
+
+`tests/architecture/` checks what GDScript can't: which folder may use which, and that rules and state stay free of nodes, HTTP and files. See [architecture](architecture.md#the-check).
+
+## The fake server and the real engine
+
+`tests/scenarios/scenarios.gd` plays what a game can do, from the first start on, with nothing but orders and time. `scripts/test.sh` plays it on the fake server and `scripts/test_engine.sh` on the real engine.
+
+`engine_answers.json` has everything the engine answered. The fake has to answer the same, down to the last number, so a difference also shows on GitHub, where there is no engine to ask.
+
+When the engine changes, or a scenario does:
+
+1. `scripts/test_engine.sh ../4x-engine --record` writes down what the engine answers now.
+2. `scripts/test.sh` shows where the fake differs. Change the fake, not the file.
+
+GitHub Actions runs `scripts/check.sh` and `scripts/test.sh` on every pull request. It can't reach the private engine, so play the scenarios on the engine yourself when the client, the fake server or a scenario changes.

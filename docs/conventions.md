@@ -1,8 +1,8 @@
 # Conventions
 
-These follow [4x-engine's conventions](https://github.com/Kertsu/4x-engine/blob/next/docs/conventions.md) wherever they fit a Godot add-on. What holds here is written out, so you don't need both files open.
+These follow [4x-engine's conventions](https://github.com/Kertsu/4x-engine/blob/main/docs/conventions.md) wherever they fit a Godot add-on. What holds here is written out, so you don't need both files open.
 
-**Language.** GDScript, with a type on every variable, parameter and return value. Not C#: Godot still calls its export to phones experimental.
+**Language.** GDScript, with a type on every variable, parameter and return value. Every warning of Godot counts as an error here, so a missing type doesn't load. Not C#: Godot still calls its export to phones experimental.
 
 **Layout.** The add-on lives in `addons/`, the only folder a game installs, and the samples in `samples/`. Inside the add-on, code is grouped by feature, not by kind: `march/` holds the march model, its rules and its orders. One main class or one group of closely related functions per file, named after it in snake_case (`server_clock.gd`).
 
@@ -22,4 +22,4 @@ These follow [4x-engine's conventions](https://github.com/Kertsu/4x-engine/blob/
 
 **Branches.** Work happens on a branch named after its type (`feat/first-slice`, `fix/late-answers`) and goes through a pull request into `next`, the branch that collects finished work until it is merged into `main`.
 
-**CI.** GitHub Actions checks the subjects of new commits with the same hook on every pull request and push to `main` or `next`. Do not merge a pull request until its checks pass.
+**CI.** On every pull request and push to `main` or `next`, GitHub Actions checks the subjects of new commits with the same hook, the format and lint, and runs the tests. Before you push, run the last two yourself: `scripts/check.sh` and `scripts/test.sh`. Do not merge a pull request until its checks pass.

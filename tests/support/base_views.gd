@@ -1,0 +1,52 @@
+extends RefCounted
+## Base views as the engine sends them, with only what a test cares about filled in.
+
+const BaseState := preload("res://addons/4x_client/base/base_state.gd")
+const IsoTime := preload("res://addons/4x_client/shared/iso_time.gd")
+const JsonRecord := preload("res://addons/4x_client/shared/json_record.gd")
+
+## When a view is from, unless a test says otherwise.
+const AS_OF_MS := 1_800_000_000_000
+
+const EMPTY := {
+	"id": "base-1",
+	"asOf": "2027-01-15T08:00:00.000Z",
+	"resources": {},
+	"buildings": {},
+	"buildQueue": [],
+	"trainingQueue": [],
+	"units": {},
+	"items": {},
+	"research": {},
+	"queueLimits": {"build": 1, "training": 1},
+}
+
+
+static func state(fields: Dictionary) -> BaseState:
+	var problems: Array[String] = []
+	var view := fields.merged(EMPTY)
+	var made := BaseState.of(JsonRecord.of(view, "", problems))
+	assert(problems.is_empty(), "\n".join(problems))
+	return made
+
+
+static func resource(amount: float, cap: Variant, per_hour: float) -> Dictionary:
+	return {"amount": amount, "cap": cap, "perHour": per_hour}
+
+
+static func build(id: String, building_id: String, level: int, seconds: float) -> Dictionary:
+	return {
+		"id": id,
+		"buildingId": building_id,
+		"targetLevel": level,
+		"endsAt": IsoTime.from_unix_ms(AS_OF_MS + int(seconds * 1000)),
+	}
+
+
+static func training(id: String, unit_id: String, count: int, seconds: float) -> Dictionary:
+	return {
+		"id": id,
+		"unitId": unit_id,
+		"count": count,
+		"endsAt": IsoTime.from_unix_ms(AS_OF_MS + int(seconds * 1000)),
+	}

@@ -1,0 +1,29 @@
+[
+    {
+        "id": "barracks",
+        "levels": [
+            { "cost": { "wood": 60 }, "buildSeconds": 15, "trainCapacity": 10 },
+            {
+                "cost": { "wood": 80 },
+                "buildSeconds": 25,
+                "trainCapacity": 20,
+                "requires": [{ "buildingId": "hall", "level": 2 }]
+            }
+        ]
+    },
+    {
+        "id": "storehouse",
+        "levels": [
+            { "cost": { "wood": 30 }, "buildSeconds": 10, "storage": { "food": 500, "wood": 500 } },
+            { "cost": { "wood": 60 }, "buildSeconds": 20, "storage": { "food": 1500, "wood": 1500 } }
+        ]
+    },
+    {
+        "id": "signpost",
+        "levels": [{ "buildSeconds": 0 }]
+    },
+    {
+        "id": "monument",
+        "levels": [{ "itemCost": { "permit": 1 }, "buildSeconds": 5 }]
+    }
+]

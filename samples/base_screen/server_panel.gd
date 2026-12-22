@@ -1,0 +1,71 @@
+extends VBoxContainer
+## Picks the server behind the screen, and puts the fake one in the states a player can run into.
+
+signal server_chosen(connection: FourXConnection)
+signal new_player_pressed
+
+const PACK_FOLDER := "res://samples/base_screen/pack"
+
+const FAKE_SERVER := 0
+const REAL_ENGINE := 1
+
+## Enough on the fake server to see that an order is under way.
+const ANSWER_DELAY_SECONDS := 0.3
+
+const SECONDS_UNTIL_JOB_ENDS := 5
+const SLEEP_SECONDS := 3600
+const NEW_CODE := "A_CODE_FROM_A_NEWER_ENGINE"
+
+var _fake: FourXFakeServer
+
+@onready var _server: OptionButton = %Server
+@onready var _new_player: Button = %NewPlayer
+@onready var _engine: Control = %Engine
+@onready var _address: LineEdit = %Address
+@onready var _connect: Button = %Connect
+@onready var _states: Control = %States
+@onready var _no_connection: CheckBox = %NoConnection
+@onready var _busy: CheckBox = %Busy
+@onready var _fill_storage: Button = %FillStorage
+@onready var _add_job: Button = %AddJob
+@onready var _sleep: Button = %Sleep
+@onready var _lose_answer: Button = %LoseAnswer
+@onready var _refuse_order: Button = %RefuseOrder
+
+
+func _ready() -> void:
+	_server.item_selected.connect(_choose)
+	_new_player.pressed.connect(new_player_pressed.emit)
+	_address.text_submitted.connect(_choose_engine.unbind(1))
+	_connect.pressed.connect(_choose_engine)
+
+	_no_connection.toggled.connect(func(is_on: bool) -> void: _fake.is_reachable = not is_on)
+	_busy.toggled.connect(func(is_on: bool) -> void: _fake.is_busy = is_on)
+	_fill_storage.pressed.connect(func() -> void: _fake.fill_storage())
+	_add_job.pressed.connect(func() -> void: _fake.add_training("guard", 5, SECONDS_UNTIL_JOB_ENDS))
+	_sleep.pressed.connect(func() -> void: _fake.skip(SLEEP_SECONDS))
+	_lose_answer.pressed.connect(func() -> void: _fake.lose_next_answer())
+	_refuse_order.pressed.connect(func() -> void: _fake.refuse_next_order(NEW_CODE))
+
+
+func choose_fake_server() -> void:
+	_server.select(FAKE_SERVER)
+	_choose(FAKE_SERVER)
+
+
+func _choose(server: int) -> void:
+	_states.visible = server == FAKE_SERVER
+	_engine.visible = server == REAL_ENGINE
+	if server == REAL_ENGINE:
+		_choose_engine()
+		return
+
+	_fake = FourXFakeServer.new(FourXPackFolder.new(PACK_FOLDER))
+	_fake.answer_delay_seconds = ANSWER_DELAY_SECONDS
+	_no_connection.set_pressed_no_signal(false)
+	_busy.set_pressed_no_signal(false)
+	server_chosen.emit(_fake)
+
+
+func _choose_engine() -> void:
+	server_chosen.emit(FourXHttpConnection.new(_address.text))

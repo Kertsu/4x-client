@@ -1,0 +1,391 @@
+@abstract
+extends "../support/player_test.gd"
+## Everything a game can do, played from the first start on, with nothing but orders and time.
+##
+## The fake server and the real engine both play all of it, and have to answer the same down to the
+## last number. `engine_answers.json` has what the engine answered. The fake is held to it, also
+## where there is no engine to ask.
+
+const Session := preload("res://addons/4x_client/session/session.gd")
+const Transcript := preload("transcript.gd")
+const Uuid := preload("res://addons/4x_client/shared/uuid.gd")
+
+const ANSWERS_FILE := "res://tests/scenarios/engine_answers.json"
+
+## In real time. Only a server that has crashed takes this long.
+const LONGEST_ANSWER_MS := 20_000
+
+var transcript: Transcript
+var results: Array[FourXResult]
+
+
+func before_each() -> void:
+	super()
+	transcript = Transcript.new(start_server())
+	line.switch_to(transcript)
+	results = []
+
+
+func after_each() -> void:
+	await until_answered()
+	var scenario: String = gut.get_current_test_object().name
+	compare_answers(scenario, transcript.lines)
+
+
+func compare_answers(scenario: String, answers: Array[String]) -> void:
+	var recorded: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ANSWERS_FILE))
+	var expected: Array = recorded.get(scenario, [])
+	assert_eq(answers.size(), expected.size(), "answers as often as the engine")
+
+	for index: int in mini(answers.size(), expected.size()):
+		if answers[index] != expected[index]:
+			var answer := "\n%s\nand not like the engine\n%s" % [answers[index], expected[index]]
+			fail_test("Answer %d is%s" % [index + 1, answer])
+			return
+
+
+## The server's time goes on while the phone sleeps.
+@abstract func skip(seconds: float) -> void
+
+@abstract func set_busy(is_busy: bool) -> void
+
+
+func test_founds_a_base_and_continues_after_a_restart() -> void:
+	var result := await client.sign_in()
+	assert_true(result.ok)
+	assert_eq(client.amount_of("food"), 100)
+	assert_eq(client.amount_of("gems"), 5)
+	assert_eq(client.storage_of("gems"), INF)
+	assert_eq(client.level_of("hall"), 1)
+	assert_eq(client.level_of("barracks"), 0)
+
+	await client.upgrade("barracks")
+	await pass_time(7)
+	client.free()
+	client = make_client()
+	assert_eq(client.level_of("hall"), 0)
+
+	result = await client.sign_in()
+	assert_true(result.ok)
+	assert_eq(client.level_of("hall"), 1)
+	assert_eq(client.amount_of("food"), 107)
+	assert_eq(client.builds()[0].building_id, "barracks")
+	assert_eq(client.time_left(client.builds()[0]), 8.0)
+
+
+func test_starts_over_after_signing_out() -> void:
+	await client.sign_in()
+	await client.upgrade("barracks")
+	client.sign_out()
+	var result := await client.sign_in()
+
+	assert_true(result.ok)
+	assert_eq(client.builds(), [])
+	assert_eq(client.amount_of("wood"), 300)
+
+
+func test_refuses_a_player_it_does_not_know() -> void:
+	sessions.save_session("line", Session.new("a token of another server"))
+	var result := await client.sign_in()
+	assert_eq(result.reason, "UNAUTHORIZED")
+
+
+func test_refuses_a_base_it_does_not_know() -> void:
+	await client.sign_in()
+	var session := sessions.find_session("line")
+	session.base_id = Uuid.random()
+	sessions.save_session("line", session)
+	client.free()
+	client = make_client()
+
+	var result := await client.sign_in()
+	assert_eq(result.reason, "NOT_FOUND")
+
+
+## The answer to the founding never arrived, and since then the engine has forgotten its key.
+func test_finds_a_base_that_was_founded_long_ago() -> void:
+	await client.sign_in()
+	await client.upgrade("barracks")
+	sessions.save_session("line", Session.new(sessions.find_session("line").token))
+	client.free()
+	client = make_client()
+
+	var result := await client.sign_in()
+	assert_true(result.ok)
+	assert_eq(client.builds()[0].building_id, "barracks")
+	assert_ne(sessions.find_session("line").base_id, "")
+
+
+func test_amounts_count_up_to_the_storage_limit() -> void:
+	await client.sign_in()
+	await pass_time(60.5)
+	assert_eq(client.amount_of("food"), 160)
+	await pass_time(839.4)
+	assert_eq(client.amount_of("food"), 999)
+
+	await pass_time(3600)
+	assert_eq(client.amount_of("food"), 1000)
+	await client.upgrade("storehouse")
+	assert_eq(client.amount_of("food"), 1000)
+
+	await pass_time(20)
+	assert_eq(client.storage_of("food"), 1500.0)
+	assert_eq(client.amount_of("food"), 1010)
+
+
+func test_a_building_stops_when_its_input_runs_out() -> void:
+	await client.sign_in()
+	await client.upgrade("sawmill")
+	await pass_time(20)
+	assert_eq(client.rate_of("wood"), -3600.0)
+	assert_eq(client.rate_of("planks"), 1800.0)
+
+	await pass_time(250)
+	assert_eq(client.amount_of("wood"), 10)
+	assert_eq(client.amount_of("planks"), 125)
+
+	await pass_time(3600)
+	assert_eq(client.amount_of("wood"), 0)
+	assert_eq(client.amount_of("planks"), 130)
+	assert_eq(client.rate_of("planks"), 0.0)
+
+
+## The sawmill uses more than the woodcutter brings.
+func test_a_building_that_gets_too_little_input() -> void:
+	await client.sign_in()
+	await client.upgrade("woodcutter")
+	await client.upgrade("sawmill")
+	await pass_time(60)
+	assert_eq(client.rate_of("wood"), -2400.0)
+
+	await pass_time(600)
+	await client.upgrade("signpost")
+	await pass_time(600)
+	assert_gt(client.amount_of("planks"), 190)
+
+
+func test_upgrades_a_building() -> void:
+	await client.sign_in()
+	var result := await client.upgrade("farm")
+	assert_true(result.ok)
+	assert_eq(client.amount_of("wood"), 280)
+	assert_eq(client.builds()[0].level, 2)
+	assert_eq(client.time_left(client.builds()[0]), 30.0)
+
+	await pass_time(29.9)
+	assert_eq(finished(), [])
+	await pass_time(0.1)
+	assert_eq(finished(), ["farm 2"])
+	assert_eq(client.level_of("farm"), 2)
+	assert_eq(client.rate_of("food"), 7200.0)
+
+	await pass_time(10)
+	assert_eq(client.amount_of("food"), 150)
+	assert_eq(finished(), ["farm 2"])
+
+
+func test_builds_two_at_once_and_more_with_a_better_hall() -> void:
+	await client.sign_in()
+	await client.upgrade("hall")
+	await client.upgrade("storehouse")
+	await _expect_refusal("upgrade", ["signpost"], "QUEUE_BUSY")
+
+	await pass_time(10)
+	assert_eq(finished().size(), 2)
+	await client.upgrade("farm")
+	await client.upgrade("storehouse")
+	var third := await client.upgrade("woodcutter")
+	assert_true(third.ok)
+	assert_eq(client.builds().size(), 3)
+
+	await pass_time(60)
+	assert_eq(finished().slice(2), ["storehouse 2", "farm 2", "woodcutter 1"])
+
+
+func test_a_build_that_takes_no_time() -> void:
+	await client.sign_in()
+	await client.upgrade("signpost")
+
+	assert_eq(finished(), ["signpost 1"])
+	assert_eq(client.level_of("signpost"), 1)
+	assert_eq(client.builds(), [])
+
+
+func test_trains_units() -> void:
+	await client.sign_in()
+	await client.upgrade("barracks")
+	await pass_time(15)
+	var result := await client.train("guard", 4)
+	assert_true(result.ok)
+	assert_eq(client.amount_of("food"), 75)
+	assert_eq(client.time_left(client.trainings()[0]), 20.0)
+
+	await pass_time(20)
+	await client.train("guard", 2)
+	await pass_time(10)
+	assert_eq(finished(), ["barracks 1", "4 guard", "2 guard"])
+	assert_eq(client.units_of("guard"), 6)
+
+
+func test_refuses_upgrades_for_the_reason_the_client_gives() -> void:
+	await client.sign_in()
+	await _expect_refusal("upgrade", ["moon"], "UNKNOWN_BUILDING")
+	await _expect_refusal("upgrade", ["monument"], "INSUFFICIENT_ITEMS")
+	await client.upgrade("barracks")
+	await _expect_refusal("upgrade", ["barracks"], "ALREADY_QUEUED")
+
+	await client.upgrade("signpost")
+	await _expect_refusal("upgrade", ["signpost"], "MAX_LEVEL_REACHED")
+	await pass_time(15)
+	await _expect_refusal("upgrade", ["barracks"], "PREREQUISITE_NOT_MET")
+
+	# 240 wood left.
+	await client.upgrade("hall")
+	await client.upgrade("storehouse")
+	await pass_time(10)
+	await client.upgrade("storehouse")
+	await client.upgrade("sawmill")
+	await _expect_refusal("upgrade", ["barracks"], "INSUFFICIENT_RESOURCES")
+
+
+func test_refuses_training_for_the_reason_the_client_gives() -> void:
+	await client.sign_in()
+	await _expect_refusal("train", ["dragon", 1], "UNKNOWN_UNIT")
+	await _expect_refusal("train", ["guard", 1], "TRAINING_BUILDING_NOT_BUILT")
+	await client.upgrade("barracks")
+	await pass_time(15)
+	await _expect_refusal("train", ["guard", 11], "TRAINING_CAPACITY_EXCEEDED")
+	await _expect_refusal("train", ["archer", 1], "PREREQUISITE_NOT_MET")
+
+	await client.train("guard", 10)
+	await _expect_refusal("train", ["guard", 1], "TRAINING_BUSY")
+	await pass_time(50)
+	await _expect_refusal("train", ["guard", 10], "INSUFFICIENT_RESOURCES")
+
+
+func test_refuses_a_number_of_units_it_never_takes() -> void:
+	await client.sign_in()
+	for count: int in [0, -1, 10_001]:
+		var result := await client.train("guard", count)
+		assert_eq(result.reason, "BAD_REQUEST")
+		await until_answered()
+
+
+func test_an_order_whose_answer_got_lost_runs_once() -> void:
+	await client.sign_in()
+	line.lost_answers = 1
+	start(client.upgrade.bind("barracks"))
+	await pass_time(1)
+
+	assert_true(results[0].ok)
+	assert_eq(line.sent_to("/builds").size(), 2)
+	assert_eq(client.builds().size(), 1)
+	assert_eq(client.amount_of("wood"), 240)
+
+
+## The order ran, its answer got lost, and the job is over when the order is sent again.
+func test_a_job_that_was_over_before_its_order_was_answered() -> void:
+	await client.sign_in()
+	line.lost_answers = 4
+	start(client.upgrade.bind("storehouse"))
+	await pass_time(60)
+
+	assert_true(results[0].ok)
+	assert_eq(line.sent_to("/builds").size(), 5)
+	assert_eq(finished(), ["storehouse 1"])
+
+
+func test_plays_on_after_a_time_without_a_connection() -> void:
+	await client.sign_in()
+	await client.upgrade("storehouse")
+	line.is_cut = true
+	await pass_time(20)
+	assert_eq(finished(), ["storehouse 1"])
+	assert_false(client.is_online())
+
+	start(client.upgrade.bind("barracks"))
+	await pass_time(40)
+	assert_eq(results[0].reason, FourXResult.NO_ANSWER)
+
+	line.is_cut = false
+	await pass_time(15)
+	assert_true(client.is_online())
+	assert_eq(client.builds(), [])
+	assert_eq(client.amount_of("wood"), 270)
+	assert_eq(finished(), ["storehouse 1"])
+
+
+func test_waits_for_a_busy_server() -> void:
+	await client.sign_in()
+	set_busy(true)
+	start(client.upgrade.bind("barracks"))
+	await pass_time(1.9)
+	assert_eq(line.sent_to("/builds").size(), 1)
+	assert_eq(results, [])
+
+	set_busy(false)
+	await pass_time(0.1)
+	assert_eq(line.sent_to("/builds").size(), 2)
+	assert_true(results[0].ok)
+	assert_true(client.is_online())
+
+
+func test_a_phone_that_slept_while_jobs_ended() -> void:
+	await client.sign_in()
+	await client.upgrade("farm")
+	await client.upgrade("sawmill")
+	await pass_time(5)
+	clock.sleep(100)
+	skip(100)
+	client.notification(NOTIFICATION_APPLICATION_RESUMED)
+	await until_answered()
+
+	assert_eq(finished(), ["sawmill 1", "farm 2"])
+	# 30 s at 1 food a second and 75 s at 2.
+	assert_eq(client.amount_of("food"), 280)
+	assert_eq(client.amount_of("planks"), 42)
+	await pass_time(60)
+	assert_eq(finished().size(), 2)
+
+
+## Starts an order without waiting for its result, which will be in `results`.
+func start(order: Callable) -> void:
+	@warning_ignore("missing_await")
+	_keep_result(order)
+
+
+## Lets time pass. What an alarm on the way asks the server is answered before time goes on.
+func pass_time(seconds: float) -> void:
+	var end_ms := clock.ticks_ms() + roundi(seconds * HandClock.MS_PER_SECOND)
+	await until_answered()
+	while clock.ring_next_alarm(end_ms):
+		if line.is_waiting():
+			await until_answered()
+	clock.advance(float(end_ms - clock.ticks_ms()) / HandClock.MS_PER_SECOND)
+
+
+func until_answered() -> void:
+	# A result comes while the client is still at work, so let it go on first.
+	await get_tree().process_frame
+	var give_up_ms := Time.get_ticks_msec() + LONGEST_ANSWER_MS
+	while line.is_waiting() and Time.get_ticks_msec() < give_up_ms:
+		await get_tree().process_frame
+	assert_false(line.is_waiting(), "the server answers")
+
+
+## The server refuses for the first thing that the client said was missing.
+func _expect_refusal(order: String, arguments: Array, reason: String) -> void:
+	var missing: Array[FourXMissing] = client.callv("missing_for_" + _noun_of(order), arguments)
+	var result: FourXResult = await client.callv(order, arguments)
+
+	assert_eq(result.reason, reason)
+	assert_eq(reasons(missing)[0], reason)
+	await until_answered()
+
+
+func _keep_result(order: Callable) -> void:
+	results.append(await order.call())
+
+
+func _noun_of(order: String) -> String:
+	return "training" if order == "train" else order

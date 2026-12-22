@@ -1,0 +1,191 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://samples/base_screen/base_screen.gd" id="1_screen"]
+[ext_resource type="Script" path="res://samples/base_screen/server_panel.gd" id="2_server"]
+
+[node name="BaseScreen" type="Panel"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_screen")
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 16
+
+[node name="Page" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="ServerPanel" type="VBoxContainer" parent="Margin/Page"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+script = ExtResource("2_server")
+
+[node name="Choice" type="HBoxContainer" parent="Margin/Page/ServerPanel"]
+layout_mode = 2
+
+[node name="Server" type="OptionButton" parent="Margin/Page/ServerPanel/Choice"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+item_count = 2
+popup/item_0/text = "Fake server"
+popup/item_0/id = 0
+popup/item_1/text = "Real engine"
+popup/item_1/id = 1
+
+[node name="NewPlayer" type="Button" parent="Margin/Page/ServerPanel/Choice"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Forget this player and start a new base"
+text = "New player"
+
+[node name="Engine" type="HBoxContainer" parent="Margin/Page/ServerPanel"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="Address" type="LineEdit" parent="Margin/Page/ServerPanel/Engine"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "http://localhost:3000"
+placeholder_text = "Where the engine runs"
+
+[node name="Connect" type="Button" parent="Margin/Page/ServerPanel/Engine"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Connect"
+
+[node name="States" type="HFlowContainer" parent="Margin/Page/ServerPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="NoConnection" type="CheckBox" parent="Margin/Page/ServerPanel/States"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "No connection"
+
+[node name="Busy" type="CheckBox" parent="Margin/Page/ServerPanel/States"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Busy"
+
+[node name="FillStorage" type="Button" parent="Margin/Page/ServerPanel/States"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Fill the stores"
+
+[node name="AddJob" type="Button" parent="Margin/Page/ServerPanel/States"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Job that ends in 5 s"
+
+[node name="Sleep" type="Button" parent="Margin/Page/ServerPanel/States"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Sleep 1 hour"
+
+[node name="LoseAnswer" type="Button" parent="Margin/Page/ServerPanel/States"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "The next request still runs, but its answer never arrives"
+text = "Lose next answer"
+
+[node name="RefuseOrder" type="Button" parent="Margin/Page/ServerPanel/States"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Refuse the next order with a code this version doesn't know"
+text = "Refuse next order"
+
+[node name="Separator" type="HSeparator" parent="Margin/Page"]
+layout_mode = 2
+
+[node name="StatusLine" type="HBoxContainer" parent="Margin/Page"]
+layout_mode = 2
+
+[node name="Status" type="Label" parent="Margin/Page/StatusLine"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"HeaderSmall"
+text = "Signing in…"
+autowrap_mode = 3
+
+[node name="TryAgain" type="Button" parent="Margin/Page/StatusLine"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+text = "Try again"
+
+[node name="News" type="Label" parent="Margin/Page"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 126)
+layout_mode = 2
+text = "What happens shows up here."
+autowrap_mode = 3
+max_lines_visible = 5
+
+[node name="Scroll" type="ScrollContainer" parent="Margin/Page"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Inset" type="MarginContainer" parent="Margin/Page/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/margin_right = 12
+
+[node name="Base" type="VBoxContainer" parent="Margin/Page/Scroll/Inset"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ResourcesTitle" type="Label" parent="Margin/Page/Scroll/Inset/Base"]
+layout_mode = 2
+theme_type_variation = &"HeaderSmall"
+text = "Resources"
+
+[node name="Resources" type="VBoxContainer" parent="Margin/Page/Scroll/Inset/Base"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="JobsTitle" type="Label" parent="Margin/Page/Scroll/Inset/Base"]
+layout_mode = 2
+theme_type_variation = &"HeaderSmall"
+text = "Running"
+
+[node name="Jobs" type="Label" parent="Margin/Page/Scroll/Inset/Base"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="BuildingsTitle" type="Label" parent="Margin/Page/Scroll/Inset/Base"]
+layout_mode = 2
+theme_type_variation = &"HeaderSmall"
+text = "Buildings"
+
+[node name="Buildings" type="VBoxContainer" parent="Margin/Page/Scroll/Inset/Base"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="UnitsTitle" type="Label" parent="Margin/Page/Scroll/Inset/Base"]
+layout_mode = 2
+theme_type_variation = &"HeaderSmall"
+text = "Units"
+
+[node name="Units" type="VBoxContainer" parent="Margin/Page/Scroll/Inset/Base"]
+unique_name_in_owner = true
+layout_mode = 2
