@@ -10,6 +10,7 @@ const BaseState := preload("../base/base_state.gd")
 const Clock := preload("../time/clock.gd")
 const FakeBase := preload("fake_base.gd")
 const FakeSessions := preload("fake_sessions.gd")
+const ItemRules := preload("../item/item_rules.gd")
 const Pack := preload("../pack/pack.gd")
 const PackSource := preload("../pack/pack_source.gd")
 const SystemClock := preload("../time/system_clock.gd")
@@ -199,7 +200,7 @@ func _handle_player(request: Request) -> Answer:
 	if request.method == Request.GET:
 		return _show_base(FOUND)
 
-	return _take_order(request, steps[-1])
+	return _take_order(request, steps.slice(2))
 
 
 ## A new player gets a new base, and the one before is gone.
@@ -226,9 +227,12 @@ func _list_bases() -> Answer:
 	return Answer.of(FOUND, JSON.stringify({"bases": bases}))
 
 
-func _take_order(request: Request, order: String) -> Answer:
+## `steps` is the path under the base.
+func _take_order(request: Request, steps: PackedStringArray) -> Answer:
+	var order := steps[0]
+	var done := FOUND if order == "items" else CREATED
 	if request.key in _done_keys:
-		return _show_base(CREATED)
+		return _show_base(done)
 	if _next_refusal:
 		var code := _next_refusal
 		_next_refusal = ""
@@ -245,6 +249,8 @@ func _take_order(request: Request, order: String) -> Answer:
 			var unit_id: String = body.unitId
 			var count: int = body.count
 			refusal = _start_training(settled, unit_id, count)
+		"items":
+			refusal = _use_item(settled, steps[1], body)
 		_:
 			refusal = _refuse(NOT_FOUND, "Not Found", "Route POST:%s not found" % request.path)
 	if refusal:
@@ -253,7 +259,7 @@ func _take_order(request: Request, order: String) -> Answer:
 	_base = settled
 	_done_keys.append(request.key)
 	# Like the engine, it shows a job that takes no time as one that ends right now.
-	return _show(CREATED, _base)
+	return _show(done, _base)
 
 
 ## Null when it has started.
@@ -286,6 +292,34 @@ func _start_training(base: FakeBase, unit_id: String, count: int) -> Answer:
 	return null
 
 
+## Null when it has been used.
+func _use_item(base: FakeBase, item_id: String, body: Dictionary) -> Answer:
+	var count: int = body.count
+	var state := base.to_state()
+	var job := _find_target(state, body)
+	var missing := ItemRules.missing(_pack, state, item_id, count, job, _now_ms())
+	if not missing.is_empty():
+		return _refuse_for(missing[0])
+
+	var item := _pack.items[item_id]
+	base.pay({}, {item_id: 1}, count)
+	base.credit(item.resources, count)
+	if job:
+		base.speed_up(job.id, item.seconds * count)
+	return null
+
+
+## The job an item is for: its queue and its id both have to be right. Null without one.
+func _find_target(base: BaseState, body: Dictionary) -> FourXJob:
+	if "target" not in body:
+		return null
+
+	var target: Dictionary = body.target
+	var job_id: String = target.jobId
+	var job := base.find_job(job_id)
+	return job if job and job.queue() == target.queue else null
+
+
 func _show_base(status: int) -> Answer:
 	return _show(status, _base.settled_to(_now_ms()))
 
@@ -295,7 +329,10 @@ func _show(status: int, base: FakeBase) -> Answer:
 
 
 func _refuse_for(missing: FourXMissing) -> Answer:
-	var is_nonsense := missing.reason in ["UNKNOWN_BUILDING", "UNKNOWN_UNIT", "BAD_REQUEST"]
+	var is_nonsense := (
+		missing.reason
+		in ["UNKNOWN_BUILDING", "UNKNOWN_UNIT", "UNKNOWN_ITEM", "BAD_REQUEST", "INVALID_TARGET"]
+	)
 	return _refuse(
 		BAD_REQUEST if is_nonsense else CONFLICT, missing.reason, "refused for %s" % missing.id
 	)

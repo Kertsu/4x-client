@@ -28,6 +28,23 @@ func test_tells_why_an_order_is_refused() -> void:
 	await _until(func() -> bool: return _text_of("%News").contains("TRAINING_BUILDING_NOT_BUILT"))
 
 
+func test_opens_a_crate_and_speeds_a_job_up() -> void:
+	await _until(func() -> bool: return _text_of("%Status") == "Online")
+	assert_string_contains(_texts_in("%Items"), "food-crate, 0 here")
+
+	_press("5 of every item")
+	await _until(func() -> bool: return _texts_in("%Items").contains("food-crate, 5 here"))
+	_press_in("%Items", 0)
+	await _until(func() -> bool: return _texts_in("%Items").contains("food-crate, 4 here"))
+
+	_press("Upgrade")
+	await _until(func() -> bool: return _text_of("%Jobs").begins_with("hall to level 2: 0:15"))
+	await _until(func() -> bool: return _texts_in("%Items").contains("hall to level 2"))
+	_press_in("%Items", 1)
+	await _until(func() -> bool: return _text_of("%Jobs").begins_with("hall to level 2: 0:0"))
+	assert_string_contains(_texts_in("%Items"), "speed-up, 4 here")
+
+
 func test_lets_the_player_come_back_from_another_phone() -> void:
 	await _until(func() -> bool: return _text_of("%Status") == "Online")
 
@@ -50,6 +67,18 @@ func _text_of(label_name: String) -> String:
 	return label.text
 
 
+## Everything that is written in a part of the screen.
+func _texts_in(part_name: String) -> String:
+	var texts: PackedStringArray = []
+	for label: Label in screen.get_node(part_name).find_children("*", "Label", true, false):
+		texts.append(label.text)
+	for choice: OptionButton in screen.get_node(part_name).find_children(
+		"*", "OptionButton", true, false
+	):
+		texts.append(choice.text)
+	return "\n".join(texts)
+
+
 func _is_shown(control_name: String) -> bool:
 	var control: Control = screen.get_node(control_name)
 	return control.visible
@@ -63,3 +92,11 @@ func _press(text: String) -> void:
 			return
 
 	fail_test("There is no button %s." % text)
+
+
+## Presses the button of a row in a part of the screen.
+func _press_in(part_name: String, row: int) -> void:
+	var rows := screen.get_node(part_name).get_children()
+	for button: Button in rows[row].find_children("*", "Button", true, false):
+		if button is not OptionButton:
+			button.pressed.emit()

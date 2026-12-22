@@ -20,15 +20,37 @@ static func resource(client: FourXClient, resource_id: String) -> String:
 static func running_jobs(client: FourXClient) -> String:
 	var lines: PackedStringArray = []
 	for build: FourXBuild in client.builds():
-		lines.append(
-			"%s to level %d: %s" % [build.building_id, build.level, time(client.time_left(build))]
-		)
+		lines.append("%s: %s" % [job(build), time(client.time_left(build))])
 	for training: FourXTraining in client.trainings():
-		lines.append(
-			"%d × %s: %s" % [training.count, training.unit_id, time(client.time_left(training))]
-		)
+		lines.append("%s: %s" % [job(training), time(client.time_left(training))])
 
 	return "nothing" if lines.is_empty() else "\n".join(lines)
+
+
+static func job(running: FourXJob) -> String:
+	if running is FourXBuild:
+		var build: FourXBuild = running
+		return "%s to level %d" % [build.building_id, build.level]
+
+	var training: FourXTraining = running
+	return "%d × %s" % [training.count, training.unit_id]
+
+
+## What using `count` of an item does, and how much of that would be lost.
+static func effect(client: FourXClient, item: FourXItem, count: int, target: FourXJob) -> String:
+	if item.effect == FourXItem.SPEED_UP:
+		var seconds := item.seconds * count
+		var text := "Ends a job %s sooner" % time(seconds)
+		var wasted := seconds - client.time_left(target) if target else 0.0
+		return "%s, %s too much" % [text, time(wasted)] if wasted > 0 else text
+
+	var parts: PackedStringArray = []
+	for resource_id: String in item.resources:
+		var amount := item.resources[resource_id] * count
+		var room := maxf(0.0, client.storage_of(resource_id) - client.amount_of(resource_id))
+		var lost := ", no room for %d" % ceili(amount - room) if amount > room else ""
+		parts.append("%d %s%s" % [amount, resource_id, lost])
+	return "Gives %s" % "; ".join(parts)
 
 
 static func end_of_session(reason: String) -> String:
@@ -72,6 +94,8 @@ static func missing(entries: Array[FourXMissing]) -> String:
 				parts.append("a free queue")
 			"TRAINING_BUILDING_NOT_BUILT":
 				parts.append("a %s" % entry.id)
+			"INVALID_TARGET":
+				parts.append("a job to speed up")
 			_:
 				parts.append(entry.reason)
 

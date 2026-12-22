@@ -54,7 +54,7 @@ The same test keeps rules and state free of nodes, HTTP and files. A script may 
 
 Sending again, waiting, refusals and the new base come for free. Research would take:
 
-1. The order in `four_x_client.gd`: a path under the base, its body, and the job it starts.
+1. The order in `four_x_client.gd`: a path under the base, its body, and the job it starts. An order that starts none, such as using an item, leaves the job out.
 
     ```gdscript
     func research(research_id: String) -> FourXResult:
@@ -62,6 +62,6 @@ Sending again, waiting, refusals and the new base come for free. Research would 
     	return await _give_order("research", {"researchId": research_id}, job)
     ```
 
-2. The job in `base/four_x_research.gd`, with what makes two of them the same. `base_state.gd` reads the running ones from the base, and the client gets a signal for a finished one.
+2. The job in `base/four_x_research.gd`, with what makes two of them the same and the engine's name for its queue, which lets speed-ups work on it. `base_state.gd` reads the running ones from the base, and the client gets a signal for a finished one.
 3. A `research/` folder with the rules: its cost and everything that is missing, in the order in which the engine checks it. `order/order_rules.gd` has the parts all orders share.
 4. The same in the fake server, and a scenario recorded on the real engine.

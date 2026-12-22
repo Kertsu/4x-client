@@ -78,6 +78,33 @@ if not result.ok:
 - Free the client only when nothing waits for an order any more, because an `await` on a freed client never ends. An autoload is never freed while the game runs.
 - Every call is a new order. Disable the button while one is under way, or a double tap gives two.
 
+## Use items
+
+`item_ids()` gives every item of the pack, and `items_of()` how many the base has. `use_item()` opens crates of resources and uses speed-ups on a job of `builds()` or `trainings()`:
+
+```gdscript
+await Client.use_item("food-crate", 3)
+await Client.use_item("speed-up", 1, build)
+
+Client.missing_for_item("speed-up", 1, build)    # empty when it can be used
+```
+
+A build or training that a speed-up ends comes with `build_finished` or `training_finished`, like any other. When it ended just before the tap, the reason is `INVALID_TARGET` and nothing is spent.
+
+Every item that is used is spent, also when a store is full or fewer speed-ups would have done. `find_item()` says what one of them does, so a game can warn the player first:
+
+```gdscript
+var crate := Client.find_item("food-crate")
+var room := maxf(0.0, Client.storage_of("food") - Client.amount_of("food"))
+var lost := maxf(0.0, crate.resources["food"] * count - room)
+
+var speed_up := Client.find_item("speed-up")
+var fits := speed_up.works_on(build.queue())
+var enough := ceili(Client.time_left(build) / speed_up.seconds)
+```
+
+The engine has more kinds of items: perks, VIP points, drops and cosmetics. The client can't use them yet. A pack that has them loads, the items are in `item_ids()` and counted, and orders can cost them. But `is_supported()` is false, and `use_item()` gives `ITEM_NOT_SUPPORTED` without asking the server, so nothing is spent.
+
 ## Listen
 
 ```gdscript
@@ -93,7 +120,8 @@ Each finished job is told once, also when it ended while the phone was asleep or
 
 ## What it doesn't do yet
 
-- Everything else the engine has: research, items, marches, the map and so on. An order the client doesn't know can't be given through it.
+- Everything else the engine has: research, marches, the map and so on. An order the client doesn't know can't be given through it.
+- Items other than crates of resources and speed-ups. See [above](#use-items).
 - Several buildings of one kind. The engine can have them, but the client only knows the first, and an upgrade of such a building is refused with `SLOT_REQUIRED`.
 - Keep the player's secret safe enough for a released game, or take the player along to a new phone. See [installing](installing.md#in-the-game).
 - Debt after a refunded purchase. The server pays it from what comes in, so until it is paid the client counts up too early. The next read of the base puts that right.
