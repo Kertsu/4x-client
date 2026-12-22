@@ -1,0 +1,8 @@
+{
+    "days": [
+        { "reward": { "resources": { "food": 50 } } },
+        { "reward": { "resources": { "wood": 100 }, "items": { "food-crate": 1 } } },
+        { "reward": { "resources": { "food": 100, "gems": 5 }, "items": { "speed-up": 2 } } }
+    ],
+    "afterLast": "cycle"
+}

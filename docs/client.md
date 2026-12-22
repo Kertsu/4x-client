@@ -120,11 +120,40 @@ Client.session_ended.connect(show_play_here_button)
 
 Each finished job is told once, also when it ended while the phone was asleep or offline. What ended while the game was closed isn't told. The base simply has it when the player comes back.
 
+## Beside the base
+
+What isn't about the base itself has a **part** of its own, behind a property of the client. The daily reward is one, and every part works the same way:
+
+```gdscript
+var daily := Client.daily_reward
+
+daily.changed.connect(redraw)     # it has read something new
+daily.is_known()                  # false until the server has answered once
+daily.is_waiting()                # today's reward can be claimed
+daily.streak()                    # days in a row
+daily.next_reward().resources     # today's before the claim, tomorrow's after it
+
+var claim := await daily.claim()
+if claim.ok:
+	show_gains(claim.reward)        # what the base really got
+else:
+	show_message(claim.reason)
+```
+
+- **Ask.** A part answers at once from what it knows. When it knows nothing yet, or that may be old, asking also makes it read again in the background, and `changed` tells when it has. So let a screen ask while it is shown, a few times a second like for the base. That sends one request, not one for every question, and a part nobody asks sends none.
+- **Do.** An order gives ok or a reason, like one on the base. When its result is there, the part and the base are both up to date. Only if the connection fails right after the order ran, the result comes half a minute later without that.
+- **Listen.** Connect to `changed` whenever you like, also before signing in. It lasts for as long as the client does, whoever is signed in.
+
+Before signing in and after signing out a part knows nothing: its answers are 0 or empty. Without a connection it keeps what it knows, and reads again once there is one.
+
+A **reward** is resources and items by their id. A **claim** is the result of an order that gives one. Its reward can be less than what was promised, because resources stop at the storage limit, and a debt after a refunded purchase is paid first: a full store gives `{"food": 0}`.
+
 ## What it doesn't do yet
 
 - Everything else the engine has: marches, the map and so on. An order the client doesn't know can't be given through it.
 - Items other than crates of resources and speed-ups. See [above](#use-items).
 - What research improves in fights, on marches and in an alliance. The server counts it, but the client doesn't show it.
+- VIP points in a daily reward. The base gets them, but the client doesn't tell.
 - Several buildings of one kind. The engine can have them, but the client only knows the first, and an upgrade of such a building is refused with `SLOT_REQUIRED`.
 - Keep the player's secret safe enough for a released game, or take the player along to a new phone. See [installing](installing.md#in-the-game).
 - Debt after a refunded purchase. The server pays it from what comes in, so until it is paid the client counts up too early. The next read of the base puts that right.

@@ -15,6 +15,7 @@ const BaseState := preload("base_state.gd")
 const Clock := preload("../time/clock.gd")
 const Courier := preload("../connection/courier.gd")
 const JsonRecord := preload("../shared/json_record.gd")
+const Reader := preload("../connection/reader.gd")
 const Request := preload("../connection/request.gd")
 const ServerClock := preload("../time/server_clock.gd")
 const Stopwatch := preload("../time/stopwatch.gd")
@@ -29,6 +30,8 @@ const LONGEST_WAIT_SECONDS := 5.0
 const LONGEST_LIMIT_DELAY_SECONDS := 60.0
 
 var state := BaseState.new()
+## Reads the base.
+var reader: Reader
 
 var _courier: Courier
 var _clock: Clock
@@ -47,16 +50,14 @@ var _limit_read_ms := BaseState.NEVER_MS
 var _earliest_limit_read_ms := 0
 var _limit_backoff := Backoff.new(LONGEST_LIMIT_DELAY_SECONDS)
 
-var _is_reading := false
-## When something last asked for a read, in ticks. Only a read that left after it can know about it.
-var _outdated_ticks_ms := 0
-
 
 func _init(courier: Courier, clock: Clock) -> void:
 	_courier = courier
 	_clock = clock
 	_server_clock = ServerClock.new(clock)
 	_awake = Stopwatch.new(clock)
+	reader = Reader.new(courier, clock)
+	reader.answered.connect(_take)
 
 
 ## The time on the server. Everything about the base is measured in it.
@@ -83,6 +84,7 @@ func adopt(answer: Answer, ordered: FourXJob = null) -> String:
 
 	_server_clock.learn(newer.as_of_ms, answer.sent_ticks_ms, answer.received_ticks_ms)
 	state = newer
+	reader.path = "/bases/%s" % state.id
 	# A job that takes no time has ended at the very moment the answer is from.
 	_checked_ms = newer.as_of_ms - 1
 	_limit_read_ms = maxi(newer.next_limit_ms(), _earliest_limit_read_ms)
@@ -109,31 +111,21 @@ func give_order(path: String, body: Dictionary, job: FourXJob = null) -> FourXRe
 
 ## Brings the picture up to date. Without a connection that happens as soon as there is one.
 func read_again() -> void:
-	_outdated_ticks_ms = _clock.ticks_ms()
-	if _is_reading:
-		_courier.hurry()
-	elif not _is_stopped:
-		@warning_ignore("missing_await")
-		_read_until_current()
+	reader.read_again()
 
 
 ## Ends the keeping. Nothing is told after this.
 func stop() -> void:
 	_is_stopped = true
+	reader.stop()
 	if _alarm:
 		_alarm.cancel()
 
 
-func _read_until_current() -> void:
-	_is_reading = true
-	var is_current := false
-	while not is_current and not _is_stopped:
-		var answer := await _courier.deliver(Request.read("/bases/%s" % state.id), INF)
-		is_current = answer.sent_ticks_ms >= _outdated_ticks_ms
-		var problem := adopt(answer) if answer.is_ok() and not _is_stopped else ""
-		if problem:
-			push_error("4x-client can't read the base: %s" % problem)
-	_is_reading = false
+func _take(answer: Answer) -> void:
+	var problem := adopt(answer) if answer.is_ok() else ""
+	if problem:
+		push_error("4x-client can't read the base: %s" % problem)
 
 
 ## Jobs the newer state doesn't have any more, so they ended before the server wrote it. One that

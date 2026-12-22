@@ -5,6 +5,7 @@ extends Control
 ## isn't part of the screen. It is there to try the screen on different servers.
 
 const BuildingRow := preload("building_row.gd")
+const DailyRewardRow := preload("daily_reward_row.gd")
 const ItemRow := preload("item_row.gd")
 const OrderRow := preload("order_row.gd")
 const ResearchRow := preload("research_row.gd")
@@ -22,6 +23,7 @@ const NEWS_LINES := 5
 var _client: FourXClient
 var _resource_labels: Dictionary[String, Label] = {}
 var _rows: Array[OrderRow] = []
+var _daily_reward_row: DailyRewardRow
 var _news: PackedStringArray = []
 
 @onready var _server_panel: ServerPanel = %ServerPanel
@@ -30,6 +32,7 @@ var _news: PackedStringArray = []
 @onready var _news_label: Label = %News
 @onready var _base: Control = %Base
 @onready var _resources: Container = %Resources
+@onready var _daily_reward: Container = %DailyReward
 @onready var _jobs: Label = %Jobs
 @onready var _items: Container = %Items
 @onready var _buildings: Container = %Buildings
@@ -61,6 +64,7 @@ func _play_on(connection: FourXConnection) -> void:
 	_client.build_finished.connect(_on_build_finished)
 	_client.training_finished.connect(_on_training_finished)
 	_client.research_finished.connect(_on_research_finished)
+	_client.daily_reward.changed.connect(_redraw)
 	_client.connection_lost.connect(_tell.bind("The connection is gone."))
 	_client.connection_restored.connect(_tell.bind("The connection is back."))
 	_client.session_ended.connect(_on_session_ended)
@@ -125,6 +129,10 @@ func _add_rows() -> void:
 		_resources.add_child(label)
 		_resource_labels[resource_id] = label
 
+	_daily_reward_row = DailyRewardRow.new(_client)
+	_daily_reward_row.told.connect(_tell)
+	_daily_reward.add_child(_daily_reward_row)
+
 	for item_id: String in _client.item_ids():
 		_add_row(ItemRow.new(_client, item_id), _items)
 	for building_id: String in _client.building_ids():
@@ -149,8 +157,11 @@ func _clear_rows() -> void:
 		label.queue_free()
 	for row: OrderRow in _rows:
 		row.queue_free()
+	if _daily_reward_row:
+		_daily_reward_row.queue_free()
 	_resource_labels.clear()
 	_rows.clear()
+	_daily_reward_row = null
 
 
 func _redraw() -> void:
@@ -161,6 +172,8 @@ func _redraw() -> void:
 	_jobs.text = Wording.running_jobs(_client)
 	for resource_id: String in _resource_labels:
 		_resource_labels[resource_id].text = Wording.resource(_client, resource_id)
+	if _daily_reward_row:
+		_daily_reward_row.redraw()
 	for row: OrderRow in _rows:
 		row.redraw()
 

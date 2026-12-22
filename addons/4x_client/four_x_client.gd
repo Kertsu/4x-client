@@ -20,6 +20,8 @@ extends Node
 ##
 ## An order gives a [FourXResult] once the server has decided. The client sends it again when the
 ## connection fails and waits for a busy server, and the order runs only once.
+##
+## What isn't about the base itself has a [FourXPart] of its own, such as [member daily_reward].
 
 ## There is news about the base: from an order, a job that ended, or a read. Ask again for what the
 ## screen shows.
@@ -54,6 +56,7 @@ const Courier := preload("connection/courier.gd")
 const ItemRules := preload("item/item_rules.gd")
 const Pack := preload("pack/pack.gd")
 const PackSource := preload("pack/pack_source.gd")
+const PartKeeper := preload("part/part_keeper.gd")
 const ResearchRules := preload("research/research_rules.gd")
 const SessionFiles := preload("session/session_files.gd")
 const SessionMemory := preload("session/session_memory.gd")
@@ -65,6 +68,9 @@ const UpgradeRules := preload("building/upgrade_rules.gd")
 
 const MS_PER_SECOND := 1000.0
 
+## The reward for coming back every day.
+var daily_reward: FourXDailyReward
+
 var _connection: FourXConnection
 var _pack: Pack
 var _sessions: SessionStore
@@ -74,6 +80,8 @@ var _courier: Courier
 ## Null until signed in.
 var _keeper: BaseKeeper
 var _is_signing_in := false
+## One for every part. They begin and end with `_keeper`.
+var _part_keepers: Array[PartKeeper] = []
 
 
 ## [param pack] is the content pack that the server runs. [param sessions] and [param clock] are for
@@ -100,10 +108,16 @@ func _init(
 	_courier.access_lost.connect(_end_session)
 	_connection.doorbell_rang.connect(_bring_up_to_date)
 
+	daily_reward = FourXDailyReward.new(_new_part_keeper(), _pack)
+
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_RESUMED:
 		_bring_up_to_date()
+	elif what == NOTIFICATION_PREDELETE:
+		# A game can still hold a part, and that would go on reading.
+		for part_keeper: PartKeeper in _part_keepers:
+			part_keeper.stop()
 
 
 ## Brings the player into their base: the one from last time, or a new one. Call it once the client
@@ -398,6 +412,8 @@ func _enter_base() -> FourXResult:
 	_keeper = keeper
 	keeper.changed.connect(base_changed.emit)
 	keeper.job_finished.connect(_tell_finished)
+	for part_keeper: PartKeeper in _part_keepers:
+		part_keeper.start(keeper)
 	base_changed.emit()
 	return result
 
@@ -409,6 +425,8 @@ func _leave_base(answer: Answer) -> void:
 	_keeper = null
 	if keeper:
 		keeper.stop()
+	for part_keeper: PartKeeper in _part_keepers:
+		part_keeper.stop()
 	_courier.access = null
 	_courier.drop_everything(answer)
 
@@ -422,7 +440,15 @@ func _end_session(refusal: Answer) -> void:
 		session_ended.emit(reason)
 
 
+func _new_part_keeper() -> PartKeeper:
+	var part_keeper := PartKeeper.new(_courier, _clock)
+	_part_keepers.append(part_keeper)
+	return part_keeper
+
+
 func _bring_up_to_date() -> void:
+	for part_keeper: PartKeeper in _part_keepers:
+		part_keeper.outdate()
 	if _keeper:
 		_keeper.read_again()
 	else:

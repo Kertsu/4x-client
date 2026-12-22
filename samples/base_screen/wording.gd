@@ -79,6 +79,16 @@ static func cost(price: FourXCost) -> String:
 	return "Costs %s" % ", ".join(parts)
 
 
+static func reward(content: FourXReward) -> String:
+	var parts: PackedStringArray = []
+	for resource_id: String in content.resources:
+		parts.append("%d %s" % [content.resources[resource_id], resource_id])
+	for item_id: String in content.items:
+		parts.append("%d × %s" % [content.items[item_id], item_id])
+
+	return "nothing" if parts.is_empty() else ", ".join(parts)
+
+
 static func missing(entries: Array[FourXMissing]) -> String:
 	var parts: PackedStringArray = []
 	for entry: FourXMissing in entries:

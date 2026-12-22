@@ -12,7 +12,8 @@ const Uuid := preload("res://addons/4x_client/shared/uuid.gd")
 
 const ANSWERS_FILE := "res://tests/scenarios/engine_answers.json"
 
-const SECONDS_PER_DAY := 24 * 3600
+const SECONDS_PER_HOUR := 3600
+const SECONDS_PER_DAY := 24 * SECONDS_PER_HOUR
 
 ## In real time. Only a server that has crashed takes this long.
 const LONGEST_ANSWER_MS := 20_000
@@ -50,10 +51,6 @@ func compare_answers(scenario: String, answers: Array[String]) -> void:
 @abstract func skip(seconds: float) -> void
 
 @abstract func set_busy(is_busy: bool) -> void
-
-## Puts the items of the daily reward into the player's base. The client can't claim it yet, so this
-## goes past it and isn't one of the answers that are compared.
-@abstract func claim_daily_reward() -> void
 
 
 func test_founds_a_base_and_continues_after_a_restart() -> void:
@@ -594,10 +591,10 @@ func test_opens_crates() -> void:
 	assert_eq(client.items_of("food-crate"), 5)
 	var result := await client.use_item("food-crate")
 	assert_true(result.ok)
-	assert_eq(client.amount_of("food"), 400)
+	assert_eq(client.amount_of("food"), 450)
 	assert_eq(client.amount_of("planks"), 12)
 
-	# The half of a plank from the first one counts too. 100 food finds no room.
+	# The half of a plank from the first one counts too. 350 food finds no room.
 	await client.use_item("food-crate", 3)
 	assert_eq(client.items_of("food-crate"), 1)
 	assert_eq(client.amount_of("food"), 1000)
@@ -627,7 +624,7 @@ func test_speeds_up_a_build() -> void:
 	await pass_time(60)
 	assert_eq(finished(), ["farm 2"])
 	# 12 s at 1 food a second and 60 s at 2.
-	assert_eq(client.amount_of("food"), 232)
+	assert_eq(client.amount_of("food"), 282)
 
 
 func test_speeds_up_research() -> void:
@@ -738,6 +735,89 @@ func test_a_speed_up_whose_answer_got_lost_is_spent_once() -> void:
 	assert_eq(finished(), ["storehouse 1", "farm 2"])
 
 
+func test_gives_a_reward_for_every_day_in_a_row() -> void:
+	await client.sign_in()
+	await _expect_daily_reward(0, true, {"food": 50})
+	var claim := await client.daily_reward.claim()
+	assert_eq(claim.reward.resources, {"food": 50})
+	assert_eq(client.amount_of("food"), 150)
+	await _expect_daily_reward(1, false, {"wood": 200, "gems": 1})
+
+	claim = await client.daily_reward.claim()
+	assert_eq(claim.reason, "ALREADY_SIGNED_IN")
+
+	# The game starts at midnight and its day at 4.
+	await pass_time(4 * SECONDS_PER_HOUR - 1)
+	await _expect_daily_reward(1, false, {"wood": 200, "gems": 1})
+	await pass_time(1)
+	await _expect_daily_reward(1, true, {"wood": 200, "gems": 1})
+	claim = await client.daily_reward.claim()
+	assert_eq(claim.reward.resources, {"wood": 200, "gems": 1})
+	assert_eq(claim.reward.items, {"permit": 2})
+	assert_eq(client.items_of("permit"), 2)
+	assert_eq(client.items_of("food-crate"), 5)
+	assert_eq(client.amount_of("gems"), 6)
+
+	# The third day only has VIP points, and then the ladder starts over.
+	await sleep_days(1)
+	await _expect_daily_reward(2, true, {})
+	claim = await client.daily_reward.claim()
+	assert_true(claim.ok)
+	assert_eq(claim.reward.resources, {})
+	await _expect_daily_reward(3, false, {"food": 50})
+
+
+func test_a_missed_day_keeps_the_streak_and_two_end_it() -> void:
+	await client.sign_in()
+	await client.daily_reward.claim()
+	await sleep_days(2)
+	await _expect_daily_reward(1, true, {"wood": 200, "gems": 1})
+	await client.daily_reward.claim()
+	await _expect_daily_reward(2, false, {})
+
+	await sleep_days(3)
+	await _expect_daily_reward(0, true, {"food": 50})
+	await client.daily_reward.claim()
+	await _expect_daily_reward(1, false, {"wood": 200, "gems": 1})
+
+
+func test_a_daily_reward_for_a_store_that_is_almost_full() -> void:
+	await client.sign_in()
+	await pass_time(874.5)
+	var claim := await client.daily_reward.claim()
+
+	# There was room for 25.5.
+	assert_eq(claim.reward.resources, {"food": 25})
+	assert_eq(client.amount_of("food"), 1000)
+
+
+func test_a_claim_whose_answer_got_lost_runs_once() -> void:
+	await client.sign_in()
+	line.lost_answers = 1
+	start(client.daily_reward.claim)
+	await pass_time(1)
+
+	var claim: FourXClaim = results[0]
+	assert_true(claim.ok)
+	assert_eq(claim.reward.resources, {"food": 50})
+	assert_eq(client.amount_of("food"), 151)
+	assert_eq(client.daily_reward.streak(), 1)
+
+
+## The answer comes the next day. It is still about the day before.
+func test_a_claim_that_is_answered_on_the_next_day() -> void:
+	await client.sign_in()
+	await pass_time(4 * SECONDS_PER_HOUR - 1)
+	await _expect_daily_reward(0, true, {"food": 50})
+	line.lost_answers = 2
+	start(client.daily_reward.claim)
+	await pass_time(3)
+
+	var claim: FourXClaim = results[0]
+	assert_true(claim.ok)
+	await _expect_daily_reward(1, true, {"wood": 200, "gems": 1})
+
+
 ## A phone that knows the player's secret, and nothing else of them.
 func make_other_phone() -> FourXClient:
 	var session := sessions.find_session("line")
@@ -751,12 +831,10 @@ func make_other_phone() -> FourXClient:
 	return other
 
 
-## Signs in to a base with items in it. The client reads the base to hear of them.
+## Signs in to a base with items in it, from the first daily reward.
 func _start_with_items() -> void:
 	await client.sign_in()
-	await claim_daily_reward()
-	client.notification(NOTIFICATION_APPLICATION_RESUMED)
-	await until_answered()
+	assert_true((await client.daily_reward.claim()).ok)
 
 
 ## Starts an order without waiting for its result, which will be in `results`.
@@ -773,6 +851,14 @@ func pass_time(seconds: float) -> void:
 		if line.is_waiting():
 			await until_answered()
 	clock.advance(float(end_ms - clock.ticks_ms()) / HandClock.MS_PER_SECOND)
+
+
+## The player comes back after `count` days.
+func sleep_days(count: int) -> void:
+	clock.sleep(count * SECONDS_PER_DAY)
+	skip(count * SECONDS_PER_DAY)
+	client.notification(NOTIFICATION_APPLICATION_RESUMED)
+	await until_answered()
 
 
 func until_answered() -> void:
@@ -792,6 +878,17 @@ func _expect_refusal(order: String, arguments: Array, reason: String) -> void:
 	assert_eq(result.reason, reason)
 	assert_eq(reasons(missing)[0], reason)
 	await until_answered()
+
+
+## Asks like a screen that comes into view: once, and again when there is an answer.
+func _expect_daily_reward(streak: int, is_waiting: bool, resources: Dictionary) -> void:
+	client.daily_reward.is_known()
+	await pass_time(0)
+
+	assert_true(client.daily_reward.is_known())
+	assert_eq(client.daily_reward.streak(), streak)
+	assert_eq(client.daily_reward.is_waiting(), is_waiting)
+	assert_eq(client.daily_reward.next_reward().resources, resources)
 
 
 func _keep_result(order: Callable) -> void:

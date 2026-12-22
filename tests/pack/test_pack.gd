@@ -54,6 +54,44 @@ func test_has_one_queue_of_each_kind_unless_it_says_otherwise() -> void:
 	assert_eq([pack.build_queues, pack.training_queues, pack.research_queues], [3, 1, 2])
 
 
+func test_a_new_day_starts_at_midnight_unless_it_says_otherwise() -> void:
+	assert_eq(Pack.new(PackInMemory.new(GOOD)).day_starts_at_hour, 0)
+
+	var kinds := GOOD.merged({"time": {"dayStartsAtHourUtc": 4, "weekStartsOn": "sunday"}})
+	assert_eq(Pack.new(PackInMemory.new(kinds)).day_starts_at_hour, 4)
+
+
+func test_has_no_daily_rewards_without_a_ladder() -> void:
+	assert_null(Pack.new(PackInMemory.new(GOOD)).daily_rewards)
+
+
+func test_the_last_daily_reward_stays_unless_the_ladder_starts_over() -> void:
+	var days := [{"reward": {"resources": {"food": 5}}}, {"reward": {"items": {"key": 1}}}]
+	var ladder := Pack.new(PackInMemory.new(GOOD.merged({"signIn": {"days": days}}))).daily_rewards
+	assert_eq(ladder.grace_days, 0)
+	assert_eq(ladder.after(0).resources, {"food": 5})
+	assert_eq(ladder.after(1).items, {"key": 1})
+	assert_eq(ladder.after(2).items, {"key": 1})
+
+	var kinds := GOOD.merged({"signIn": {"days": days, "afterLast": "cycle", "graceDays": 2}})
+	ladder = Pack.new(PackInMemory.new(kinds)).daily_rewards
+	assert_eq(ladder.grace_days, 2)
+	assert_eq(ladder.after(2).resources, {"food": 5})
+
+
+func test_a_ladder_can_have_what_the_client_does_not_know() -> void:
+	var kinds := GOOD.merged({"signIn": {"days": [{"vipPoints": 5}]}})
+	var pack := Pack.new(PackInMemory.new(kinds))
+
+	assert_eq(pack.problems, [])
+	assert_eq(pack.daily_rewards.after(0).resources, {})
+
+
+func test_says_what_is_wrong_with_a_ladder() -> void:
+	var problems := Pack.new(PackInMemory.new(GOOD.merged({"signIn": {}}))).problems
+	assert_eq(problems, ["signIn.days should be a list"])
+
+
 func test_skips_what_it_does_not_know() -> void:
 	var kinds := GOOD.duplicate(true)
 	kinds["commanders"] = [{"id": "first"}]

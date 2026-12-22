@@ -6,6 +6,7 @@ const Answer := preload("answer.gd")
 ## The status when nothing came back in time.
 const NO_STATUS := 0
 
+const FIRST_REFUSAL := 400
 const UNAUTHORIZED := 401
 const BUSY := 503
 const TOO_MANY_REQUESTS := 429
@@ -46,6 +47,11 @@ static func of(http_status: int, text: String, retry_after: String = "") -> Answ
 static func unreadable(problem: String) -> Answer:
 	var content := {"error": FourXResult.ANSWER_UNREADABLE, "message": problem}
 	return Answer.of(FIRST_SERVER_ERROR, JSON.stringify(content))
+
+
+## In place of an answer, for something that can't even be sent.
+static func refusal(code_of_it: String) -> Answer:
+	return Answer.of(FIRST_REFUSAL, JSON.stringify({"error": code_of_it}))
 
 
 func is_ok() -> bool:

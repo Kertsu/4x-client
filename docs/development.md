@@ -34,8 +34,6 @@ It starts on the fake server. The buttons at the top put that in the states a pl
 
 `tests/scenarios/scenarios.gd` plays what a game can do, from the first start on, with nothing but orders and time. `scripts/test.sh` plays it on the fake server and `scripts/test_engine.sh` on the real engine.
 
-The simplest way to get items on the engine is the daily reward, which the client can't claim yet. So the scenarios about items claim it with a request of their own, and the fake server gets the same items put in.
-
 `engine_answers.json` has everything the engine answered. The fake has to answer the same, down to the last number, so a difference also shows without an engine to ask.
 
 When a scenario changes, or the add-on moves on to a newer engine:

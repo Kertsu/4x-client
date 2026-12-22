@@ -10,6 +10,8 @@ const BaseState := preload("../base/base_state.gd")
 const Clock := preload("../time/clock.gd")
 const FakeBase := preload("fake_base.gd")
 const FakeSessions := preload("fake_sessions.gd")
+const FakeStreak := preload("fake_streak.gd")
+const GameDay := preload("../time/game_day.gd")
 const ItemRules := preload("../item/item_rules.gd")
 const Pack := preload("../pack/pack.gd")
 const PackSource := preload("../pack/pack_source.gd")
@@ -55,6 +57,8 @@ var _is_founded := false
 var _sessions := FakeSessions.new()
 ## The keys of everything that has run.
 var _done_keys: Array[String] = []
+## What was answered to those that don't show the base, by their key.
+var _results: Dictionary[String, Dictionary] = {}
 
 var _is_next_answer_lost := false
 var _next_refusal := ""
@@ -124,6 +128,15 @@ func set_items(item_id: String, count: int) -> void:
 ## isn't part of the fake server.
 func set_research(research_id: String, level: int) -> void:
 	_change(func(base: FakeBase) -> void: base.research[research_id] = level)
+
+
+## Makes [param days] daily rewards in a row the player's streak, the last one claimed yesterday. So
+## today's is waiting.
+func set_streak(days: int) -> void:
+	_change(
+		func(base: FakeBase) -> void:
+			base.streak = FakeStreak.new(days, _now_ms() - GameDay.MS_PER_DAY)
+	)
 
 
 ## Lets an upgrade to the next level end in [param seconds], without asking what it costs or needs.
@@ -210,6 +223,8 @@ func _handle_player(request: Request) -> Answer:
 		return _list_bases()
 	if steps.size() < 2 or steps[0] != "bases" or steps[1] != _base.id or not _is_founded:
 		return _refuse(NOT_FOUND, "NOT_FOUND", "base not found")
+	if request.method == Request.GET and steps[-1] == "sign-in":
+		return _give(FakeStreak.to_view(_pack, _base, _now_ms()))
 	if request.method == Request.GET:
 		return _show_base(FOUND)
 
@@ -244,6 +259,8 @@ func _list_bases() -> Answer:
 func _take_order(request: Request, steps: PackedStringArray) -> Answer:
 	var order := steps[0]
 	var done := FOUND if order == "items" else CREATED
+	if request.key in _results:
+		return _give(_results[request.key])
 	if request.key in _done_keys:
 		return _show_base(done)
 	if _next_refusal:
@@ -252,7 +269,7 @@ func _take_order(request: Request, steps: PackedStringArray) -> Answer:
 		return _refuse(CONFLICT, code, "refused on request")
 
 	var settled := _base.settled_to(_now_ms())
-	var body: Dictionary = request.body
+	var body: Dictionary = request.body if request.body else {}
 	var refusal: Answer
 	match order:
 		"builds":
@@ -267,6 +284,8 @@ func _take_order(request: Request, steps: PackedStringArray) -> Answer:
 			refusal = _start_research(settled, research_id)
 		"items":
 			refusal = _use_item(settled, steps[1], body)
+		"sign-in":
+			refusal = _claim_daily_reward(settled, request.key)
 		_:
 			refusal = _refuse(NOT_FOUND, "Not Found", "Route POST:%s not found" % request.path)
 	if refusal:
@@ -274,6 +293,8 @@ func _take_order(request: Request, steps: PackedStringArray) -> Answer:
 
 	_base = settled
 	_done_keys.append(request.key)
+	if request.key in _results:
+		return _give(_results[request.key])
 	# Like the engine, it shows a job that takes no time as one that ends right now.
 	return _show(done, _base)
 
@@ -349,6 +370,21 @@ func _find_target(base: BaseState, body: Dictionary) -> FourXJob:
 	var job_id: String = target.jobId
 	var job := base.find_job(job_id)
 	return job if job and job.queue() == target.queue else null
+
+
+## Null when it was given.
+func _claim_daily_reward(base: FakeBase, key: String) -> Answer:
+	var problem := FakeStreak.problem(_pack, base, _now_ms())
+	if problem:
+		var status := NOT_FOUND if problem == "SIGN_IN_DISABLED" else CONFLICT
+		return _refuse(status, problem, "refused for the daily reward")
+
+	_results[key] = FakeStreak.claim(_pack, base, _now_ms())
+	return null
+
+
+func _give(content: Dictionary) -> Answer:
+	return Answer.of(FOUND, JSON.stringify(content))
 
 
 func _show_base(status: int) -> Answer:

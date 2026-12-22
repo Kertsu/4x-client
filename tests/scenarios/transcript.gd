@@ -5,6 +5,7 @@ extends FourXConnection
 ## Ids and secrets are different on every run, so they are numbered in the order they come up.
 
 const BaseState := preload("res://addons/4x_client/base/base_state.gd")
+const DailyRewardStatus := preload("res://addons/4x_client/daily_reward/daily_reward_status.gd")
 const JsonRecord := preload("res://addons/4x_client/shared/json_record.gd")
 
 const UUID_PATTERN := "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
@@ -37,19 +38,31 @@ func send(request: Request) -> Answer:
 	if request.body != null:
 		line += " %s" % JSON.stringify(request.body)
 
-	lines.append(_number_ids("%s -> %s" % [line, _describe(answer)]))
+	lines.append(_number_ids("%s -> %s" % [line, _describe(request, answer)]))
 	return answer
 
 
-func _describe(answer: Answer) -> String:
+func _describe(request: Request, answer: Answer) -> String:
 	if not answer.is_ok():
 		var code := ("%s %s" % [answer.code(), answer.body.get("reason", "")]).strip_edges()
 		return "%d %s, wait %d" % [answer.status, code, answer.retry_after_seconds]
-	if not answer.body.has("resources"):
-		return str(answer.status)
 
-	var state := BaseState.of(JsonRecord.of(answer.body, "", []))
-	return "%d %s" % [answer.status, JSON.stringify(_fields_of(state))]
+	var taken := _take(request, JsonRecord.of(answer.body, "", []))
+	return (
+		"%d %s" % [answer.status, JSON.stringify(_fields_of(taken))]
+		if taken
+		else str(answer.status)
+	)
+
+
+## What the client makes of the answer. Null for one that is only about who the player is.
+func _take(request: Request, content: JsonRecord) -> Object:
+	if request.path.begins_with("/bases/") and request.path.ends_with("/sign-in"):
+		if request.is_action():
+			return FourXReward.of(content)
+		return DailyRewardStatus.of(content, 0, 0)
+
+	return BaseState.of(content) if content.has("resources") else null
 
 
 ## The variables of an object, and of the objects in them.

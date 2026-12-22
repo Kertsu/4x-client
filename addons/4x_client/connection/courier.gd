@@ -3,7 +3,9 @@ extends RefCounted
 ##
 ## One is on its way at a time. The next leaves when the answer before it is in, so every answer is
 ## newer than the one before it, and a late one can't bring old state back. An action goes before a
-## read that still waits.
+## read that still waits, and a read that an order waits for before one in the background.
+##
+## A read that the server fails to answer lets the others go first, so it holds up nothing else.
 ##
 ## A request whose token has run out waits here for the next token, and its sender doesn't notice.
 
@@ -45,6 +47,8 @@ var _backoff := Backoff.new(LONGEST_RETRY_DELAY_SECONDS)
 var _wait_until_ms := 0
 ## Whether the server asked for that wait. Then nothing cuts it short.
 var _is_told_to_wait := false
+## Whether an action came up since the last request left. It doesn't wait if that one fails.
+var _is_action_new := false
 var _last_answer := Answer.none()
 var _alarm: Clock.Alarm
 
@@ -59,6 +63,10 @@ func _init(connection: FourXConnection, clock: Clock) -> void:
 func deliver(request: Request, patience_seconds: float = PATIENCE_SECONDS) -> Answer:
 	var parcel := Parcel.new(request, patience_seconds, _clock)
 	_parcels.append(parcel)
+	if request.is_action():
+		# How long a read has failed before is no reason for the player to wait.
+		_backoff.reset()
+		_is_action_new = true
 	hurry()
 
 	return await parcel.wait_until_decided()
@@ -102,11 +110,14 @@ func _work() -> void:
 
 
 func _next_parcel() -> Parcel:
+	var next := _parcels[0]
 	for parcel: Parcel in _parcels:
 		if parcel.request.is_action():
 			return parcel
+		if parcel.goes_before(next):
+			next = parcel
 
-	return _parcels[0]
+	return next
 
 
 func _send(parcel: Parcel) -> void:
@@ -124,6 +135,8 @@ func _send(parcel: Parcel) -> void:
 			if answer.is_final():
 				_parcels.erase(parcel)
 				parcel.decide()
+			else:
+				parcel.failed_ms = _clock.ticks_ms()
 
 	_tell_connection(was_online)
 
@@ -157,6 +170,7 @@ func _lose_access_for(refusal: Answer) -> void:
 
 ## Sends the request once, and plans when the next one may leave.
 func _exchange(request: Request) -> Answer:
+	_is_action_new = false
 	var sent_ticks_ms := _clock.ticks_ms()
 	var answer: Answer = await _connection.send(request)
 	answer.sent_ticks_ms = sent_ticks_ms
@@ -181,9 +195,18 @@ func _plan_next_send(answer: Answer) -> void:
 	if answer.is_final():
 		_backoff.reset()
 		return
+	if _is_action_new and not _is_told_to_wait and _has_action_in_time():
+		return
 
 	var seconds := answer.retry_after_seconds if _is_told_to_wait else _backoff.next_seconds()
 	_wait_until_ms = _clock.ticks_ms() + int(seconds * MS_PER_SECOND)
+
+
+func _has_action_in_time() -> bool:
+	return _parcels.any(
+		func(parcel: Parcel) -> bool:
+			return parcel.request.is_action() and parcel.patience_left_seconds() > 0.0
+	)
 
 
 ## Waits until it can send again, or until the first parcel runs out of patience.

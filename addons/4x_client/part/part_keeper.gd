@@ -1,0 +1,119 @@
+extends RefCounted
+## Everything that is the same for all parts: what they know of the server and keep true, their
+## orders, and signing in and out. A part itself has only its rules and its words.
+
+## There is something new to show.
+signal changed
+
+const Answer := preload("../connection/answer.gd")
+const BaseKeeper := preload("../base/base_keeper.gd")
+const Clock := preload("../time/clock.gd")
+const Courier := preload("../connection/courier.gd")
+const JsonRecord := preload("../shared/json_record.gd")
+const KeptAnswer := preload("kept_answer.gd")
+const Reader := preload("../connection/reader.gd")
+const Request := preload("../connection/request.gd")
+const Stopwatch := preload("../time/stopwatch.gd")
+
+var _courier: Courier
+var _clock: Clock
+var _answers: Array[KeptAnswer] = []
+
+## Null until signed in.
+var _base: BaseKeeper
+
+
+func _init(courier: Courier, clock: Clock) -> void:
+	_courier = courier
+	_clock = clock
+
+
+## Adds an answer of the server that the part needs. A part can have several. See `kept_answer.gd`
+## for what to give.
+func keep(path: String, to_state: Callable) -> KeptAnswer:
+	var answer := KeptAnswer.new(_courier, _clock, path, to_state)
+	answer.changed.connect(changed.emit)
+	_answers.append(answer)
+	if _base:
+		answer.start(_base)
+	return answer
+
+
+## Begins with the player whose base `base` keeps.
+func start(base: BaseKeeper) -> void:
+	_base = base
+	for answer: KeptAnswer in _answers:
+		answer.start(base)
+
+
+## Forgets everything about the player.
+func stop() -> void:
+	_base = null
+	for answer: KeptAnswer in _answers:
+		answer.stop()
+
+
+## Says that all the part knows may be old now. Whoever finds out can call it, as often as they
+## like: it is read once, when somebody asks.
+func outdate() -> void:
+	for answer: KeptAnswer in _answers:
+		answer.outdate()
+
+
+## Whether the player is in and the server has given every answer the part needs. It asks for those.
+func is_known() -> bool:
+	var unknown := _answers.filter(func(answer: KeptAnswer) -> bool: return answer.ask() == null)
+	return _base != null and unknown.is_empty()
+
+
+## Gives an order: a POST to `path` under the base. When the server has decided, the part and the
+## base are read again before this gives the server's answer. If the connection fails right then, it
+## gives the answer after half a minute without them.
+func give_order(path: String, body: Variant = null) -> Answer:
+	if not _base:
+		return Answer.refusal(FourXResult.NOT_SIGNED_IN)
+
+	var base := _base
+	var request := Request.action("/bases/%s/%s" % [base.state.id, path], body)
+	var answer := await _courier.deliver(request)
+
+	var readers: Array[Reader] = []
+	for kept: KeptAnswer in _answers:
+		kept.read_again()
+		readers.append(kept.reader)
+	base.read_again()
+	readers.append(base.reader)
+	if answer.is_final():
+		await _wait_until_read(readers)
+	return answer
+
+
+## Gives an order whose answer says what the player got.
+func claim(path: String, body: Variant = null) -> FourXClaim:
+	var answer := await give_order(path, body)
+	var claimed := FourXClaim.new()
+	if not answer.is_ok():
+		claimed.reason = answer.code()
+		claimed.message = answer.message()
+		return claimed
+
+	var problems: Array[String] = []
+	claimed.reward = FourXReward.of(JsonRecord.of(answer.body, "", problems))
+	claimed.ok = problems.is_empty()
+	if not claimed.ok:
+		claimed.reason = FourXResult.ANSWER_UNREADABLE
+		claimed.message = problems[0]
+	return claimed
+
+
+## Waits until all of `readers` have read, but no longer than for an answer.
+func _wait_until_read(readers: Array[Reader]) -> void:
+	for reader: Reader in readers:
+		reader.is_awaited = true
+
+	var waiting := Stopwatch.new(_clock)
+	for reader: Reader in readers:
+		await reader.wait_until_read(maxf(0.0, Courier.PATIENCE_SECONDS - waiting.seconds()))
+
+	for reader: Reader in readers:
+		reader.is_awaited = false
