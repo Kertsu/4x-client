@@ -16,6 +16,7 @@ const BaseState := preload("../base/base_state.gd")
 const Clock := preload("../time/clock.gd")
 const Fact := preload("fact.gd")
 const FakeBase := preload("fake_base.gd")
+const FakeMap := preload("fake_map.gd")
 const FakePlayer := preload("fake_player.gd")
 const FakeSessions := preload("fake_sessions.gd")
 const FakeStreak := preload("fake_streak.gd")
@@ -60,6 +61,7 @@ var _clock: Clock
 ## How far the server's time is ahead of the ticks of the clock.
 var _ahead_of_ticks_ms: int
 
+var _map: FakeMap
 var _sessions := FakeSessions.new()
 ## Everybody who has signed in, by their secret.
 var _players: Dictionary[String, FakePlayer] = {}
@@ -77,6 +79,7 @@ func _init(pack: PackSource, clock: Clock = null) -> void:
 
 	_clock = clock if clock else SystemClock.new()
 	_ahead_of_ticks_ms = _clock.wall_ms() - _clock.ticks_ms()
+	_map = FakeMap.new(_pack.map)
 	_last_player = FakePlayer.new(_pack)
 
 
@@ -284,12 +287,16 @@ func _sign_in(request: Request) -> Answer:
 
 
 func _found_base(player: FakePlayer, request: Request) -> Answer:
-	if player.is_founded and request.key not in player.done_keys:
+	if request.key in player.done_keys:
+		return _show_base(CREATED, player.base)
+	# In this order, like the engine.
+	if _map.is_full():
+		return _refuse(CONFLICT, "MAP_FULL", "no room for another base")
+	if player.is_founded:
 		return _refuse(CONFLICT, "BASE_LIMIT_REACHED", "this account already has a base")
 
-	if not player.is_founded:
-		player.is_founded = true
-		player.base = player.base.founded_at(_now_ms())
+	player.is_founded = true
+	player.base = player.base.founded_at(_now_ms(), _map.world_id, _map.take_any())
 	player.done_keys.append(request.key)
 	return _show_base(CREATED, player.base)
 

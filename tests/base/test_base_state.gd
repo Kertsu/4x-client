@@ -136,6 +136,13 @@ func test_reads_a_base_without_research() -> void:
 	assert_eq(base.research_queues, 0)
 
 
+func test_knows_where_it_stands() -> void:
+	var base := BaseViews.state({"mapWorldId": "world-7", "position": {"x": 8, "y": 3}, "size": 3})
+
+	assert_eq(base.map_world_id, "world-7")
+	assert_eq(base.place, Rect2i(8, 3, 3, 3))
+
+
 func test_knows_when_the_next_job_ends() -> void:
 	var base := (
 		BaseViews

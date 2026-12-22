@@ -18,6 +18,9 @@ const NEVER_MS := 9_223_372_036_854_775_807
 var id: String
 ## When it was like this.
 var as_of_ms: int
+## The world whose map it stands on, and the tiles it stands on there.
+var map_world_id: String
+var place: Rect2i
 ## Jobs that may run at once. Training counts per building.
 var build_queues: int
 var training_queues: int
@@ -43,6 +46,10 @@ static func of(view: JsonRecord) -> BaseState:
 	var state := BaseState.new()
 	state.id = view.text("id")
 	state.as_of_ms = view.moment_ms("asOf")
+	state.map_world_id = view.text("mapWorldId")
+	var position := view.record("position")
+	var size := view.whole_number("size")
+	state.place = Rect2i(position.whole_number("x"), position.whole_number("y"), size, size)
 
 	var limits := view.record("queueLimits")
 	state.build_queues = limits.whole_number("build")

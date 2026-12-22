@@ -1,0 +1,16 @@
+{
+    "test_a_full_map_has_no_room_for_a_new_player": [
+        "POST /auth/sign-in {\"credential\":\"#1\",\"provider\":\"guest\"} -> 201",
+        "POST /bases key #2 -> 201 {\"_amounts\":{\"food\":100.0,\"gems\":5.0,\"planks\":0.0,\"wood\":300.0},\"_builds\":[],\"_items\":{},\"_levels\":{\"barracks\":[0],\"farm\":[1,0,0],\"hall\":[1],\"monument\":[0],\"sawmill\":[0,0],\"signpost\":[0],\"storehouse\":[0],\"watchtower\":[0,0],\"woodcutter\":[0]},\"_per_hour\":{\"food\":3600.0,\"gems\":0.0,\"planks\":0.0,\"wood\":0.0},\"_research\":{},\"_researches\":[],\"_storages\":{\"food\":1000.0,\"gems\":1e99999,\"planks\":500.0,\"wood\":1000.0},\"_trainings\":[],\"_units\":{},\"as_of_ms\":1767225600000,\"build_queues\":2,\"id\":\"#3\",\"map_world_id\":\"the world\",\"place\":[2,0,2,2],\"research_queues\":1,\"training_queues\":1}",
+        "POST /auth/refresh {\"refreshToken\":\"#4\"} -> 200",
+        "GET /bases/#3 -> 200 {\"_amounts\":{\"food\":100.0,\"gems\":5.0,\"planks\":0.0,\"wood\":300.0},\"_builds\":[],\"_items\":{},\"_levels\":{\"barracks\":[0],\"farm\":[1,0,0],\"hall\":[1],\"monument\":[0],\"sawmill\":[0,0],\"signpost\":[0],\"storehouse\":[0],\"watchtower\":[0,0],\"woodcutter\":[0]},\"_per_hour\":{\"food\":3600.0,\"gems\":0.0,\"planks\":0.0,\"wood\":0.0},\"_research\":{},\"_researches\":[],\"_storages\":{\"food\":1000.0,\"gems\":1e99999,\"planks\":500.0,\"wood\":1000.0},\"_trainings\":[],\"_units\":{},\"as_of_ms\":1767225600000,\"build_queues\":2,\"id\":\"#3\",\"map_world_id\":\"the world\",\"place\":[2,0,2,2],\"research_queues\":1,\"training_queues\":1}",
+        "player 2: POST /auth/sign-in {\"credential\":\"#5\",\"provider\":\"guest\"} -> 201",
+        "player 2: POST /bases key #6 -> 201 {\"_amounts\":{\"food\":100.0,\"gems\":5.0,\"planks\":0.0,\"wood\":300.0},\"_builds\":[],\"_items\":{},\"_levels\":{\"barracks\":[0],\"farm\":[1,0,0],\"hall\":[1],\"monument\":[0],\"sawmill\":[0,0],\"signpost\":[0],\"storehouse\":[0],\"watchtower\":[0,0],\"woodcutter\":[0]},\"_per_hour\":{\"food\":3600.0,\"gems\":0.0,\"planks\":0.0,\"wood\":0.0},\"_research\":{},\"_researches\":[],\"_storages\":{\"food\":1000.0,\"gems\":1e99999,\"planks\":500.0,\"wood\":1000.0},\"_trainings\":[],\"_units\":{},\"as_of_ms\":1767225600000,\"build_queues\":2,\"id\":\"#7\",\"map_world_id\":\"the world\",\"place\":[0,2,2,2],\"research_queues\":1,\"training_queues\":1}",
+        "player 3: POST /auth/sign-in {\"credential\":\"#8\",\"provider\":\"guest\"} -> 201",
+        "player 3: POST /bases key #9 -> 409 MAP_FULL, wait 0",
+        "player 3: GET /accounts/me/bases -> 200",
+        "player 3: POST /auth/refresh {\"refreshToken\":\"#10\"} -> 200",
+        "player 3: POST /bases key #9 -> 409 MAP_FULL, wait 0",
+        "player 3: GET /accounts/me/bases -> 200"
+    ]
+}

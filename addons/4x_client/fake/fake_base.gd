@@ -22,6 +22,9 @@ const SECONDS_PER_HOUR := 3600.0
 const RATE_PRECISION := 1e6
 
 var id := Uuid.random()
+## The world whose map it stands on, and the tile there where it starts.
+var world_id := ""
+var tile := Vector2i.ZERO
 var amounts: Dictionary[String, float] = {}
 ## By building and slot, like in the base view.
 var levels: Dictionary[String, PackedInt32Array] = {}
@@ -55,10 +58,12 @@ static func prepared(pack: Pack) -> FakeBase:
 	return base
 
 
-## This base with its time starting at `now_ms`. Jobs that were prepared and are over by then have
-## ended.
-func founded_at(now_ms: int) -> FakeBase:
+## This base at its place on the map, with its time starting at `now_ms`. Jobs that were prepared
+## and are over by then have ended.
+func founded_at(now_ms: int, on_world_id: String, at_tile: Vector2i) -> FakeBase:
 	var base := _copy()
+	base.world_id = on_world_id
+	base.tile = at_tile
 	base._as_of_ms = now_ms
 	return base.settled_to(now_ms)
 
@@ -173,6 +178,9 @@ func _to_exact_view() -> Dictionary:
 	return {
 		"id": id,
 		"asOf": IsoTime.from_unix_ms(_as_of_ms),
+		"mapWorldId": world_id,
+		"position": {"x": tile.x, "y": tile.y},
+		"size": _pack.map.base_size,
 		"resources": resources,
 		"buildings": buildings,
 		"buildQueue": builds.map(_build_to_view),
@@ -246,6 +254,8 @@ func _finished_research() -> Array[ResearchLevel]:
 func _copy() -> FakeBase:
 	var copy := FakeBase.new()
 	copy.id = id
+	copy.world_id = world_id
+	copy.tile = tile
 	copy.amounts = amounts.duplicate()
 	copy.levels = levels.duplicate()
 	copy.units = units.duplicate()

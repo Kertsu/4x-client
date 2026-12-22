@@ -24,7 +24,9 @@ func test_every_scenario_has_a_world_to_itself() -> void:
 	var bases: Array = (await _ask("/accounts/me/bases"))["bases"]
 	var world: Dictionary = bases[0]["world"]
 
-	var on_the_map: Array = (await _ask("/map?worldId=%s" % world["id"]))["bases"]
+	# This much shows both places for a base.
+	var path := "/map?worldId=%s&x=0&y=0&width=3&height=3" % world["id"]
+	var on_the_map: Array = (await _ask(path))["bases"]
 	assert_eq(on_the_map.size(), 1, "without the player from before")
 
 
