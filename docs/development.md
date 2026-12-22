@@ -7,10 +7,13 @@
 | Run one file of tests                 | `scripts/test.sh -gselect=test_courier.gd` |
 | Check format and lint                 | `scripts/check.sh`                         |
 | Put the format right                  | `scripts/check.sh --fix`                   |
-| Run the real engine for the sample    | `scripts/run_engine.sh ../4x-engine`       |
-| Play the scenarios on the real engine | `scripts/test_engine.sh ../4x-engine`      |
+| Get the real engine                   | `scripts/get_engine.sh ../pinned-engine`   |
+| Run the real engine for the sample    | `scripts/run_engine.sh ../pinned-engine`   |
+| Play the scenarios on the real engine | `scripts/test_engine.sh ../pinned-engine`  |
 
-You need Godot 4.7.2 as `godot`, or its path in `GODOT`, and [uv](https://docs.astral.sh/uv/) for the checks. The last two also need Node 24, Docker and a build of 4x-engine in that folder: `pnpm install && pnpm build`. They change nothing in it, and their database is gone when they end.
+You need Godot 4.7.2 as `godot`, or its path in `GODOT`, and [uv](https://docs.astral.sh/uv/) for the checks. The last three also need Node 24, pnpm and Docker.
+
+`scripts/get_engine.sh` gets the engine at the one commit that this version of the add-on is made for, and builds it. The other two also take a folder of your own with another version, after `pnpm install && pnpm build` in it. They change nothing in it, and their database is gone when they end.
 
 The tests use [GUT](https://github.com/bitwes/Gut). `scripts/test.sh` gets it the first time. To run tests from the editor, run that once and turn GUT on under Project Settings > Plugins.
 
@@ -31,11 +34,12 @@ It starts on the fake server. The buttons at the top put that in the states a pl
 
 `tests/scenarios/scenarios.gd` plays what a game can do, from the first start on, with nothing but orders and time. `scripts/test.sh` plays it on the fake server and `scripts/test_engine.sh` on the real engine.
 
-`engine_answers.json` has everything the engine answered. The fake has to answer the same, down to the last number, so a difference also shows on GitHub, where there is no engine to ask.
+`engine_answers.json` has everything the engine answered. The fake has to answer the same, down to the last number, so a difference also shows without an engine to ask.
 
-When the engine changes, or a scenario does:
+When a scenario changes, or the add-on moves on to a newer engine:
 
-1. `scripts/test_engine.sh ../4x-engine --record` writes down what the engine answers now.
-2. `scripts/test.sh` shows where the fake differs. Change the fake, not the file.
+1. For a newer engine, put its commit in `scripts/get_engine.sh` and in the add-on's [changelog](../addons/4x_client/CHANGELOG.md), and get it.
+2. `scripts/test_engine.sh ../pinned-engine --record` writes down what that engine answers.
+3. `scripts/test.sh` shows where the fake differs. Change the fake, not the file.
 
-GitHub Actions runs `scripts/check.sh` and `scripts/test.sh` on every pull request. It can't reach the private engine, so play the scenarios on the engine yourself when the client, the fake server or a scenario changes.
+GitHub Actions plays the scenarios on that same commit of the engine for every pull request. It gets the engine without signing in, so this works for as long as 4x-engine is public.
