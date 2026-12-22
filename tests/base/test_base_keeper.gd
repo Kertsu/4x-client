@@ -39,11 +39,56 @@ func test_does_not_take_a_job_of_another_size_for_the_one_just_ordered() -> void
 	assert_eq(told, ["ordered"])
 
 
+func test_tells_a_job_that_a_speed_up_ended_and_when_that_was() -> void:
+	var build := BaseViews.build("build", "hall", 2, 600)
+	keeper.adopt(_answer({"buildQueue": [build]}))
+	var ends: Array[int] = []
+	keeper.job_finished.connect(func(job: FourXJob) -> void: ends.append(job.ends_ms))
+	keeper.adopt(_answer({}))
+	keeper.adopt(_answer({}))
+
+	assert_eq(told, ["build"])
+	assert_eq(ends, [BaseViews.AS_OF_MS], "it doesn't end in the future")
+
+
+func test_tells_a_job_that_was_sped_up_once_at_its_new_end() -> void:
+	keeper.adopt(_answer({"buildQueue": [BaseViews.build("build", "hall", 2, 600)]}))
+	keeper.adopt(_answer({"buildQueue": [BaseViews.build("build", "hall", 2, 3)]}))
+	clock.advance(2.9)
+	assert_eq(told, [])
+
+	clock.advance(0.1)
+	assert_eq(told, ["build"])
+	clock.advance(600)
+	assert_eq(told, ["build"])
+
+
+## One had ended by itself while nobody was listening, and the speed-up ended the other after it.
+func test_tells_jobs_in_the_order_they_ended_also_when_one_was_sped_up() -> void:
+	var sped_up := BaseViews.build("sped up", "hall", 2, 600)
+	var ended := BaseViews.training("ended", "guard", 3, 20)
+	keeper.adopt(_answer({"buildQueue": [sped_up], "trainingQueue": [ended]}))
+	keeper.adopt(_answer({"asOf": "2027-01-15T08:00:30.000Z"}))
+
+	assert_eq(told, ["ended", "sped up"])
+
+
+func test_an_order_does_not_have_to_start_a_job() -> void:
+	keeper.adopt(_answer({}))
+	var results: Array[FourXResult] = []
+	@warning_ignore("missing_await")
+	_give_order(results, null)
+	connection.answer(200, BaseViews.EMPTY)
+
+	assert_true(results[0].ok)
+	assert_eq(told, [])
+
+
 func test_says_when_it_can_not_read_the_answer_to_an_order() -> void:
 	keeper.adopt(_answer({}))
 	var results: Array[FourXResult] = []
 	@warning_ignore("missing_await")
-	_give_order(results)
+	_give_order(results, FourXTraining.new("ordered", 0, "guard", 3))
 	connection.answer(201, {"id": "base-1", "shape": "round"})
 
 	assert_eq(results[0].reason, FourXResult.ANSWER_UNREADABLE)
@@ -56,10 +101,11 @@ func _note(job: FourXJob) -> void:
 
 
 func _answer(fields: Dictionary) -> Answer:
-	return Answer.of(200, JSON.stringify(fields.merged(BaseViews.EMPTY)))
+	var answer := Answer.of(200, JSON.stringify(fields.merged(BaseViews.EMPTY)))
+	answer.sent_ticks_ms = clock.ticks_ms()
+	answer.received_ticks_ms = clock.ticks_ms()
+	return answer
 
 
-func _give_order(results: Array[FourXResult]) -> void:
-	results.append(
-		await keeper.give_order("training", {}, FourXTraining.new("ordered", 0, "guard", 3))
-	)
+func _give_order(results: Array[FourXResult], job: FourXJob) -> void:
+	results.append(await keeper.give_order("training", {}, job))

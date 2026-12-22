@@ -86,8 +86,8 @@ func adopt(answer: Answer, ordered: FourXJob = null) -> String:
 	return ""
 
 
-## Gives an order on the base: a POST to `path` under it. `job` is what it starts.
-func give_order(path: String, body: Dictionary, job: FourXJob) -> FourXResult:
+## Gives an order on the base: a POST to `path` under it. `job` is what it starts, if it starts one.
+func give_order(path: String, body: Dictionary, job: FourXJob = null) -> FourXResult:
 	var request := Request.action("/bases/%s/%s" % [state.id, path], body)
 	var answer := await _courier.deliver(request)
 	if not answer.is_ok():
@@ -132,12 +132,17 @@ func _read_until_current() -> void:
 	_is_reading = false
 
 
-## Jobs the newer state doesn't have any more, so they ended before the server wrote it.
+## Jobs the newer state doesn't have any more, so they ended before the server wrote it. One that
+## should have run on was sped up.
 func _find_gone(newer: BaseState) -> Array[FourXJob]:
 	var listed := _ids_of(newer.jobs())
-	return state.jobs().filter(
+	var gone := state.jobs().filter(
 		func(job: FourXJob) -> bool: return job.id not in listed and job.id not in _told
 	)
+	for job: FourXJob in gone:
+		job.ends_ms = mini(job.ends_ms, newer.as_of_ms)
+
+	return gone
 
 
 ## Whether `ordered` is among the jobs that `newer` has and the current state doesn't. When the
