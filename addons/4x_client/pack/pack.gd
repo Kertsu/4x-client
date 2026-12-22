@@ -18,6 +18,8 @@ const UnitDefinition := preload("unit_definition.gd")
 const DEFAULT_QUEUES := 1
 const DEFAULT_DAY_START := 0
 const DEFAULT_WEEK_START := "monday"
+const DEFAULT_AVATAR := {"id": "default", "default": true}
+const DEFAULT_LONGEST_NAME := 16
 
 ## Why the pack can't be used. Empty for a good one.
 var problems: Array[String] = []
@@ -42,6 +44,11 @@ var day_starts_at_hour: int
 var week_starts_on: String
 ## Null for a pack without daily rewards.
 var daily_rewards: RewardLadder
+
+## What everybody looks like who hasn't chosen anything else.
+var default_avatar := ""
+## In letters.
+var longest_name: int
 
 ## What every world's map is like.
 var map: MapDefinition
@@ -82,6 +89,12 @@ func _init(source: PackSource) -> void:
 	var ladder: Variant = source.read_kind("signIn", problems)
 	if ladder != null:
 		daily_rewards = RewardLadder.new(JsonRecord.of(ladder, "signIn", problems))
+	var profile := _read_settings(source, "profile")
+	longest_name = profile.whole_number("nameMaxLength", DEFAULT_LONGEST_NAME)
+	for avatar: JsonRecord in profile.records("avatars", [DEFAULT_AVATAR]):
+		if not default_avatar and avatar.flag("default", false):
+			default_avatar = avatar.text("id")
+
 	var layout: Variant = source.read_kind("map", problems)
 	map = MapDefinition.new(
 		JsonRecord.of(layout if layout else MapDefinition.DEFAULT, "map", problems)

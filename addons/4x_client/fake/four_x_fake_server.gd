@@ -11,12 +11,15 @@ extends FourXConnection
 ## with a session that is still there doesn't count. Before anybody has signed in, they act on the
 ## next new player. The time and the connection, such as [method skip] and [member is_reachable],
 ## are the same for everybody.
+##
+## All of them stand on one map. [method add_player] puts somebody else there without a client.
 
 const BaseState := preload("../base/base_state.gd")
 const Clock := preload("../time/clock.gd")
 const Fact := preload("fact.gd")
 const FakeBase := preload("fake_base.gd")
 const FakeMap := preload("fake_map.gd")
+const FakeMapView := preload("fake_map_view.gd")
 const FakePlayer := preload("fake_player.gd")
 const FakeSessions := preload("fake_sessions.gd")
 const FakeStreak := preload("fake_streak.gd")
@@ -37,6 +40,9 @@ const FOUND := 200
 const BAD_REQUEST := 400
 const NOT_FOUND := 404
 const CONFLICT := 409
+
+## For [method add_player]: any place that is free.
+const ANYWHERE := FakeMap.NOWHERE
 
 ## What the engine asks a client to wait when it is busy.
 const BUSY_RETRY_AFTER := "2"
@@ -62,6 +68,7 @@ var _clock: Clock
 var _ahead_of_ticks_ms: int
 
 var _map: FakeMap
+var _map_view: FakeMapView
 var _sessions := FakeSessions.new()
 ## Everybody who has signed in, by their secret.
 var _players: Dictionary[String, FakePlayer] = {}
@@ -80,6 +87,7 @@ func _init(pack: PackSource, clock: Clock = null) -> void:
 	_clock = clock if clock else SystemClock.new()
 	_ahead_of_ticks_ms = _clock.wall_ms() - _clock.ticks_ms()
 	_map = FakeMap.new(_pack.map)
+	_map_view = FakeMapView.new(_pack, _map)
 	_last_player = FakePlayer.new(_pack)
 
 
@@ -186,6 +194,60 @@ func add_research(research_id: String, seconds: float) -> void:
 	)
 
 
+## Puts another player's base on the map, to see what a game shows of others, and gives its id. It
+## only stands there. For a player who does something, connect a second [FourXClient].
+##
+## Without a [param base_name] it has the one the engine gives a new base. [param tile] is any tile
+## of the place where it should stand. If that is taken or no place for a base, or the map is full,
+## nobody comes and the id is empty.
+func add_player(base_name: String = "", tile: Vector2i = ANYWHERE) -> String:
+	var place := FakeMap.NOWHERE
+	if tile != ANYWHERE:
+		place = _map.take_at(tile)
+	elif not _map.is_full():
+		place = _map.take_any()
+	if place == FakeMap.NOWHERE:
+		push_error("The fake server has no place for %s." % (base_name if base_name else "a base"))
+		return ""
+
+	var base_id := Uuid.random()
+	_map_view.add_base(base_id, place, base_name)
+	doorbell_rang.emit()
+	return base_id
+
+
+## Changes what the map shows of a player, by the id from [method add_player] or
+## [member FourXMapBase.id]. What is left out, they don't have.
+func set_profile(
+	base_id: String,
+	avatar: String,
+	frame: String = "",
+	motto: String = "",
+	alliance_tag: String = ""
+) -> void:
+	_map_view.set_profile(base_id, avatar, frame, motto, alliance_tag)
+	doorbell_rang.emit()
+
+
+## Lets a hostile army on the map be beaten, and be back in [param seconds].
+func beat_spawn(spawn_id: String, seconds: float) -> void:
+	_map_view.beat_spawn(spawn_id, _ms_in(seconds))
+	doorbell_rang.emit()
+
+
+## Leaves [param left] in a place to gather from. [param occupied_by] is the id of the base that is
+## gathering there, or empty.
+func set_node(node_id: String, left: float, occupied_by: String = "") -> void:
+	_map_view.set_node(node_id, left, occupied_by)
+	doorbell_rang.emit()
+
+
+## Empties a place to gather from. It is full again in [param seconds].
+func empty_node(node_id: String, seconds: float) -> void:
+	_map_view.empty_node(node_id, _ms_in(seconds))
+	doorbell_rang.emit()
+
+
 ## Moves the server's time on, as if the phone had been asleep for that long.
 func skip(seconds: float) -> void:
 	_ahead_of_ticks_ms += int(seconds * MS_PER_SECOND)
@@ -237,7 +299,12 @@ func _handle(request: Request) -> Answer:
 		return _sessions.refresh(refresh_token, _now_ms())
 
 	var refusal := _sessions.find_refusal(request.token, _now_ms())
-	return refusal if refusal else _handle_player(_sessions.get_player(request.token), request)
+	if refusal:
+		return refusal
+	if request.path.begins_with("/map?"):
+		return _map_view.answer(request.path.get_slice("?", 1), _now_ms())
+
+	return _handle_player(_sessions.get_player(request.token), request)
 
 
 func _handle_player(player: FakePlayer, request: Request) -> Answer:
@@ -297,6 +364,7 @@ func _found_base(player: FakePlayer, request: Request) -> Answer:
 
 	player.is_founded = true
 	player.base = player.base.founded_at(_now_ms(), _map.world_id, _map.take_any())
+	_map_view.add_base(player.base.id, player.base.tile)
 	player.done_keys.append(request.key)
 	return _show_base(CREATED, player.base)
 

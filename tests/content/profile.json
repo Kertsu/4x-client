@@ -1,0 +1,5 @@
+{
+    "avatars": [{ "id": "plain" }, { "id": "first", "default": true }, { "id": "second", "default": true }],
+    "nameMaxLength": 12,
+    "mottoMaxLength": 40
+}

@@ -231,6 +231,16 @@ func test_says_what_is_wrong_with_a_map() -> void:
 	assert_eq(problems, ["map.height should be a number"])
 
 
+func test_knows_how_everybody_starts_to_look() -> void:
+	var pack := Pack.new(PackInMemory.new(GOOD))
+	assert_eq([pack.default_avatar, pack.longest_name], ["default", 16])
+
+	var avatars := [{"id": "a"}, {"id": "b", "default": true}, {"id": "c", "default": true}]
+	var kinds := GOOD.merged({"profile": {"avatars": avatars, "nameMaxLength": 12}})
+	pack = Pack.new(PackInMemory.new(kinds))
+	assert_eq([pack.default_avatar, pack.longest_name], ["b", 12])
+
+
 func test_skips_what_it_does_not_know() -> void:
 	var kinds := GOOD.duplicate(true)
 	kinds["commanders"] = [{"id": "first"}]
