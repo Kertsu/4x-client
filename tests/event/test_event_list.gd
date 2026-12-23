@@ -41,6 +41,25 @@ func test_an_event_without_time_to_claim_is_gone_when_it_ends() -> void:
 	assert_eq(_state_at(list, _ms(END)), [])
 
 
+func test_says_which_rewards_wait() -> void:
+	var got := _tier(5, true).merged({"claimed": true}, true)
+	var event := _only(_view({"tiers": [got, _tier(10, true), _tier(25, false)]}), BEGIN)
+
+	assert_eq(event.tiers.map(func(tier: FourXEventTier) -> int: return tier.index), [0, 1, 2])
+	assert_eq(_flags(event, "is_claimed"), [true, false, false])
+	assert_eq(_flags(event, "is_waiting"), [false, true, false])
+	assert_eq(IsoTime.from_unix_ms(event.closes_ms), CLOSE)
+
+
+func test_rewards_wait_until_their_event_closes() -> void:
+	var sooner := {"claimEndsAt": END, "tiers": [_tier(10, true), _tier(20, true)]}
+	var list := _list([_view(sooner), _view({"tiers": [_tier(10, true), _tier(20, false)]})])
+	assert_eq(list.waiting_at(_ms(END) - 1), 3)
+	assert_eq(list.waiting_at(_ms(END)), 1)
+	assert_eq(list.waiting_at(_ms(CLOSE) - 1), 1)
+	assert_eq(list.waiting_at(_ms(CLOSE)), 0)
+
+
 ## The answer was on its way for a moment, or the client knows it since a while.
 func test_the_times_count_and_not_the_state_in_the_answer() -> void:
 	assert_eq(_only(_view({"state": "upcoming"}), BEGIN).state, FourXEvent.ACTIVE)
@@ -111,6 +130,10 @@ func _state_at(list: EventList, now_ms: int) -> Array:
 		return []
 
 	return [events[0].state, IsoTime.from_unix_ms(events[0].changes_ms)]
+
+
+func _flags(event: FourXEvent, flag: String) -> Array:
+	return event.tiers.map(func(tier: FourXEventTier) -> bool: return tier.get(flag))
 
 
 func _base(hall_level: int) -> BaseState:

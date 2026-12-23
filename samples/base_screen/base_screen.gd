@@ -7,6 +7,7 @@ extends Control
 const AccountRow := preload("account_row.gd")
 const BuildingRow := preload("building_row.gd")
 const DailyRewardRow := preload("daily_reward_row.gd")
+const EventRewards := preload("event_rewards.gd")
 const Inbox := preload("inbox.gd")
 const ItemRow := preload("item_row.gd")
 const OrderRow := preload("order_row.gd")
@@ -33,6 +34,7 @@ var _vip_row: VipRow
 var _daily_reward_row: DailyRewardRow
 var _quest_list: QuestList
 var _store_list: StoreList
+var _event_rewards: EventRewards
 var _inbox: Inbox
 var _account_row: AccountRow
 var _news: PackedStringArray = []
@@ -51,6 +53,7 @@ var _is_account_gone := false
 @onready var _role: Container = %Role
 @onready var _store: Container = %Store
 @onready var _events: Label = %Events
+@onready var _event_claims: Container = %EventClaims
 @onready var _jobs: Label = %Jobs
 @onready var _items: Container = %Items
 @onready var _buildings: Container = %Buildings
@@ -201,6 +204,9 @@ func _add_rows() -> void:
 	_store_list = StoreList.new(_client)
 	_store_list.told.connect(_tell)
 	_store.add_child(_store_list)
+	_event_rewards = EventRewards.new(_client)
+	_event_rewards.told.connect(_tell)
+	_event_claims.add_child(_event_rewards)
 
 	_inbox = Inbox.new(_client)
 	_inbox.told.connect(_tell)
@@ -242,6 +248,7 @@ func _clear_rows() -> void:
 		_daily_reward_row.queue_free()
 		_quest_list.queue_free()
 		_store_list.queue_free()
+		_event_rewards.queue_free()
 		_inbox.queue_free()
 		_account_row.queue_free()
 	_resource_labels.clear()
@@ -250,6 +257,7 @@ func _clear_rows() -> void:
 	_daily_reward_row = null
 	_quest_list = null
 	_store_list = null
+	_event_rewards = null
 	_inbox = null
 	_account_row = null
 
@@ -268,6 +276,7 @@ func _redraw() -> void:
 		_daily_reward_row.redraw()
 		_quest_list.redraw()
 		_store_list.redraw()
+		_event_rewards.redraw()
 		_inbox.redraw()
 		_account_row.redraw()
 	for row: OrderRow in _rows:

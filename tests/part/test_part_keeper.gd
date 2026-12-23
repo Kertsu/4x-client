@@ -97,6 +97,33 @@ func test_all_of_it_can_be_made_old_in_one_call() -> void:
 	assert_eq(_sent(), ["one", "other", "one", "other"])
 
 
+func test_is_outdated_until_an_answer_that_left_after_what_happened() -> void:
+	var passing := keeper.keep("passing", _count_for_a_while)
+	var before_it: Array[bool] = []
+	var note := func(_state: Count) -> void: before_it.append(passing.is_outdated())
+	passing.taken.connect(note)
+	keeper.start(base)
+	_ask([passing])
+	connection.answer(200, {"count": 1})
+	clock.advance(20)
+	_ask([passing])
+	assert_false(passing.is_outdated(), "its age alone doesn't count")
+
+	clock.advance(1)
+	keeper.outdate()
+	connection.answer(200, {"count": 2})
+	assert_true(passing.is_outdated(), "this one left before it")
+	connection.answer(200, {"count": 3})
+	assert_false(passing.is_outdated())
+	assert_eq(before_it, [false, true, true])
+
+	keeper.outdate()
+	keeper.stop()
+	assert_false(passing.is_outdated())
+	# It holds what it listens to, so neither would ever go.
+	passing.taken.disconnect(note)
+
+
 func test_an_answer_can_be_added_while_signed_in() -> void:
 	keeper.start(base)
 	var late := keeper.keep("late", _count)

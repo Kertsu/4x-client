@@ -472,16 +472,26 @@ for event in Client.events.all():            # the one that begins first at the 
 	for missing in event.missing:              # what to reach before anything scores
 		show_missing(missing)
 	for tier in event.tiers:
-		add_tier(tier.points, tier.reward, tier.is_reached)
+		add_tier(tier.points, tier.reward, tier.is_reached, tier.is_claimed)
+		if tier.is_waiting:
+			add_claim_button(event.id, tier.index, Client.events.time_to_claim(event))
+
+show_badge(Client.events.waiting())          # how many rewards can be claimed now
+
+var claim := await Client.events.claim(event_id, tier_index)
+if claim.ok:
+	show_reward(claim.reward)                  # what the base really got
 ```
 
-- **States.** `state` is `FourXEvent.UPCOMING`, `ACTIVE` or `ENDED`. An event that has ended still pays for a while, and is gone from `all()` after that. One that leaves no time to claim is never `ENDED`: it is gone as soon as it ends, so don't wait for that state to show a result. `time_left()` is the time until the next of these changes. They come at the right moment for a screen that keeps asking, also without a connection. After a sleep, the first answer of the server brings the time up to date. No signal tells about them.
+- **States.** `state` is `FourXEvent.UPCOMING`, `ACTIVE` or `ENDED`. The rewards of an event that has ended can still be claimed for a while, and then it is gone from `all()`. One that leaves no time to claim is never `ENDED`: it is gone as soon as it ends, so don't wait for that state to show a result. `time_left()` is the time until the next of these changes. They come at the right moment for a screen that keeps asking, also without a connection. After a sleep, the first answer of the server brings the time up to date. No signal tells about them.
 - **How to score** is for the game to say, by `template_id`. The client doesn't know the rules of an event.
 - **The server counts,** so points are right a moment after an order, a job that ended or a march that arrived. Until that answer is in, they show what was true before.
 - **New events come without a word.** While a screen asks, the client reads them once a minute, so one that the operator has just added shows by then. Those of a schedule are there from a day before they begin.
 - **One template can run several times,** also at the same time. `id` tells the runs apart, so remember by it which one a player has open.
 - **After an update** the server can have an event that the game has no name for yet. The game's own `events.json` plays no part in it.
-- **Rewards.** The client can't claim them yet. What was reached and not claimed, the server pays by itself when the event is gone, and the base has it with its next read. A [report](#reports) says what it was.
+- **Rewards.** Each tier can be claimed once, as soon as it is reached, also while the event still runs. `time_to_claim()` says until when. `waiting()` goes down by itself when an event is gone, also without a connection.
+- **What nobody claimed, the server pays** when the event is gone: all of it at once, and as much as the stores have room for at that moment. The base has it a moment later, within 5 seconds, and `base_changed` comes. A [report](#reports) says what it was. The client knows that something was left to pay from the last time a screen asked for the events since signing in. So ask `waiting()` on the main screen. For an event that nobody has asked about, and for what the player's alliance has reached, the base has the payment with its next read.
+- **A refused claim is no error to keep on the screen.** The server counts, so it can know more or less than the last answer. When the result comes, the part has been read again, so draw what it says now. A claim in the last moment can come too late and give `EVENT_CLOSED`. Then the server has paid the reward by itself, and the base has it already.
 
 ## Reports
 
@@ -719,7 +729,7 @@ Besides:
 - Tell how a march went that the server forgot before the client could read it. The server keeps the last five that came home, and drops the oldest when a new one leaves. Both signals still come, with an empty `outcome`. Its [report](#reports) has it.
 - Items other than crates of resources, speed-ups, perks, VIP points and what unlocks a picture or a frame. See [above](#use-items).
 - Say what the base has in all from its buildings, research, role, perks and VIP level, such as how strong its units are or how fast they gather. The server counts it. The client only says [what each of them gives](#what-a-level-gives).
-- Claim the rewards of a timed event, or show anything of an alliance in one, or a ranking.
+- Show or claim what an alliance reaches in a timed event, or show a ranking.
 - Sign out on every phone without deleting anything, or tell Apple that an account made with Sign in with Apple is gone. There are only guests so far.
 - Buy with real money.
 - Keep the player's secret safe enough for a released game, or take the player along to a new phone. See [installing](installing.md#in-the-game).

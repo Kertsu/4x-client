@@ -16,7 +16,8 @@ const PURCHASE := "store.purchased"
 ## and [code]steps[/code].
 const QUEST := "quest.rewarded"
 ## A timed event is gone, and the server paid what was reached and not claimed:
-## [code]eventId[/code], [code]templateId[/code] and [code]tiers[/code].
+## [code]eventId[/code], [code]templateId[/code], the player's [code]points[/code] and the
+## [code]tiers[/code], where the first one is 0.
 const EVENT := "event.rewarded"
 ## The player reached a VIP level: [code]level[/code], the [code]previousLevel[/code], and the
 ## [code]points[/code] they had then. See [signal FourXVip.level_reached].

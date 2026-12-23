@@ -81,9 +81,10 @@ var _recounts_ms: Array[int] = []
 
 ## When the server may pay something into the base by itself, such as at the end of a day:
 ## `func(after_ms: int) -> int` gives the first such moment after another. The base doesn't say it.
+## It can give another one at any time, so it is asked whenever the alarm is set.
 var _next_payment: Callable
-## The first such moment that the base in `state` doesn't have yet.
-var _payment_ms := BaseState.NEVER_MS
+## Whether the base is being read because of such a moment.
+var _is_payment_awaited := false
 
 
 ## Something to tell, and when it happened.
@@ -152,8 +153,7 @@ func _learn(answer: Answer, ordered: FourXTimed, ended: Array[FourXTimed]) -> St
 	# A job that takes no time has ended at the very moment the answer is from.
 	_checked_ms = newer.as_of_ms - 1
 	_limit_read_ms = maxi(newer.next_limit_ms(), _earliest_limit_read_ms)
-	if _next_payment:
-		_payment_ms = _next_payment.call(newer.as_of_ms)
+	_is_payment_awaited = false
 	return ""
 
 
@@ -343,7 +343,7 @@ func _set_alarm() -> void:
 	if _is_stopped:
 		return
 
-	var next_ms := mini(state.next_end_after(_checked_ms), mini(_limit_read_ms, _payment_ms))
+	var next_ms := mini(state.next_end_after(_checked_ms), mini(_limit_read_ms, _next_payment_ms()))
 	next_ms = mini(next_ms, state.next_move_after(_checked_ms))
 	for recount_ms: int in _recounts_ms:
 		next_ms = mini(next_ms, recount_ms)
@@ -358,7 +358,7 @@ func _on_alarm() -> void:
 	var has_march_moved := state.next_move_after(_checked_ms) <= now
 	var has_ended := state.next_end_after(_checked_ms) <= now or has_march_moved
 	var has_reached_limit := _limit_read_ms <= now
-	var is_paid := _payment_ms <= now
+	var is_paid := _next_payment_ms() <= now
 	var has_recount := _recounts_ms.any(func(moment_ms: int) -> bool: return moment_ms <= now)
 	var has_slept := _awake.has_jumped()
 	_checked_ms = now
@@ -370,7 +370,7 @@ func _on_alarm() -> void:
 		_recounts_ms = _recounts_ms.filter(func(moment_ms: int) -> bool: return moment_ms > now)
 		moved_on.emit()
 	if is_paid:
-		_payment_ms = BaseState.NEVER_MS
+		_is_payment_awaited = true
 	if has_slept:
 		_awake = Stopwatch.new(_clock)
 
@@ -383,6 +383,14 @@ func _on_alarm() -> void:
 		_set_alarm()
 	if has_ended or has_reached_limit or is_paid or has_slept:
 		read_again()
+
+
+## The first payment that the base in `state` doesn't have yet.
+func _next_payment_ms() -> int:
+	if not _next_payment or _is_payment_awaited:
+		return BaseState.NEVER_MS
+
+	return _next_payment.call(state.as_of_ms)
 
 
 ## Only for the last of them: a server that counts it by then also counts those before it.

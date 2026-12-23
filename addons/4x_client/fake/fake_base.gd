@@ -58,6 +58,8 @@ var streak: FakeStreak
 var quests: FakeQuests
 ## By the id of the event, for those in which it has scored.
 var event_points: Dictionary[String, int] = {}
+## The tiers it has claimed, by the id of the event.
+var event_claims: Dictionary[String, Array] = {}
 ## By offer, for those that were bought.
 var purchases: Dictionary[String, FakeStore.Purchases] = {}
 var reports := FakeReports.new()
@@ -141,6 +143,9 @@ func _events_until(now_ms: int) -> Array[Event]:
 			events.append(Event.new(march.arrives_ms, _arrive.bind(march)))
 		if not march.is_home:
 			events.append(Event.new(march.returns_ms, _bring_home.bind(march)))
+	# Last, because what else happens at the same moment comes before it.
+	for run: FakeEvents.Run in _timed_events.closing(self, _as_of_ms, now_ms):
+		events.append(Event.new(run.closes_ms(), _timed_events.close.bind(self, run)))
 
 	events = events.filter(func(event: Event) -> bool: return event.at_ms <= now_ms)
 	var listed := events.duplicate()
@@ -449,6 +454,7 @@ func _copy() -> FakeBase:
 	copy.streak = streak
 	copy.quests = quests.copy()
 	copy.event_points = event_points.duplicate()
+	copy.event_claims = event_claims.duplicate()
 	copy.purchases = purchases.duplicate()
 	copy.reports = reports.copy()
 	copy._pack = _pack

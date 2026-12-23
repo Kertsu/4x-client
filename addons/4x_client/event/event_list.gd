@@ -31,3 +31,12 @@ func events_at(base: BaseState, now_ms: int) -> Array[FourXEvent]:
 		if now_ms < window.closes_ms:
 			events.append(window.to_event(base, now_ms))
 	return events
+
+
+## How many rewards can be claimed at `now_ms`.
+func waiting_at(now_ms: int) -> int:
+	var count := 0
+	for window: EventWindow in windows:
+		if now_ms < window.closes_ms:
+			count += window.waiting()
+	return count

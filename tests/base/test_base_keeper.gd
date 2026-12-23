@@ -315,6 +315,23 @@ func test_reads_the_base_again_when_the_server_may_have_paid() -> void:
 	assert_eq(connection.sent.size(), 2)
 
 
+## The moment gets known, or changes, long after the base was read.
+func test_a_payment_that_gets_known_later_counts() -> void:
+	var known: Array[int] = [BaseKeeper.BaseState.NEVER_MS]
+	var next := func(after_ms: int) -> int:
+		return known[0] if known[0] > after_ms else BaseKeeper.BaseState.NEVER_MS
+	keeper = BaseKeeper.new(Courier.new(connection, clock), clock, next)
+	keeper.adopt(_answer({}))
+	clock.advance(10)
+	known[0] = BaseViews.AS_OF_MS + 30_000
+	clock.advance(19.9)
+	assert_eq(connection.sent.size(), 0)
+	clock.advance(0.1)
+	assert_eq(connection.sent.size(), 1)
+	clock.advance(20)
+	assert_eq(connection.sent.size(), 1, "it waits for the answer")
+
+
 ## Another server answers, and there it is still a second before the end of the day.
 func test_reads_once_more_when_the_answer_is_from_before_the_payment() -> void:
 	_keep_with_payments_every(60)

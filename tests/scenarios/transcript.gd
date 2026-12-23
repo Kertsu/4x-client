@@ -161,6 +161,9 @@ static func _take(request: Request, content: JsonRecord) -> Object:
 			return FourXReward.of(content)
 		return DailyRewardStatus.of(content, 0, 0)
 
+	if "/events/" in request.path:
+		return FourXReward.of(content)
+
 	if "/quests" in request.path:
 		if request.is_action():
 			return FourXReward.of(content)
