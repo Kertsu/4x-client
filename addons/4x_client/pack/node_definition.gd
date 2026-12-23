@@ -11,6 +11,10 @@ var resource_id: String
 var level: int
 ## What it holds when it is full.
 var amount: float
+## How much of it a march gathers in an hour, before anything makes it faster.
+var rate_per_hour: float
+## How long an empty one takes until it is full again.
+var respawn_seconds: int
 
 
 func _init(entry: JsonRecord) -> void:
@@ -19,3 +23,5 @@ func _init(entry: JsonRecord) -> void:
 	resource_id = entry.text("resource")
 	level = entry.whole_number("level", DEFAULT_LEVEL)
 	amount = entry.number("amount")
+	rate_per_hour = entry.number("ratePerHour")
+	respawn_seconds = entry.whole_number("respawnSeconds")

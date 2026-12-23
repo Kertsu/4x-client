@@ -60,7 +60,7 @@ func test_says_what_was_tapped() -> void:
 
 func test_sends_an_army_and_says_how_it_went() -> void:
 	var spawn := _nearest_army()
-	_look_at(spawn)
+	_look_at(spawn.tile)
 	assert_string_contains(_text_of("%Missing"), "30 guards at home")
 	assert_string_contains(_text_of("%Missing"), "Missing: nothing")
 	_press("Send guards")
@@ -85,6 +85,41 @@ func test_sends_an_army_and_says_how_it_went() -> void:
 	assert_true(_text_of("%Reports").begins_with(report))
 
 
+func test_sends_guards_to_gather_and_calls_them_back() -> void:
+	var node := await _find_node()
+	_look_at(node.tile)
+	assert_string_contains(_text_of("%Missing"), "can carry 100")
+	assert_string_contains(_text_of("%Missing"), "Missing: nothing")
+	_press("Send guards")
+	await _until(func() -> bool: return not _march_texts().is_empty())
+	assert_string_contains(_march_texts()[0], "%s: there in" % node.id)
+
+	# Half a second more, or the guards would be there a moment after this.
+	_skip(map.client.marches.travel_seconds(node.tile) + 0.5)
+	await _until(func() -> bool: return _march_texts()[0].contains("gathering, has"))
+	await _until(func() -> bool: return _text_of("%News") == "%s: gathering" % node.id)
+	await _until(func() -> bool: return _text_of("%Details").contains("Your guards are gathering"))
+	_skip(30)
+	await _until(func() -> bool: return _march_texts()[0].contains("has 3"))
+	_press("Call back")
+	await _until(func() -> bool: return _text_of("%News").contains("on the way home with"))
+	assert_string_contains(_march_texts()[0], "back in")
+	await _until(func() -> bool: return _text_of("%Details").contains("Nobody is there"))
+	_skip(map.client.marches.travel_seconds(node.tile))
+	await _until(func() -> bool: return _text_of("%News").contains("gathered, back home with"))
+	assert_eq(_march_texts(), [])
+
+
+func test_sends_a_formation_to_gather() -> void:
+	_press("Save guards")
+	await _until(func() -> bool: return _text_of("%News") == "Saved")
+	var node := await _find_node()
+	_look_at(node.tile)
+	_press("Send formation")
+	await _until(func() -> bool: return not _march_texts().is_empty())
+	assert_string_contains(_march_texts()[0], "%s: there in" % node.id)
+
+
 func test_saves_a_formation_and_sends_it() -> void:
 	assert_eq(_formation_texts(), ["Formation 1: nothing saved", "Formation 2: nothing saved"])
 	var guards: SpinBox = screen.get_node("%Guards")
@@ -95,7 +130,7 @@ func test_saves_a_formation_and_sends_it() -> void:
 	assert_eq(_formation_texts()[0], expected)
 
 	var spawn := _nearest_army()
-	_look_at(spawn)
+	_look_at(spawn.tile)
 	_press("Send formation")
 	await _until(func() -> bool: return not _march_texts().is_empty())
 	assert_string_contains(_march_texts()[0], '{ "guard": 30 } to %s: there in' % spawn.id)
@@ -134,7 +169,7 @@ func test_says_who_was_only_wounded() -> void:
 
 
 func test_calls_an_army_back() -> void:
-	_look_at(_nearest_army())
+	_look_at(_nearest_army().tile)
 	_press("Send guards")
 	await _until(func() -> bool: return not _march_texts().is_empty())
 	_press("Call back")
@@ -146,7 +181,7 @@ func test_says_which_army_only_a_rally_can_fight() -> void:
 	await _go_to_the_middle()
 	for spawn: FourXMapSpawn in map.client.map.spawns_in(map.area()):
 		if spawn.is_rally_only:
-			_look_at(spawn)
+			_look_at(spawn.tile)
 	assert_string_contains(_text_of("%Details"), "Only a rally can fight it")
 	assert_string_contains(_text_of("%Missing"), "RALLY_REQUIRED")
 	_press("Send guards")
@@ -172,8 +207,16 @@ func _nearest_army() -> FourXMapSpawn:
 	return nearest
 
 
-func _look_at(spawn: FourXMapSpawn) -> void:
-	map.go_to(Rect2i(spawn.tile, Vector2i.ONE))
+## A place to gather from. Near the base there may be none.
+func _find_node() -> FourXMapNode:
+	await _go_to_the_middle()
+	var nodes := map.client.map.nodes_in(map.area())
+	assert_gt(nodes.size(), 0)
+	return nodes[0]
+
+
+func _look_at(tile: Vector2i) -> void:
+	map.go_to(Rect2i(tile, Vector2i.ONE))
 	_click(map.size / 2.0)
 
 

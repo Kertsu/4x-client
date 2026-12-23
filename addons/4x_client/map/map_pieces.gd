@@ -60,8 +60,9 @@ var _distances: Dictionary[Vector2i, float] = {}
 ## The middle of the last question, in tiles.
 var _middle := Vector2.ZERO
 
-## The marches of the player that have arrived and were dealt with, by their id.
-var _arrived: Array[String] = []
+## How often each march of the player has changed what is at its target, by its id. Every change up
+## to here was dealt with.
+var _changes: Dictionary[String, int] = {}
 
 ## The piece that was read last. Its read may still be under way.
 var _last_read: KeptAnswer
@@ -115,14 +116,18 @@ func find(piece: Vector2i) -> MapPiece:
 	return _kept[piece].find_state() if piece in _kept else null
 
 
-## A march of the player that arrived has changed what is there. Everything else is still true. It
-## goes by what the server says, because one that is a little behind would still show the old army.
+## A march of the player that arrived has changed what is there, and one that gathered has done so
+## again when it left. Everything else is still true. It goes by what the server says, because one
+## that is a little behind would still show the old army.
 func _outdate_targets(base: BaseState) -> void:
 	for march: FourXMarch in base.marches():
-		if not march.has_arrived() or march.id in _arrived:
+		var changes := int(march.has_arrived()) + int(march.outcome == FourXMarch.GATHERED)
+		if changes <= _changes.get(march.id, 0):
 			continue
-		_arrived = _arrived.filter(func(id: String) -> bool: return base.find_march(id) != null)
-		_arrived.append(march.id)
+		for id: String in _changes.keys():
+			if not base.find_march(id):
+				_changes.erase(id)
+		_changes[march.id] = changes
 
 		var piece := march.tile / _grid.side
 		if piece in _kept:

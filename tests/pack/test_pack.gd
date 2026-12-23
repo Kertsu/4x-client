@@ -217,6 +217,7 @@ func test_knows_what_is_on_the_map() -> void:
 	var spawn := {"id": "den", "encounterId": "wolves", "level": 2, "x": 3, "y": 4}
 	spawn["respawnSeconds"] = 90
 	var node := {"id": "meadow", "resource": "food", "amount": 7.5, "x": 5, "y": 6}
+	node.merge({"ratePerHour": 12.5, "respawnSeconds": 45})
 	var layout := {
 		"width": 20,
 		"height": 30,
@@ -242,6 +243,8 @@ func test_knows_what_is_on_the_map() -> void:
 	assert_eq(pack.map.spawns["den"].respawn_seconds, 90)
 	assert_eq(pack.map.nodes["meadow"].tile, Vector2i(5, 6))
 	assert_eq(pack.map.nodes["meadow"].amount, 7.5)
+	assert_eq(pack.map.nodes["meadow"].rate_per_hour, 12.5)
+	assert_eq(pack.map.nodes["meadow"].respawn_seconds, 45)
 	assert_eq(pack.map.nodes["meadow"].level, 1)
 	assert_eq(pack.map.nodes["field"].level, 4)
 

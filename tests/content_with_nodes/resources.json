@@ -1,0 +1,4 @@
+[
+    { "id": "food", "starting": 500, "defaultStorage": 600 },
+    { "id": "wood", "starting": 5, "defaultStorage": 100 }
+]

@@ -21,6 +21,7 @@ The first version. Played through against 4x-engine at commit `3e162cd`.
 - Use perks, one at a time: ask which ones are running and for how long, what they give, and which one the next would end. The queues they give count until the moment they end.
 - Ask for the offers of the store, what they cost and give, how many are left, when they begin, end and start over and what is missing for them, and buy them with `client.store`.
 - Send units against the hostile armies on the map with `client.marches`, see where they are, call them back, and hear how the fight went and when they are home. The map says which armies only a rally can fight.
+- Send units to the places on the map to gather there with `client.marches`: ask what an army can carry and about how much it has by now, call it back early, and hear when it leaves with its load and when that is in the base.
 - Save line-ups for marches with `client.formations`, one for every march that may be out at once, and ask what of them is at home, to send that with `client.marches`.
 - Let formations guard the base while the player is away, and ask who would defend it right now, with `client.formations`.
 - Ask how many units of each kind lie wounded in the hospital and how many it holds. The report of a march says who of the fallen was only wounded.

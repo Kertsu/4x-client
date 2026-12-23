@@ -100,7 +100,7 @@ var quests: FourXQuests
 var map: FourXMap
 ## What the player can buy for resources and items.
 var store: FourXStore
-## What the base has sent out: marches against the hostile armies on the map.
+## What the base has sent out: marches against the hostile armies on the map, and to gather there.
 var marches: FourXMarches
 ## The line-ups that the player has saved for marches, and which of them guard the base.
 var formations: FourXFormations
@@ -185,7 +185,7 @@ func _init(
 	# These orders can give VIP points, and an item does in `use_item`. No other one does.
 	daily_reward_keeper.ordered.connect(_vip_standing.read_again)
 	store_keeper.ordered.connect(_vip_standing.read_again)
-	marches = FourXMarches.new(_new_part_keeper(), _pack)
+	marches = FourXMarches.new(_new_part_keeper(), _pack, _vip_standing)
 	formations = FourXFormations.new(_new_part_keeper(), _pack)
 	var events_keeper := _new_part_keeper()
 	_event_standing = EventStanding.new(events_keeper)

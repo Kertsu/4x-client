@@ -3,26 +3,37 @@ extends RefCounted
 
 const FakeMarch := preload("fake_march.gd")
 const Fight := preload("fight.gd")
+const Gathering := preload("../march/gathering.gd")
 const IsoTime := preload("../shared/iso_time.gd")
+const NodeDefinition := preload("../pack/node_definition.gd")
 const SpawnDefinition := preload("../pack/spawn_definition.gd")
 const Uuid := preload("../shared/uuid.gd")
 
 const NO_TARGET := "no-target"
+const OCCUPIED := "occupied"
+const GATHERED := "gathered"
 const RECALLED := "recalled"
 const FOUGHT := "fought"
 
 var id := Uuid.random()
+## Where it goes. One of the two is null.
 var spawn: SpawnDefinition
+var node: NodeDefinition
 var army: Dictionary[String, int] = {}
 ## What makes the army stronger. It is taken when the march leaves.
 var modifiers: Array[FourXModifier]
+## The same for how it gathers. Null for a march to a hostile army.
+var gathering: Gathering
 var started_ms: int
 var arrives_ms: int
+## Until a march has left its node, this is as if it did so when the node lets it go.
 var returns_ms: int
-## `FOUGHT`, `NO_TARGET` or `RECALLED`. Empty until it is known.
+## `FOUGHT`, `GATHERED`, `OCCUPIED`, `NO_TARGET` or `RECALLED`. Empty until it is known.
 var outcome := ""
 ## Null for a march that didn't fight.
 var fight: Fight
+## What it took from its node.
+var gathered := 0
 var is_home := false
 
 
@@ -40,17 +51,42 @@ func _init(target: SpawnDefinition, units: Dictionary[String, int]) -> void:
 		army[unit_id] = units[unit_id]
 
 
+static func to_node(target: NodeDefinition, units: Dictionary[String, int]) -> FakeMarch:
+	var made := FakeMarch.new(null, units)
+	made.node = target
+	return made
+
+
 func copy() -> FakeMarch:
 	var made := FakeMarch.new(spawn, army)
 	made.id = id
+	made.node = node
 	made.modifiers = modifiers
+	made.gathering = gathering
 	made.started_ms = started_ms
 	made.arrives_ms = arrives_ms
 	made.returns_ms = returns_ms
 	made.outcome = outcome
 	made.fight = fight
+	made.gathered = gathered
 	made.is_home = is_home
 	return made
+
+
+func tile() -> Vector2i:
+	return node.tile if node else spawn.tile
+
+
+## What it took from its node, by the id of the resource. Empty when that is nothing.
+func haul() -> Dictionary[String, float]:
+	var amounts: Dictionary[String, float] = {}
+	if gathered > 0:
+		amounts[node.resource_id] = gathered
+	return amounts
+
+
+func is_gathering(now_ms: int) -> bool:
+	return node != null and not outcome and now_ms >= arrives_ms
 
 
 func has_won() -> bool:
@@ -77,15 +113,14 @@ func to_view(now_ms: int) -> Dictionary:
 	var phase := FourXMarch.HOME
 	if now_ms < arrives_ms:
 		phase = FourXMarch.OUTBOUND
+	elif is_gathering(now_ms):
+		phase = FourXMarch.GATHERING
 	elif now_ms < returns_ms:
 		phase = FourXMarch.RETURNING
 
-	return {
+	var view := {
 		"id": id,
-		"spawnId": spawn.id,
-		"encounterId": spawn.encounter_id,
-		"level": spawn.level,
-		"target": {"x": spawn.tile.x, "y": spawn.tile.y},
+		"target": {"x": tile().x, "y": tile().y},
 		"army": army,
 		"phase": phase,
 		"startedAt": IsoTime.from_unix_ms(started_ms),
@@ -93,6 +128,7 @@ func to_view(now_ms: int) -> Dictionary:
 		"returnsAt": IsoTime.from_unix_ms(returns_ms),
 		"result": _result_to_view(),
 	}
+	return view.merged(_target_to_view())
 
 
 ## The engine's report about it, once it is home. `added` is what the stores had room for, and
@@ -109,22 +145,34 @@ func to_report(
 
 	var report := {
 		"marchId": id,
-		"spawnId": spawn.id,
-		"encounterId": spawn.encounter_id,
-		"level": spawn.level,
-		"targetBaseId": null,
-		"nodeId": null,
 		"result": _result_to_view(),
 		"reward": reward,
 	}
+	report.merge(_target_to_view())
 	if not admitted.is_empty():
 		report["wounded"] = admitted
 	return report
 
 
+## The engine has null for what the march doesn't go to.
+func _target_to_view() -> Dictionary:
+	var target := {
+		"spawnId": null, "encounterId": null, "level": null, "targetBaseId": null, "nodeId": null
+	}
+	if node:
+		target["nodeId"] = node.id
+	else:
+		target.merge(
+			{"spawnId": spawn.id, "encounterId": spawn.encounter_id, "level": spawn.level}, true
+		)
+	return target
+
+
 func _result_to_view() -> Variant:
 	if not outcome:
 		return null
+	if outcome == GATHERED:
+		return {"outcome": outcome, "gathered": haul(), "losses": {}}
 	if not fight:
 		return {"outcome": outcome}
 

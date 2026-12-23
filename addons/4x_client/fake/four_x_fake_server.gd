@@ -18,6 +18,7 @@ const Clock := preload("../time/clock.gd")
 const FakeAllianceOrders := preload("fake_alliance_orders.gd")
 const FakeAlliances := preload("fake_alliances.gd")
 const FakeBase := preload("fake_base.gd")
+const FakeDispatch := preload("fake_dispatch.gd")
 const FakeDrops := preload("fake_drops.gd")
 const FakeEvents := preload("fake_events.gd")
 const FakeHealing := preload("fake_healing.gd")
@@ -25,7 +26,7 @@ const FakeItems := preload("fake_items.gd")
 const FakeJoinRequests := preload("fake_join_requests.gd")
 const FakeMap := preload("fake_map.gd")
 const FakeMapView := preload("fake_map_view.gd")
-const FakeMarch := preload("fake_march.gd")
+const FakeNodes := preload("fake_nodes.gd")
 const FakePlayer := preload("fake_player.gd")
 const FakeProfiles := preload("fake_profiles.gd")
 const FakeSessions := preload("fake_sessions.gd")
@@ -37,7 +38,6 @@ const Formation := preload("../base/formation.gd")
 const FormationRules := preload("../formation/formation_rules.gd")
 const GameDay := preload("../time/game_day.gd")
 const JsonText := preload("../shared/json_text.gd")
-const MarchRules := preload("../march/march_rules.gd")
 const Mistakes := preload("mistakes.gd")
 const Pack := preload("../pack/pack.gd")
 const PackSource := preload("../pack/pack_source.gd")
@@ -92,8 +92,9 @@ var _profiles: FakeProfiles
 var _alliances: FakeAlliances
 var _alliance_orders: FakeAllianceOrders
 var _map_view: FakeMapView
-## The hostile armies, which belong to nobody.
+## The hostile armies and the places to gather from, which belong to nobody.
 var _spawns: FakeSpawns
+var _nodes: FakeNodes
 var _sessions := FakeSessions.new()
 ## Everybody who has signed in, by their secret.
 var _players: Dictionary[String, FakePlayer] = {}
@@ -118,11 +119,12 @@ func _init(pack: PackSource, clock: Clock = null) -> void:
 	_ahead_of_ticks_ms = _clock.wall_ms() - _clock.ticks_ms()
 	_map = FakeMap.new(_pack.map)
 	_spawns = FakeSpawns.new(_pack)
+	_nodes = FakeNodes.new(_pack)
 	_profiles = FakeProfiles.new(_pack)
 	_items = FakeItems.new(_pack, _profiles, _drops)
 	_alliances = FakeAlliances.new(_pack, _profiles)
 	_alliance_orders = FakeAllianceOrders.new(_alliances)
-	_map_view = FakeMapView.new(_pack, _map, _spawns, _profiles)
+	_map_view = FakeMapView.new(_pack, _map, _spawns, _nodes, _profiles)
 	_last_player = FakePlayer.new(_pack, _events)
 
 
@@ -444,16 +446,19 @@ func beat_spawn(spawn_id: String, seconds: float) -> void:
 	doorbell_rang.emit()
 
 
-## Leaves [param left] in a place to gather from. [param occupied_by] is the id of the base that is
-## gathering there, or empty.
+## Leaves [param left] in a place to gather from. [param occupied_by] is the id of another base that
+## is gathering there, or empty. It stays until you call this again, and whoever arrives finds the
+## place taken. A march that is gathering there goes on, but leaves with what it has when another
+## base gets the place. For a place that is empty and fills up again, use [method empty_node].
 func set_node(node_id: String, left: float, occupied_by: String = "") -> void:
-	_map_view.set_node(node_id, left, occupied_by)
+	_map_view.set_node(node_id, left, occupied_by, _now_ms())
 	doorbell_rang.emit()
 
 
-## Empties a place to gather from. It is full again in [param seconds].
+## Empties a place to gather from. It is full again in [param seconds]. A march that is gathering
+## there leaves with what it has.
 func empty_node(node_id: String, seconds: float) -> void:
-	_map_view.empty_node(node_id, _ms_in(seconds))
+	_map_view.empty_node(node_id, _ms_in(seconds), _now_ms())
 	doorbell_rang.emit()
 
 
@@ -604,8 +609,8 @@ func _show_part(player: FakePlayer, steps: PackedStringArray) -> Answer:
 				return FakeAllianceOrders.refuse("NOT_IN_ALLIANCE")
 			part = _alliances.requests_to_view(alliance)
 		"quests":
-			# After this question the engine saves the base. Amounts are added up in other pieces from
-			# there on, which can show in the last digit.
+			# After this question the engine saves the base. Amounts are added up in other pieces
+			# from there on, which can show in the last digit.
 			player.base = base
 			part = base.quests.to_view(base, _now_ms())
 		"reports":
@@ -663,7 +668,7 @@ func _found_base(player: FakePlayer, request: Request) -> Answer:
 		return _refuse(CONFLICT, "BASE_LIMIT_REACHED", "this account already has a base")
 
 	player.is_founded = true
-	player.base = player.base.founded_at(_now_ms(), _map.world_id, _map.take_any(), _spawns)
+	player.base = player.base.founded_at(_now_ms(), _map.world_id, _map.take_any(), _spawns, _nodes)
 	_profiles.add(player.base.id)
 	_map_view.add_base(player.base.id, player.base.tile)
 	player.done_keys.append(request.key)
@@ -711,9 +716,7 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 			if is_recall:
 				refusal = _recall(settled, steps[1])
 			else:
-				var spawn_id: String = body.spawnId
-				var army: Dictionary = body.army
-				refusal = _send(settled, spawn_id, army)
+				refusal = _send(settled, body)
 		"formations" when request.method == Request.PUT and steps.size() == 2:
 			refusal = _save_formation(settled, steps[1], body)
 		"items":
@@ -813,17 +816,9 @@ func _start_research(base: FakeBase, research_id: String) -> Answer:
 
 
 ## Null when it has left.
-func _send(base: FakeBase, spawn_id: String, units: Dictionary) -> Answer:
-	var army: Dictionary[String, int] = {}
-	army.assign(units)
-	var state := base.to_state()
-	var missing := MarchRules.missing(_pack, state, spawn_id, army, _now_ms())
-	if not missing.is_empty():
-		return _refuse_for(missing[0])
-
-	var spawn := _pack.map.spawns[spawn_id]
-	base.send(FakeMarch.new(spawn, army), MarchRules.travel_seconds(_pack, state.place, spawn.tile))
-	return null
+func _send(base: FakeBase, body: Dictionary) -> Answer:
+	var missing := FakeDispatch.send(_pack, base, body, _now_ms())
+	return null if missing.is_empty() else _refuse_for(missing[0])
 
 
 ## Null when it has turned around.

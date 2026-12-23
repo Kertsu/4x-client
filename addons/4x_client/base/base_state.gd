@@ -144,7 +144,8 @@ static func of(view: JsonRecord) -> BaseState:
 	for march: JsonRecord in view.records("marches"):
 		if march.text("phase") != FourXMarch.HOME:
 			state.marches_out += 1
-		if march.has("spawnId") and not march.has("rallyId"):
+		var is_known := march.has("spawnId") or march.has("nodeId")
+		if is_known and not march.has("rallyId"):
 			state._marches.append(FourXMarch.of(march))
 	for formation: JsonRecord in view.records("formations"):
 		state._formations.append(Formation.of(formation))
@@ -199,8 +200,8 @@ func find_current(earlier: FourXTimed) -> FourXTimed:
 	return null
 
 
-## Every march against a hostile army in the answer, oldest first. Those that are home are there for
-## a while.
+## Every march to a hostile army or a node in the answer, oldest first. Those that are home are
+## there for a while.
 func marches() -> Array[FourXMarch]:
 	return _marches
 
@@ -342,14 +343,18 @@ func next_end_after(now_ms: int) -> int:
 	return next_ms
 
 
-## The first moment after `now_ms` at which a march arrives or comes home, or `NEVER_MS`. What the
-## answer has already isn't ahead, also when it happened at this very moment.
+## The first moment after `now_ms` at which a march arrives, leaves its node or comes home, or
+## `NEVER_MS`. What the answer has already isn't ahead, also when it happened at this very moment.
+## When one comes home that hasn't left its node yet, isn't known.
 func next_move_after(now_ms: int) -> int:
 	var next_ms := NEVER_MS
 	for march: FourXMarch in _marches:
-		if not march.outcome and march.arrives_ms > now_ms:
+		if march.phase == FourXMarch.OUTBOUND and march.arrives_ms > now_ms:
 			next_ms = mini(next_ms, march.arrives_ms)
-		if march.phase != FourXMarch.HOME and march.returns_ms > now_ms:
+		if march.phase == FourXMarch.GATHERING and march.leaves_ms > now_ms:
+			next_ms = mini(next_ms, march.leaves_ms)
+		var is_return_known := not march.node_id or march.phase == FourXMarch.RETURNING
+		if is_return_known and march.phase != FourXMarch.HOME and march.returns_ms > now_ms:
 			next_ms = mini(next_ms, march.returns_ms)
 
 	return next_ms

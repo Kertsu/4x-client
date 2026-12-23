@@ -1,5 +1,6 @@
 extends RefCounted
-## How long a march takes and when it can start, as the engine's `startMarch` decides it.
+## How long a march takes and when it can start, as the engine's `startMarch` and `startGather`
+## decide it.
 
 const ArmyRules := preload("army_rules.gd")
 const BaseState := preload("../base/base_state.gd")
@@ -17,7 +18,8 @@ static func travel_seconds(pack: Pack, place: Rect2i, tile: Vector2i) -> int:
 	return maxi(SHORTEST_SECONDS, ceili(_length(across, down) * pack.map.seconds_per_tile))
 
 
-## Everything that is missing. The first entry has the code the server would refuse it with.
+## Everything that is missing for a march to a hostile army. The first entry has the code the server
+## would refuse it with.
 static func missing(
 	pack: Pack, base: BaseState, spawn_id: String, army: Dictionary[String, int], now_ms: int
 ) -> Array[FourXMissing]:
@@ -28,6 +30,25 @@ static func missing(
 	var hostile := pack.find_army_at(spawn_id)
 	if hostile and hostile.is_rally_only:
 		entries.append(FourXMissing.new("RALLY_REQUIRED", spawn_id))
+	entries.append_array(_missing_to_leave(pack, base, army, now_ms))
+	return entries
+
+
+## The same for a march to a node.
+static func missing_for_node(
+	pack: Pack, base: BaseState, node_id: String, army: Dictionary[String, int], now_ms: int
+) -> Array[FourXMissing]:
+	if node_id not in pack.map.nodes:
+		return [FourXMissing.new("UNKNOWN_NODE", node_id)]
+
+	return _missing_to_leave(pack, base, army, now_ms)
+
+
+## What every march needs, wherever it goes.
+static func _missing_to_leave(
+	pack: Pack, base: BaseState, army: Dictionary[String, int], now_ms: int
+) -> Array[FourXMissing]:
+	var entries: Array[FourXMissing] = []
 	if army.is_empty():
 		entries.append(FourXMissing.new("INVALID_COUNT"))
 

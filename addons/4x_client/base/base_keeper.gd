@@ -7,9 +7,9 @@ extends RefCounted
 
 ## There is a newer base, or in the one there is a job or perk has ended or a march has moved.
 signal changed
-## An order has been decided, a job has ended, or a march has arrived or come home. What the server
-## counts by that and keeps apart from the base, such as the progress of quests, may be old now. It
-## comes before the news about it.
+## An order has been decided, a job has ended, or a march has moved. What the server counts by that
+## and keeps apart from the base, such as the progress of quests, may be old now. It comes before
+## the news about it.
 ## The server doesn't count a perk that has run out.
 signal moved_on
 ## Told once for every job, also when it ended while the phone was asleep or offline.
@@ -17,9 +17,11 @@ signal job_finished(job: FourXJob)
 ## The same for every perk, but not when it was used again or another one of its group took its
 ## place.
 signal perk_ended(perk: FourXPerk)
-## The same for every march that has reached its target, and for every one that is home. These wait
-## until the base in `state` has what came of it, because only the server knows that.
+## The same for every march that has reached its target, for every one that has left a node where it
+## gathered, and for every one that is home. These wait until the base in `state` has what came of
+## it, because only the server knows that.
 signal march_arrived(march: FourXMarch)
+signal march_gathered(march: FourXMarch)
 signal march_returned(march: FourXMarch)
 
 const Answer := preload("../connection/answer.gd")
@@ -350,8 +352,7 @@ func _to_news(ended: Array[FourXTimed], moves: Array[MarchMoves.Move]) -> Array[
 		var told := perk_ended if each is FourXPerk else job_finished
 		news.append(News.new(each.ends_ms, told.emit.bind(each)))
 	for move: MarchMoves.Move in moves:
-		var told := march_returned if move.is_home else march_arrived
-		news.append(News.new(move.at_ms, told.emit.bind(move.march)))
+		news.append(News.new(move.at_ms, _signal_of(move).emit.bind(move.march)))
 
 	# What happened at the same moment stays in this order.
 	var listed := news.duplicate()
@@ -362,6 +363,12 @@ func _to_news(ended: Array[FourXTimed], moves: Array[MarchMoves.Move]) -> Array[
 			return left.at_ms < right.at_ms
 	)
 	return news
+
+
+func _signal_of(move: MarchMoves.Move) -> Signal:
+	if move.reached == MarchMoves.ARRIVED:
+		return march_arrived
+	return march_gathered if move.reached == MarchMoves.LEFT_NODE else march_returned
 
 
 ## What in the base has ended by now and wasn't told.

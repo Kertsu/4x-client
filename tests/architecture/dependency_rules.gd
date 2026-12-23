@@ -22,7 +22,7 @@ const FOLDERS := {
 	"map": ["shared", "time", "pack", "connection", "base", "part"],
 	"vip": ["shared", "time", "pack", "part"],
 	"store": ["shared", "time", "pack", "base", "part", "order", "vip"],
-	"march": ["shared", "base", "order", "pack", "part"],
+	"march": ["shared", "base", "order", "pack", "part", "vip"],
 	"formation": ["shared", "connection", "base", "order", "pack", "part", "march"],
 	"event": ["shared", "pack", "base", "part", "order"],
 	"report": ["shared", "base", "part"],

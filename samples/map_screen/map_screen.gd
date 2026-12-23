@@ -1,7 +1,7 @@
 extends Control
 ## A map to drag around: the player's base, other players, hostile armies and places to gather from.
-## Tap an army to send guards against it, and watch them walk. Save how many go as a formation, send
-## that with one tap, and let it guard the base.
+## Tap an army to send guards against it, or a place to gather from, and watch them walk. Save how
+## many go as a formation, send that with one tap, and let it guard the base.
 ##
 ## Like the base screen it uses only the add-on's public classes. The rows of buttons at the top
 ## aren't part of a game. They put the fake server in the states a map can be in.
@@ -32,8 +32,9 @@ var _client: FourXClient
 var _fake: FourXFakeServer
 ## What the player looks at more closely.
 var _chosen_tile := Vector2i.ZERO
-## The army there, or empty when it is something else.
+## The army or the node there. Both are empty when it is something else.
 var _chosen_spawn := ""
+var _chosen_node := ""
 
 @onready var _server: OptionButton = %Server
 @onready var _new_player: Button = %NewPlayer
@@ -119,6 +120,7 @@ func _play_on(connection: FourXConnection) -> void:
 	_client.formations.changed.connect(_redraw)
 	_client.reports.changed.connect(_redraw)
 	_client.marches.arrived.connect(_tell_arrived)
+	_client.marches.gathered.connect(_tell_gathered)
 	_client.marches.returned.connect(_tell_returned)
 	_client.session_ended.connect(_on_session_ended)
 
@@ -209,7 +211,7 @@ func _describe(tile: Rect2i) -> String:
 	for node: FourXMapNode in _client.map.nodes_in(tile):
 		var state := "Nobody is there"
 		if node.occupied_by:
-			state = "Somebody is gathering"
+			state = "Your guards are gathering" if _gathers_at(node.id) else "Somebody is gathering"
 		elif node.left == 0:
 			state = "Full again in %d s" % ceili(node.seconds_until_full)
 		return (
@@ -219,25 +221,46 @@ func _describe(tile: Rect2i) -> String:
 	return "Nothing at %s" % tile.position
 
 
+func _gathers_at(node_id: String) -> bool:
+	return _client.marches.all().any(
+		func(march: FourXMarch) -> bool:
+			return march.node_id == node_id and march.phase == FourXMarch.GATHERING
+	)
+
+
 func _show_what_is_missing() -> void:
 	_chosen_spawn = ""
 	for spawn: FourXMapSpawn in _client.map.spawns_in(Rect2i(_chosen_tile, Vector2i.ONE)):
 		_chosen_spawn = spawn.id
-	_send.disabled = _chosen_spawn.is_empty()
+	_chosen_node = ""
+	for node: FourXMapNode in _client.map.nodes_in(Rect2i(_chosen_tile, Vector2i.ONE)):
+		_chosen_node = node.id
+	_send.disabled = not _has_target()
 
 	var at_home := "%d guards at home." % _client.units_of(UNIT)
-	if not _chosen_spawn:
-		_missing.text = "%s Tap an army to send some there." % at_home
+	if not _has_target():
+		_missing.text = "%s Tap an army or a place to gather from to send some there." % at_home
 		return
 
+	var entries := (
+		_client.marches.missing_for_node(_chosen_node, _army())
+		if _chosen_node
+		else _client.marches.missing_for_spawn(_chosen_spawn, _army())
+	)
 	var lacks := PackedStringArray()
-	for missing: FourXMissing in _client.marches.missing_for_spawn(_chosen_spawn, _army()):
+	for missing: FourXMissing in entries:
 		lacks.append(missing.reason)
+	if _chosen_node:
+		at_home += " Those you send can carry %d." % _client.marches.capacity_of(_army())
 	var way := _client.marches.travel_seconds(_chosen_tile)
 	_missing.text = (
 		"%s %d s to get there. Missing: %s"
 		% [at_home, way, ", ".join(lacks) if lacks else "nothing"]
 	)
+
+
+func _has_target() -> bool:
+	return not _chosen_spawn.is_empty() or not _chosen_node.is_empty()
 
 
 ## One row for each. A perk or a building can change how many there are.
@@ -255,7 +278,7 @@ func _show_formations(count: int) -> void:
 		_formations.add_child(added)
 
 	for row: FormationRow in _formations.get_children():
-		row.redraw(_chosen_spawn)
+		row.redraw(_has_target())
 
 
 ## Who would defend the base, or why nobody would.
@@ -331,7 +354,11 @@ func _let_guard(is_on: bool, slot: int) -> void:
 
 
 func _send_army(army: Dictionary[String, int]) -> void:
-	var result := await _client.marches.send_to_spawn(_chosen_spawn, army)
+	var result: FourXResult
+	if _chosen_node:
+		result = await _client.marches.send_to_node(_chosen_node, army)
+	else:
+		result = await _client.marches.send_to_spawn(_chosen_spawn, army)
 	if not result.ok:
 		_tell("The guards can't leave: %s" % result.reason)
 
@@ -349,7 +376,11 @@ func _tell_arrived(march: FourXMarch) -> void:
 	_tell(_how_it_went(march))
 
 
-## After a sleep it comes right after the other one, so it says everything.
+func _tell_gathered(march: FourXMarch) -> void:
+	_tell("%s: on the way home with %s" % [march.node_id, march.reward.resources])
+
+
+## After a sleep it comes right after the others, so it says everything.
 func _tell_returned(march: FourXMarch) -> void:
 	var gains := "back home with %s" % march.reward.resources
 	if march.losses == march.army:
@@ -358,6 +389,8 @@ func _tell_returned(march: FourXMarch) -> void:
 
 
 func _how_it_went(march: FourXMarch) -> String:
+	if march.node_id:
+		return "%s: %s" % [march.node_id, march.outcome if march.outcome else march.phase]
 	var lost: int = march.losses.get(UNIT, 0)
 	return "%s: %s, %d guards lost" % [march.spawn_id, march.outcome, lost]
 

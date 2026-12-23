@@ -380,7 +380,7 @@ var claim := await Client.quests.claim(quest.id, step.index)
 - **Claims.** `is_waiting` is true when a reward can be claimed now. The steps of a quest can be claimed in any order.
 - **Locked quests.** `is_locked` says that nothing counts yet. `missing` has the levels that open it, and `waits_for` the quest whose rewards all have to be claimed first.
 - **Starting over.** Daily quests start over with the game's day and weekly ones with its week. What was reached and not claimed by then, the server pays by itself, and the base shows it without a word from the game. No signal says what it was, but a [report](#reports) does.
-- **The server counts,** so quests are right a moment after an order, a job that ended, a march that arrived or the daily reward. Until that answer is in, they show what was true before.
+- **The server counts,** so quests are right a moment after an order, a job that ended, a march that moved or the daily reward. Until that answer is in, they show what was true before.
 - **After an update** the server can have a quest that the game has no name for yet. It is in `all()` like any other, so have words for that case. When only the server's pack has quests that start over, the base shows what they paid with its next read.
 
 ## The map
@@ -472,7 +472,7 @@ for march in Client.marches.all():                        # also the last few th
 		draw_march(Client.marches.position_of(march))       # in tiles, such as (3.5, 0.5)
 		draw_countdown(Client.marches.time_left(march))     # there first, and then back home
 
-await Client.marches.recall(march)                        # only until it arrives
+await Client.marches.recall(march)                        # until it arrives, or while it gathers
 ```
 
 And two signals tell what happened, each once for every march and in the order it happened:
@@ -489,11 +489,41 @@ Client.marches.returned.connect(func(march: FourXMarch) -> void:
 - **When `returned` comes, the base has everything:** the units that are left, the items, and the resources that the stores had room for. `reward` is what the content pack promises, so a full store can have taken less. The [report](#reports) of the march says what it really was, a moment later.
 - **Some of `losses` may only be [wounded](#the-wounded).** The march doesn't say who, because that is decided when it is home. Its report does.
 - **When `losses` is all of `army`, nobody walks home,** although the march is there until its time is over. A game may want to draw nothing then.
-- **A march that was called back never arrives.** It takes as long to come home as it has walked, and only `returned` tells of it.
+- **A march that was called back on its way never arrives.** It takes as long to come home as it has walked, and only `returned` tells of it.
 - **A beaten army is gone for a while,** for every player. The map shows that right after `arrived`. A march can still be sent there, and fights if the army is back by the time it arrives.
 - **Some armies only a rally can fight.** `is_rally_only` of a `FourXMapSpawn` says so before the player picks units. The add-on has no rallies yet.
 - **What you get is how it was when you asked.** Only read it, as on the map.
 - **What makes units stronger counts from the moment they leave.** A research that ends while they walk doesn't help them any more.
+
+### Gathering
+
+A march can also walk to a node, a place on the map to gather from. It gathers there until it can carry no more or the node is empty, and walks home by itself:
+
+```gdscript
+Client.marches.capacity_of(army)                          # how much these units can carry
+Client.marches.missing_for_node(node.id, army)            # empty when it can leave
+await Client.marches.send_to_node(node.id, army)
+
+if march.phase == FourXMarch.GATHERING:
+	show_haul(Client.marches.gathered_by(march), march.resource_id)
+	draw_countdown(Client.marches.time_left(march))         # until it leaves the node
+
+await Client.marches.recall(march)                        # it leaves with what it has
+
+Client.marches.gathered.connect(func(march: FourXMarch) -> void:
+	show_left_node(march.node_id, march.reward.resources))
+```
+
+- **Three signals tell of it,** in this order: `arrived`, `gathered` when it leaves the node, and `returned`. Each comes once, also when all of it happened in one sleep. For a march to a node `node_id` is set, and `spawn_id` is empty.
+- **It may find nothing to gather.** When the node is empty, `arrived` has the outcome `NO_TARGET`, and when another march of the player or of an ally is there, `OCCUPIED`. Then it comes home with nothing, and `gathered` doesn't come.
+- **Sending an army to another player's node attacks them.** On the server, the two marches fight when it arrives, unless the players are allies. So look at `occupied_by` of the node first, and warn the player. When the march doesn't win, `arrived` has the outcome `LOST` or `DRAW` with the `losses`, and it comes home. When it wins, it gathers, and its `losses` are known once it leaves. The [fake server](fake-server.md) has no such fights, so try this on the real one.
+- **How long it stays is known when it is there.** Until then `returns_ms` leaves the time at the node out. Without a connection, a march that has arrived stays `OUTBOUND`, with 0 seconds left, until the server has said that it gathers.
+- **It can leave sooner than it says,** when it is called back or another player drives it off. The client sees the second one with its next read of the base.
+- **What it can carry and how fast it gathers is fixed when it leaves.** A role or a level that comes later changes neither.
+- **`gathered_by()` is worked out by the client** until the march has left its node, because the server doesn't say it. For a march sent from here it is right. It can be off when such a level came in before the client heard of the march: when another phone sent it, after a restart, or when the first answer to the order got lost. After that it is what the march really took.
+- **An army can be sent that carries nothing.** The server doesn't refuse it, and it turns around at once. So warn the player when `capacity_of()` is 0.
+- **A full store takes less,** and the rest is lost. The [report](#reports) of the kind `march.gathered` has both in its `payload`: all that was gathered in `result.gathered`, and what came in as `reward`. Quests and events count all of it.
+- **The node loses it when the march leaves.** Until then `left` on the [map](#the-map) stays the same, and `occupied_by` says who is there. Both are right soon after `arrived` and `gathered`.
 
 ## Formations
 
@@ -605,7 +635,7 @@ if claim.ok:
 
 - **States.** `state` is `FourXEvent.UPCOMING`, `ACTIVE` or `ENDED`. The rewards of an event that has ended can still be claimed for a while, and then it is gone from `all()`. One that leaves no time to claim is never `ENDED`: it is gone as soon as it ends, so don't wait for that state to show a result. `time_left()` is the time until the next of these changes. They come at the right moment for a screen that keeps asking, also without a connection. After a sleep, the first answer of the server brings the time up to date. No signal tells about them.
 - **How to score** is for the game to say, by `template_id`. The client doesn't know the rules of an event.
-- **The server counts,** so points are right a moment after an order, a job that ended or a march that arrived. Until that answer is in, they show what was true before.
+- **The server counts,** so points are right a moment after an order, a job that ended or a march that moved. Until that answer is in, they show what was true before.
 - **New events come without a word.** While a screen asks, the client reads them once a minute, so one that the operator has just added shows by then. Those of a schedule are there from a day before they begin.
 - **One template can run several times,** also at the same time. `id` tells the runs apart, so remember by it which one a player has open.
 - **After an update** the server can have an event that the game has no name for yet. The game's own `events.json` plays no part in it.
@@ -842,12 +872,12 @@ Besides:
 
 - Find an alliance without its id, or invite somebody. Ranks, titles, and changing an alliance's name or tag.
 - Count the troops of allies in the garrison, or tell of an attack on the base.
-- Everything else the engine has: gathering, attacks on other bases, rallies and so on. An order the client doesn't know can't be given through it.
-- Send units to anything but a hostile army, or show the map of another world. A march of another kind, sent with something else than this client, takes up its place in `limit()` but isn't in `all()`. So do units that help an ally.
+- Everything else the engine has: attacks on other bases, rallies and so on. An order the client doesn't know can't be given through it.
+- Send units to anything but a hostile army or a node, or show the map of another world. A march of another kind, sent with something else than this client, takes up its place in `limit()` but isn't in `all()`. So do units that help an ally.
 - Tell how a fight would go before the units leave, or what a full store has turned away.
 - Tell what a rally gets for beating an army. The content pack has `rallyReward` for that.
-- Tell how a march went that the server forgot before the client could read it. The server keeps the last five that came home, and drops the oldest when a new one leaves. Both signals still come, with an empty `outcome`. Its [report](#reports) has it.
-- Say what the base has in all from its buildings, research, role, perks and VIP level, such as how strong its units are or how fast they gather. The server counts it. Queues, marches and the room in the hospital are the exceptions. The client only says [what each of them gives](#what-a-level-gives).
+- Tell how a march went that the server forgot before the client could read it. The server keeps the last five that came home, and drops the oldest when a new one leaves. `arrived` and `returned` still come, with an empty `outcome`. `gathered` only comes when the client has seen the march at its node, and with an empty `reward`. Its [report](#reports) has it.
+- Say what the base has in all from its buildings, research, role, perks and VIP level, such as how strong its units are or how fast they gather. The server counts it. Queues, marches, what they can carry and the room in the hospital are the exceptions. The client only says [what each of them gives](#what-a-level-gives).
 - Show or claim what an alliance reaches in a timed event, or show a ranking.
 - Sign out on every phone without deleting anything, or tell Apple that an account made with Sign in with Apple is gone. There are only guests so far.
 - Buy with real money.
