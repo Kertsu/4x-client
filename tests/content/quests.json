@@ -130,6 +130,26 @@
                     "reward": { "resources": { "gems": 100 } }
                 }
             ]
+        },
+        {
+            "id": "spender",
+            "reset": "daily",
+            "steps": [
+                {
+                    "count": {
+                        "on": "purchase.made",
+                        "where": { "currency": "gems" },
+                        "points": { "per": "price", "points": 1 }
+                    },
+                    "target": 3,
+                    "reward": { "resources": { "planks": 5 } }
+                },
+                {
+                    "count": { "on": "purchase.made", "where": { "offerId": ["permit-trade", "night-sale"] }, "points": 1 },
+                    "target": 1,
+                    "reward": { "resources": { "planks": 1 } }
+                }
+            ]
         }
     ]
 }

@@ -17,6 +17,7 @@ const DailyRewardStatus := preload("res://addons/4x_client/daily_reward/daily_re
 const JsonRecord := preload("res://addons/4x_client/shared/json_record.gd")
 const MapPiece := preload("res://addons/4x_client/map/map_piece.gd")
 const Pack := preload("res://addons/4x_client/pack/pack.gd")
+const OfferList := preload("res://addons/4x_client/store/offer_list.gd")
 const QuestBoard := preload("res://addons/4x_client/quest/quest_board.gd")
 const Transcript := preload("transcript.gd")
 
@@ -140,6 +141,9 @@ static func _take(request: Request, content: JsonRecord) -> Object:
 	if request.path.begins_with("/map?"):
 		return MapPiece.of(content, content.moment_ms("asOf"), _pack, "")
 
+	if request.path.ends_with("/store"):
+		return OfferList.of(content, 0)
+
 	return BaseState.of(content) if content.has("resources") else null
 
 
@@ -164,6 +168,12 @@ static func _plain(value: Variant, is_mirrored: bool) -> Variant:
 	if value is Array:
 		var entries: Array = value
 		return entries.map(_plain.bind(is_mirrored))
+	if value is Dictionary:
+		var by_key: Dictionary = value
+		var plain := {}
+		for key: Variant in by_key:
+			plain[key] = _plain(by_key[key], is_mirrored)
+		return plain
 	if value is Object:
 		var object: Object = value
 		return _fields_of(object, is_mirrored)

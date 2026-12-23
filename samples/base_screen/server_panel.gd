@@ -14,6 +14,8 @@ const ANSWER_DELAY_SECONDS := 0.3
 
 const ITEMS := 5
 const SECONDS_UNTIL_JOB_ENDS := 5
+const SECONDS_UNTIL_OFFER_BEGINS := 5
+const SECONDS_UNTIL_OFFER_ENDS := 15
 const SLEEP_SECONDS := 3600
 const DAY_SECONDS := 24 * 3600
 const NEW_CODE := "A_CODE_FROM_A_NEWER_ENGINE"
@@ -31,6 +33,7 @@ var _fake: FourXFakeServer
 @onready var _fill_storage: Button = %FillStorage
 @onready var _add_items: Button = %AddItems
 @onready var _add_job: Button = %AddJob
+@onready var _short_offer: Button = %ShortOffer
 @onready var _sleep: Button = %Sleep
 @onready var _sleep_a_day: Button = %SleepADay
 @onready var _lose_answer: Button = %LoseAnswer
@@ -49,6 +52,7 @@ func _ready() -> void:
 	_fill_storage.pressed.connect(func() -> void: _fake.fill_storage())
 	_add_items.pressed.connect(_put_items_in)
 	_add_job.pressed.connect(func() -> void: _fake.add_training("guard", 5, SECONDS_UNTIL_JOB_ENDS))
+	_short_offer.pressed.connect(_put_offer_on_sale)
 	_sleep.pressed.connect(func() -> void: _fake.skip(SLEEP_SECONDS))
 	_sleep_a_day.pressed.connect(func() -> void: _fake.skip(DAY_SECONDS))
 	_lose_answer.pressed.connect(func() -> void: _fake.lose_next_answer())
@@ -78,6 +82,10 @@ func _choose(server: int) -> void:
 func _put_items_in() -> void:
 	for item_id: String in ["food-crate", "speed-up", "second-builder", "foreman"]:
 		_fake.set_items(item_id, ITEMS)
+
+
+func _put_offer_on_sale() -> void:
+	_fake.set_offer_times("harvest-deal", SECONDS_UNTIL_OFFER_BEGINS, SECONDS_UNTIL_OFFER_ENDS)
 
 
 func _choose_engine() -> void:

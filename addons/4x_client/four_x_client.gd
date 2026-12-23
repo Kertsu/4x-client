@@ -22,7 +22,7 @@ extends Node
 ## connection fails and waits for a busy server, and the order runs only once.
 ##
 ## What isn't about the base itself has a [FourXPart] of its own, such as
-## [member daily_reward], [member quests] and [member map].
+## [member daily_reward], [member quests], [member map] and [member store].
 
 ## There is news about the base: from an order, a job that ended, or a read. Ask again for what the
 ## screen shows.
@@ -83,6 +83,8 @@ var daily_reward: FourXDailyReward
 var quests: FourXQuests
 ## The map around the base, with the other players.
 var map: FourXMap
+## What the player can buy for resources and items.
+var store: FourXStore
 
 var _connection: FourXConnection
 var _pack: Pack
@@ -124,6 +126,7 @@ func _init(
 	daily_reward = FourXDailyReward.new(_new_part_keeper(), _pack)
 	quests = FourXQuests.new(_new_part_keeper())
 	map = FourXMap.new(_new_part_keeper(), _pack, _clock)
+	store = FourXStore.new(_new_part_keeper(), _pack)
 
 
 func _notification(what: int) -> void:
