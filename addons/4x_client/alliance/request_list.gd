@@ -17,3 +17,11 @@ static func of(answer: JsonRecord, at_ms: int) -> RequestList:
 	for entry: JsonRecord in answer.records("requests"):
 		list.requests.append(FourXJoinRequest.of(entry))
 	return list
+
+
+## Of everybody who asks, in the same order.
+func base_ids() -> Array[String]:
+	var ids: Array[String] = []
+	for request: FourXJoinRequest in requests:
+		ids.append(request.base_id)
+	return ids
