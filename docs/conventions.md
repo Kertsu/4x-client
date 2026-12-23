@@ -20,6 +20,8 @@ These follow [4x-engine's conventions](https://github.com/Kertsu/4x-engine/blob/
 
 **Commits.** [Conventional Commits](https://www.conventionalcommits.org/) with the feature as scope, subject at most 50 characters: `feat(march): ...`, `refactor(session): ...`. The body says why in a `Summary:` paragraph, then what in a `Changes:` bullet list. A footer, when there is one, links the work: `Implements <link>` for a feature or task, `Resolves <link>` for an issue or bug. Run `git config core.hooksPath .githooks` once per clone to have the subject checked.
 
+**Issues.** An issue is small enough when it adds one thing that somebody can see or try, such as one order that a game can give, and can't be split without leaving something half-working. If the `Changes:` of its commits would cover several features, split it. Split by what a game can do, never by layer: each issue brings its own part of the rules, the fake server, the sample, the tests and the docs. One commit for one issue is fine. About 300 to 600 new lines outside the tests are a good size, as a guide and not a limit: much smaller ones cost more to review and merge than to build.
+
 **Branches.** Work happens on a branch named after its type (`feat/first-slice`, `fix/late-answers`) and goes through a pull request into `next`, the branch that collects finished work until it is merged into `main`.
 
 **CI.** GitHub Actions checks the subjects of new commits with the same hook on every pull request and push to `main` or `next`. Do not merge a pull request until its checks pass.
