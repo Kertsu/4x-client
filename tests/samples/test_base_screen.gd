@@ -76,6 +76,25 @@ func test_shows_what_the_next_level_brings() -> void:
 	assert_false(_texts_in_row("farm, level 2").contains("Next level"), "it was the last one")
 
 
+## The game's own pack has no farm, and a guard costs more there.
+func test_starts_with_an_old_pack_and_shows_the_prices_of_the_server() -> void:
+	await _until(func() -> bool: return _text_of("%Status") == "Online")
+	var old_pack: CheckBox = screen.get_node("%OldPack")
+	old_pack.button_pressed = true
+	assert_string_contains(_text_of("%News"), "Before signing in: a guard costs 45 food, 0:08.")
+	assert_false(_text_of("%News").contains("After signing in"))
+
+	# One request after the other, each as slow as on a phone.
+	await wait_until(
+		func() -> bool: return _text_of("%News").contains("After signing in"),
+		2 * LONGEST_WAIT_SECONDS
+	)
+	assert_string_contains(_text_of("%News"), "After signing in: a guard costs 20 food, 0:03.")
+	assert_true(_is_on_screen("%Units", "Costs 20 food, 0:03"))
+	assert_true(_is_on_screen("%Buildings", "farm, level 1"))
+	assert_lt(_width_needed(), _width_of_the_window(), "the page still fits")
+
+
 func test_says_nothing_about_the_next_vip_level_until_the_level_is_known() -> void:
 	var folder := FourXPackFolder.new("res://samples/base_screen/pack")
 	var client := FourXClient.new(FourXFakeServer.new(folder), folder)

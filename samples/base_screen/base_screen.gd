@@ -21,8 +21,6 @@ const UnitRow := preload("unit_row.gd")
 const VipRow := preload("vip_row.gd")
 const Wording := preload("wording.gd")
 
-const PACK_FOLDER := "res://samples/base_screen/pack"
-
 ## The client works amounts and countdowns out when asked, so a screen decides how often it asks.
 const SECONDS_BETWEEN_REDRAWS := 0.25
 
@@ -39,6 +37,8 @@ var _event_rewards: EventRewards
 var _inbox: Inbox
 var _account_row: AccountRow
 var _news: PackedStringArray = []
+## Whether the client takes the server's pack.
+var _follows_server := false
 ## Whether the player has to leave their old base behind to go on.
 var _is_account_gone := false
 
@@ -79,11 +79,12 @@ func _ready() -> void:
 	_server_panel.choose_fake_server()
 
 
-## Signs in on the server behind `connection` and leaves the one before it.
-func _play_on(connection: FourXConnection) -> void:
+## Signs in on the server behind `connection` and leaves the one before it. `pack` is what the game
+## comes with.
+func _play_on(connection: FourXConnection, pack: FourXPackFolder) -> void:
 	if _client:
 		_client.queue_free()
-	_client = FourXClient.new(connection, FourXPackFolder.new(PACK_FOLDER))
+	_client = FourXClient.new(connection, pack)
 	add_child(_client)
 
 	_client.base_changed.connect(_redraw)
@@ -105,6 +106,10 @@ func _play_on(connection: FourXConnection) -> void:
 	_client.connection_lost.connect(_tell.bind("The connection is gone."))
 	_client.connection_restored.connect(_tell.bind("The connection is back."))
 	_client.session_ended.connect(_on_session_ended)
+
+	_follows_server = pack is FourXServerPack
+	if _follows_server:
+		_tell_price("Before signing in")
 
 	@warning_ignore("missing_await")
 	_sign_in()
@@ -130,9 +135,12 @@ func _sign_in() -> void:
 		_offer_to_go_on(result.reason, "Can't sign in: %s" % result.reason)
 		return
 
+	# The pack can be another one than before.
 	_clear_rows()
 	_add_rows()
 	_redraw()
+	if _follows_server:
+		_tell_price("After signing in")
 
 
 ## Signing in again is up to the player. Else two phones could take the base from each other
@@ -294,6 +302,11 @@ func _redraw() -> void:
 		_account_row.redraw()
 	for row: OrderRow in _rows:
 		row.redraw()
+
+
+## One price of the pack that the client goes by now.
+func _tell_price(when: String) -> void:
+	_tell("%s: a guard %s." % [when, Wording.cost(_client.cost_of_training("guard", 1)).to_lower()])
 
 
 func _tell(text: String) -> void:

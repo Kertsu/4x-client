@@ -15,6 +15,7 @@ const FOLDERS := {
 	"time": [],
 	"pack": ["shared"],
 	"connection": ["shared", "time"],
+	"content": ["shared", "time", "pack", "connection"],
 	"base": ["shared", "time", "connection"],
 	"part": ["shared", "time", "connection", "base"],
 	"daily_reward": ["shared", "time", "pack", "part"],
@@ -64,6 +65,7 @@ const FOLDERS := {
 		"time",
 		"pack",
 		"connection",
+		"content",
 		"base",
 		"part",
 		"daily_reward",
@@ -100,9 +102,11 @@ const ADAPTERS := {
 	"connection/four_x_http_connection.gd":
 	["HTTPRequest", "HTTPClient", "Node", "SceneTree", "Engine"],
 	"pack/four_x_pack_folder.gd": ["DirAccess", "FileAccess"],
+	"pack/pack_files.gd": ["DirAccess", "FileAccess"],
 	"session/session_files.gd": ["DirAccess", "FileAccess"],
 	"shared/iso_time.gd": ["Time"],
 	"shared/secret.gd": ["Crypto", "Marshalls"],
+	"shared/sha256.gd": ["HashingContext"],
 	"shared/uuid.gd": ["Crypto"],
 	"time/system_clock.gd": ["Time", "SceneTree", "Engine"],
 }

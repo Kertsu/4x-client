@@ -99,6 +99,14 @@ func set_busy(is_busy: bool) -> void:
 		_fake.is_busy = is_busy
 
 
+## An operator starts the server again with a newer version of the pack. The world stays.
+func update_pack(folder: String) -> void:
+	if _engine:
+		await _engine.update_pack(folder)
+	else:
+		_fake.update_pack(FourXPackFolder.new(folder))
+
+
 ## An operator lets an event of the pack run. Without `ends_in` it takes as long as the pack says.
 func add_event(template_id: String, begins_in: float, ends_in: float = INF) -> void:
 	if _engine:

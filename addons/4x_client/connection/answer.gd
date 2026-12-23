@@ -22,6 +22,8 @@ var status := NO_STATUS
 ## The answer's JSON object. A list is in it as `LIST`. Empty for anything else, such as a page of a
 ## proxy.
 var body: Dictionary = {}
+## The answer as it came, for a file whose hash is known. Empty when the connection leaves it out.
+var bytes := PackedByteArray()
 ## How long the server asks to wait before sending again, or 0.
 var retry_after_seconds := 0.0
 

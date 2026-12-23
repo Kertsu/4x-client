@@ -59,6 +59,21 @@ func test_puts_a_text_with_several_lines_in_the_place_of_another() -> void:
 	)
 
 
+## A file is known by the hash of its bytes, however they were sent.
+func test_gives_the_bytes_of_an_answer_as_they_were_before_it_was_compressed() -> void:
+	var bytes := '[1.50, "Žoë"]\n'.to_utf8_buffer()
+	server.set_answer_in_bytes("200 OK", bytes, [])
+	var plain := await connection.send(Request.read("/content/files/a"))
+	assert_eq(plain.bytes, bytes)
+
+	var smaller := bytes.compress(FileAccess.COMPRESSION_GZIP)
+	server.set_answer_in_bytes("200 OK", smaller, ["Content-Encoding: gzip"])
+	var unpacked := await connection.send(Request.read("/content/files/a"))
+	assert_string_contains(server.received[-1].to_lower(), "accept-encoding: gzip")
+	assert_eq(unpacked.bytes, bytes)
+	assert_eq(unpacked.body, {"list": [1.5, "Žoë"]})
+
+
 ## The answer has no body at all, and still decides.
 func test_takes_something_back_and_hears_that_it_is_done() -> void:
 	server.set_answer("204 No Content", "")

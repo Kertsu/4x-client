@@ -53,8 +53,17 @@ func _init(pack: Pack, are_allied: Callable, profile_of: Callable) -> void:
 	_pack = pack
 	_are_allied = are_allied
 	_profile_of = profile_of
-	for node_id: String in pack.map.nodes:
-		_nodes[node_id] = NodeState.new(pack.map.nodes[node_id])
+	pack.replaced.connect(_take_nodes)
+	_take_nodes()
+
+
+## One that was there with an older pack keeps what is left in it.
+func _take_nodes() -> void:
+	for node_id: String in _pack.map.nodes:
+		if node_id in _nodes:
+			_nodes[node_id].definition = _pack.map.nodes[node_id]
+		else:
+			_nodes[node_id] = NodeState.new(_pack.map.nodes[node_id])
 
 
 func expect(march: FakeMarch, base_id: String) -> void:

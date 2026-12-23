@@ -1,6 +1,9 @@
 class_name FourXPackFolder
 extends "pack_source.gd"
 ## A content pack in the game's own files: the same folder the engine is started with.
+##
+## The client goes by it as it is. For a game that should follow the server when the pack changes
+## there, take a [FourXServerPack].
 
 var _folder: String
 
@@ -17,6 +20,19 @@ func read_kind(kind: String, problems: Array[String]) -> Variant:
 
 	var file := folder + ".json"
 	return _read_file(file, problems) if FileAccess.file_exists(file) else null
+
+
+func read_files() -> Dictionary[String, PackedByteArray]:
+	var paths := DirAccess.get_files_at(_folder)
+	for child: String in DirAccess.get_directories_at(_folder):
+		for name: String in DirAccess.get_files_at(_folder.path_join(child)):
+			paths.append(child.path_join(name))
+
+	var files: Dictionary[String, PackedByteArray] = {}
+	for path: String in paths:
+		if path.get_extension() == "json" and not path.get_file().begins_with("."):
+			files[path] = FileAccess.get_file_as_bytes(_folder.path_join(path))
+	return files
 
 
 ## Every file holds one entry or a list of them. The engine puts them in the order of their names.

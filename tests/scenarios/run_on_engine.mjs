@@ -6,13 +6,15 @@
 // The command finds in its environment:
 // - FOUR_X_ENGINE: the folder.
 // - FOUR_X_ENGINE_URL: where the engine answers.
-// - FOUR_X_ENGINE_CONTROL_URL: takes five requests.
+// - FOUR_X_ENGINE_CONTROL_URL: takes six requests.
 //   - POST /state { nowMs, isBusy }: the engine lives at the moment `nowMs` from then on. While
 //     `isBusy`, its database is locked, so that it runs into its own limit and answers that it is
 //     busy.
 //   - POST /world { packFolder }: opens a new world that plays with the content pack in this folder.
 //     Every base that is founded from then on is in it. No event from before is left, because events
 //     are the same in every world.
+//   - POST /pack { packFolder }: starts the engine again with the pack in this folder, on the same
+//     database. It has to be a newer version of the one that is played.
 //   - POST /maintenance: runs the maintenance of the engine, which deletes the accounts whose day has
 //     come.
 //   - POST /event { templateId, startsAt, endsAt }: lets an event of the pack run. Without `endsAt`
@@ -51,6 +53,7 @@ let randomNumbers = [];
 // The databases, by the folder of the pack that is played there. An engine takes no other pack for
 // the same one.
 const databases = new Map();
+let databaseCount = 0;
 // The engine that runs, and a connection to its database.
 let packFolder = PACK_FOLDER;
 let { app, locker } = await startEngine(0);
@@ -59,7 +62,7 @@ const engineUrl = `http://${LOCALHOST}:${app.server.address().port}`;
 // With the pack in `packFolder`, at `port` or at any free one for 0.
 async function startEngine(port) {
     if (!databases.has(packFolder)) {
-        databases.set(packFolder, await createDatabase(`pack_${databases.size}`));
+        databases.set(packFolder, await createDatabase(`pack_${databaseCount++}`));
     }
     const url = databases.get(packFolder);
     const app = await createApp({
@@ -96,10 +99,20 @@ async function createDatabase(name) {
 }
 
 async function changePack(folder) {
-    if (folder === packFolder) {
-        return;
+    if (folder !== packFolder) {
+        await restartEngine(folder);
     }
+}
 
+// An engine never goes back to an older version. So the pack before this one gets a new database when
+// it is played the next time.
+async function updatePack(folder) {
+    databases.set(folder, databases.get(packFolder));
+    databases.delete(packFolder);
+    await restartEngine(folder);
+}
+
+async function restartEngine(folder) {
     const { port } = app.server.address();
     await locker.end();
     await app.close();
@@ -166,6 +179,8 @@ const control = createServer(async (request, response) => {
         await changePack((await json(request)).packFolder);
         await openWorld();
         isPlayed = true;
+    } else if (request.url === "/pack") {
+        await updatePack((await json(request)).packFolder);
     } else if (request.url === "/maintenance") {
         await maintain();
     } else if (request.url === "/event") {

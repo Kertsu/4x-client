@@ -3,6 +3,13 @@ extends RefCounted
 ##
 ## The engine checks a pack in full when it starts, so this only makes sure that everything it
 ## needs can be read. Fields and kinds it doesn't know are skipped, so a newer pack still loads.
+##
+## The client has one of these for as long as it lives. When the server has another pack, that one's
+## content takes the place of all that is here. So hold on to the pack and ask it every time, and
+## make what has to be made from it again when it says `replaced`.
+
+## All of the content is another pack's now.
+signal replaced
 
 const AllianceDefinition := preload("alliance_definition.gd")
 const BuildingDefinition := preload("building_definition.gd")
@@ -12,6 +19,7 @@ const Grants := preload("grants.gd")
 const HealingDefinition := preload("healing_definition.gd")
 const JsonRecord := preload("../shared/json_record.gd")
 const MapDefinition := preload("map_definition.gd")
+const Pack := preload("pack.gd")
 const PackSource := preload("pack_source.gd")
 const ProfileDefinition := preload("profile_definition.gd")
 const QuestDefinition := preload("quest_definition.gd")
@@ -120,6 +128,15 @@ func _init(source: PackSource) -> void:
 	map = MapDefinition.new(
 		JsonRecord.of(layout if layout else MapDefinition.DEFAULT, "map", problems)
 	)
+
+
+## Puts everything that `newer` has in the place of what is here.
+func replace_with(newer: Pack) -> void:
+	for property: Dictionary in get_property_list():
+		if property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			var name: String = property.name
+			set(name, newer.get(name))
+	replaced.emit()
 
 
 ## Only one perk of a group runs at a time. One that the pack doesn't have is a group of its own.

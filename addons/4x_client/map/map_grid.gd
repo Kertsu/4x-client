@@ -15,7 +15,13 @@ var side := LONGEST_SIDE
 
 
 func _init(map: MapDefinition) -> void:
+	measure(map)
+
+
+## Cuts another map, for a pack that was replaced. No piece from before may be in use any more.
+func measure(map: MapDefinition) -> void:
 	size = map.size
+	side = LONGEST_SIDE
 	if map.most_tiles_at_once != MapDefinition.NO_LIMIT:
 		side = mini(LONGEST_SIDE, floori(sqrt(map.most_tiles_at_once)))
 

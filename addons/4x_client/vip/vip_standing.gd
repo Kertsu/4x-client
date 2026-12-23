@@ -11,6 +11,7 @@ signal level_reached(level: int)
 ## The server has said where the player stands, also when nothing about it is new.
 signal answered
 
+const JsonRecord := preload("../shared/json_record.gd")
 const KeptAnswer := preload("../part/kept_answer.gd")
 const Pack := preload("../pack/pack.gd")
 const PartKeeper := preload("../part/part_keeper.gd")
@@ -20,6 +21,7 @@ const PATH := "vip"
 
 const UNKNOWN_LEVEL := -1
 
+var _keeper: PartKeeper
 var _pack: Pack
 ## Null for a game without VIP.
 var _kept: KeptAnswer
@@ -28,13 +30,11 @@ var _last_level := UNKNOWN_LEVEL
 
 
 func _init(keeper: PartKeeper, pack: Pack) -> void:
+	_keeper = keeper
 	_pack = pack
-	if pack.vip.levels.is_empty():
-		return
-
-	_kept = keeper.keep(PATH, VipStatus.of.bind(pack.day_starts_at_hour))
-	_kept.changed.connect(_compare_levels)
 	keeper.stopped.connect(_forget)
+	pack.replaced.connect(_follow_pack)
+	_follow_pack()
 
 
 ## Null until the server has said it, and for a game without VIP.
@@ -87,6 +87,21 @@ func read_again() -> void:
 	if _kept:
 		_kept.outdate()
 		_kept.ask()
+
+
+## Reads nothing for a pack without VIP.
+func _follow_pack() -> void:
+	var has_vip := not _pack.vip.levels.is_empty()
+	if has_vip and not _kept:
+		_kept = _keeper.keep(PATH, _to_status)
+		_kept.changed.connect(_compare_levels)
+	elif _kept and not has_vip:
+		_keeper.let_go(_kept)
+		_kept = null
+
+
+func _to_status(answer: JsonRecord, at_ms: int) -> VipStatus:
+	return VipStatus.of(answer, at_ms, _pack.day_starts_at_hour)
 
 
 func _compare_levels() -> void:
