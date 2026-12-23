@@ -97,8 +97,10 @@ func drop_everything(answer: Answer) -> void:
 		parcel.decide()
 
 
-## Forgets everything that is still on its way. Whoever waits for it hears nothing more.
+## Forgets everything that is still on its way. Whoever waits for it hears nothing more. A token
+## that comes late isn't taken any more, because somebody else can have signed in by then.
 func forget_everything() -> void:
+	access = null
 	_parcels.clear()
 
 

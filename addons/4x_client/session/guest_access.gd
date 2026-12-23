@@ -77,7 +77,7 @@ func _take_tokens(answer: Answer) -> Answer:
 
 	# Saved before anything else, because the one before it works no more.
 	_session.refresh_token = refresh_token
-	_sessions.save_session(_address, _session)
+	_sessions.update_session(_address, _session)
 
 	token = access_token
 	_has_been_in = true
@@ -86,7 +86,7 @@ func _take_tokens(answer: Answer) -> Answer:
 
 func _forget_refresh_token() -> void:
 	_session.refresh_token = ""
-	_sessions.save_session(_address, _session)
+	_sessions.update_session(_address, _session)
 
 
 ## Whether the secret may start a new session by itself, now that `refusal` ended the one before.

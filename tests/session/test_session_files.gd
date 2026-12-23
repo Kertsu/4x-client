@@ -65,6 +65,23 @@ func test_saves_over_the_one_before() -> void:
 	assert_eq(DirAccess.get_files_at(FOLDER).size(), 1)
 
 
+## Nothing is there at first, as when the phone was full. Later that says that the player is gone.
+func test_updates_the_one_of_the_same_player_only() -> void:
+	var own := _session_with("first")
+	sessions.update_session(ADDRESS, own)
+	assert_eq(sessions.find_session(ADDRESS).refresh_token, "first")
+	own.refresh_token = "second"
+	sessions.update_session(ADDRESS, own)
+	assert_eq(sessions.find_session(ADDRESS).refresh_token, "second")
+
+	sessions.update_session(ADDRESS, _session_with("of somebody else"))
+	assert_eq(sessions.find_session(ADDRESS).refresh_token, "second")
+
+	sessions.forget_session(ADDRESS)
+	sessions.update_session(ADDRESS, own)
+	assert_false(sessions.has_session(ADDRESS))
+
+
 func test_forgets() -> void:
 	sessions.forget_session(ADDRESS)
 	sessions.save_session(ADDRESS, _session_with("secret"))

@@ -37,6 +37,7 @@ func run() -> FourXResult:
 		# Stored before the server hears of it, so that a game closed halfway finds the player again.
 		session = Session.new()
 		_sessions.save_session(_address, session)
+	session.was_stored = _sessions.has_session(_address)
 
 	_courier.access = GuestAccess.new(session, _sessions, _address)
 	return await _enter_base(session)
@@ -61,7 +62,7 @@ func _enter_base(session: Session) -> FourXResult:
 
 	if not session.base_id:
 		session.base_id = base_id
-		_sessions.save_session(_address, session)
+		_sessions.update_session(_address, session)
 
 	return FourXResult.success()
 
@@ -82,5 +83,5 @@ func _enter_forgotten_base(session: Session) -> FourXResult:
 	if not session.base_id:
 		return FourXResult.refusal(base.code(), base.message())
 
-	_sessions.save_session(_address, session)
+	_sessions.update_session(_address, session)
 	return await _enter_base(session)

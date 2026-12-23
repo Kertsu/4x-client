@@ -13,3 +13,16 @@ const Session := preload("session.gd")
 @abstract func save_session(address: String, session: Session) -> void
 
 @abstract func forget_session(address: String) -> void
+
+
+## Saves what is new about a session, unless another client has signed the player out since then, or
+## another one in. When it was never stored, such as on a full phone, nothing there means nothing.
+func update_session(address: String, session: Session) -> void:
+	if session.was_stored and not has_session(address):
+		return
+	var stored := find_session(address)
+	if stored and stored.guest_secret != session.guest_secret:
+		return
+
+	save_session(address, session)
+	session.was_stored = has_session(address)
