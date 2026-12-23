@@ -1,0 +1,15 @@
+{
+    "quests": [
+        {
+            "id": "heraldry",
+            "reset": "none",
+            "steps": [
+                {
+                    "count": { "on": "alliance.tagChanged", "where": { "oldTag": "HALL", "newTag": "NEW" }, "points": 1 },
+                    "target": 9,
+                    "reward": { "resources": { "food": 1 } }
+                }
+            ]
+        }
+    ]
+}

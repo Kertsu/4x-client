@@ -25,18 +25,30 @@ static func missing(
 	var entries: Array[FourXMissing] = []
 	if not name:
 		entries.append(FourXMissing.new("BAD_REQUEST", name, 0, LONGEST_TEXT))
-	for text: String in [name, tag]:
-		if text.length() > LONGEST_TEXT:
-			entries.append(FourXMissing.new("BAD_REQUEST", text, text.length(), LONGEST_TEXT))
-
+	entries.append_array(too_long([name, tag]))
 	entries.append_array(JoiningRules.missing(is_member, wait_ends_ms, now_ms))
-	if not RenameRules.trimmed(name):
-		entries.append(FourXMissing.new("INVALID_NAME", "", 0, 1))
-	entries.append_array(_faults_of_tag(pack, tag))
+	entries.append_array(faults_of_name(name))
+	entries.append_array(faults_of_tag(pack, tag))
 	return entries
 
 
-static func _faults_of_tag(pack: Pack, tag: String) -> Array[FourXMissing]:
+## Those that the server doesn't even look at. It says so before anything else.
+static func too_long(texts: Array[String]) -> Array[FourXMissing]:
+	var faults: Array[FourXMissing] = []
+	for text: String in texts:
+		if text.length() > LONGEST_TEXT:
+			faults.append(FourXMissing.new("BAD_REQUEST", text, text.length(), LONGEST_TEXT))
+	return faults
+
+
+static func faults_of_name(name: String) -> Array[FourXMissing]:
+	if not RenameRules.trimmed(name):
+		return [FourXMissing.new("INVALID_NAME", "", 0, 1)]
+	return []
+
+
+## An empty tag is right only in a pack without tags.
+static func faults_of_tag(pack: Pack, tag: String) -> Array[FourXMissing]:
 	var faults: Array[FourXMissing] = []
 	var length := tag.length()
 	if length < pack.alliance.shortest_tag:

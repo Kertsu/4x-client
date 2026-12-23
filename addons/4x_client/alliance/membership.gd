@@ -43,6 +43,9 @@ func alliance_id() -> String:
 	return alliance.id if alliance else ""
 
 
-## Whether the player has the same alliance and the same allies in `other`.
-func has_same_people_as(other: Membership) -> bool:
-	return alliance_id() == other.alliance_id() and ally_ids == other.ally_ids
+## Whether the map shows the same of both: who is in the alliance, and its tag.
+func is_same_on_map(other: Membership) -> bool:
+	if alliance_id() != other.alliance_id() or ally_ids != other.ally_ids:
+		return false
+
+	return not alliance or alliance.tag == other.alliance.tag

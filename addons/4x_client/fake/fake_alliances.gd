@@ -3,11 +3,13 @@ extends RefCounted
 
 const AnnouncingRules := preload("../alliance/announcing_rules.gd")
 const FakeAlliance := preload("fake_alliance.gd")
+const FakeBase := preload("fake_base.gd")
 const FakeFeed := preload("fake_feed.gd")
 const FakeJoinRequests := preload("fake_join_requests.gd")
 const FakeProfiles := preload("fake_profiles.gd")
 const FakeStints := preload("fake_stints.gd")
 const FoundingRules := preload("../alliance/founding_rules.gd")
+const IdentityRules := preload("../alliance/identity_rules.gd")
 const JoiningRules := preload("../alliance/joining_rules.gd")
 const LeadingRules := preload("../alliance/leading_rules.gd")
 const Pack := preload("../pack/pack.gd")
@@ -15,6 +17,11 @@ const RankRules := preload("../alliance/rank_rules.gd")
 const RenameRules := preload("../rename/rename_rules.gd")
 
 const MS_PER_SECOND := 1000
+
+## What the engine only looks at after it has looked for banned words in the name.
+const AFTER_BANNED_NAME: Array[String] = [
+	"INVALID_TAG", "IDENTITY_COOLDOWN", "INSUFFICIENT_RESOURCES", "INSUFFICIENT_ITEMS"
+]
 
 var _pack: Pack
 var _profiles: FakeProfiles
@@ -196,6 +203,29 @@ func problem_with_describing(base_id: String, description: String) -> String:
 		return "NOT_IN_ALLIANCE"
 	var is_leader := alliance.leader_id == base_id
 	return _code_of(LeadingRules.missing_for_describing(is_leader, description))
+
+
+## The same when it changes the name or the tag of its alliance. `new` has only what is another one,
+## by the engine's names.
+func problem_with_identity(base: FakeBase, new: Dictionary[String, String], now_ms: int) -> String:
+	var alliance := find_of(base.id)
+	var is_permitted := RankRules.can(_pack, alliance.hierarchy, base.id, RankRules.EDIT_IDENTITY)
+	var missing := IdentityRules.missing(
+		_pack, base.to_state(), is_permitted, new, alliance.changed_ms, now_ms
+	)
+	# The engine doesn't look at what stays.
+	var name: String = new.get(IdentityRules.NAME, "")
+	var tag: String = new.get(IdentityRules.TAG, "")
+	return _first_problem(missing, name, tag, alliance)
+
+
+## Gives the alliance what `new` has.
+func set_identity(alliance: FakeAlliance, new: Dictionary[String, String], now_ms: int) -> void:
+	var name: String = new.get(IdentityRules.NAME, alliance.name)
+	alliance.name = RenameRules.trimmed(name)
+	alliance.tag = new.get(IdentityRules.TAG, alliance.tag)
+	if IdentityRules.is_remembered(_pack):
+		alliance.changed_ms = now_ms
 
 
 ## The same when it ends its alliance.
@@ -396,31 +426,38 @@ func _wait_ends_ms(base_id: String) -> int:
 	return _left_ms[base_id] + _pack.alliance.wait_seconds * MS_PER_SECOND
 
 
-## In the engine's order: what is wrong with a text, whether it is banned, and at the end whether
-## somebody has it.
-func _first_problem(missing: Array[FourXMissing], name: String, tag: String) -> String:
+## In the engine's order: what is wrong with a text, whether it is banned, whether it is too soon,
+## whether somebody else has it, and at the end the price. A text that isn't given is empty. `own`
+## is the alliance that is changed, or null for a new one.
+func _first_problem(
+	missing: Array[FourXMissing], name: String, tag: String, own: FakeAlliance = null
+) -> String:
 	var first := _code_of(missing)
-	if first and first != "INVALID_TAG":
+	if first and first not in AFTER_BANNED_NAME:
 		return first
-	if _profiles.is_banned(RenameRules.trimmed(name)):
+	if name and _profiles.is_banned(RenameRules.trimmed(name)):
 		return "NAME_NOT_ALLOWED"
-	if first:
+	if first == "INVALID_TAG":
 		return first
 	if tag and _profiles.is_banned(tag):
 		return "TAG_NOT_ALLOWED"
-	return _problem_with_others(name, tag)
+	if first == "IDENTITY_COOLDOWN":
+		return first
+	var taken := _problem_with_others(name, tag, own)
+	return taken if taken else first
 
 
 ## There is one world here.
-func _problem_with_others(name: String, tag: String) -> String:
+func _problem_with_others(name: String, tag: String, own: FakeAlliance) -> String:
+	var others := _alliances.filter(func(other: FakeAlliance) -> bool: return other != own)
 	var key_of := _profiles.key_of
-	if _alliances.any(
+	if others.any(
 		func(other: FakeAlliance) -> bool: return key_of.call(other.name) == key_of.call(name)
 	):
 		return "NAME_TAKEN"
 	if (
 		tag
-		and _alliances.any(
+		and others.any(
 			func(other: FakeAlliance) -> bool: return key_of.call(other.tag) == key_of.call(tag)
 		)
 	):

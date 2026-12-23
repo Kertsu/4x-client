@@ -11,6 +11,11 @@ const NO_LIMIT := 0
 ## In letters and digits. A pack with tags wants one for every alliance.
 var shortest_tag: int
 var longest_tag: int
+## What a new name or tag costs, for both together too. Free in a pack without tags.
+var identity_cost: Dictionary[String, float] = {}
+var identity_item_cost: Dictionary[String, int] = {}
+## From one such change to the next, for the whole alliance.
+var identity_wait_seconds := 0
 var most_members: int
 ## From leaving one alliance to the next.
 var wait_seconds: int
@@ -27,6 +32,10 @@ func _init(settings: JsonRecord) -> void:
 		var tag := settings.record("allianceTag")
 		shortest_tag = tag.whole_number("minLength")
 		longest_tag = tag.whole_number("maxLength")
+		var cost := tag.record("changeCost", {})
+		identity_cost = cost.numbers("resources", {})
+		identity_item_cost = cost.whole_numbers("items", {})
+		identity_wait_seconds = tag.whole_number("changeCooldownSeconds", 0)
 	else:
 		shortest_tag = NO_TAGS
 		longest_tag = NO_TAGS

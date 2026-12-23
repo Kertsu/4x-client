@@ -298,6 +298,12 @@ func test_knows_what_alliances_are_like() -> void:
 	var rules := Pack.new(FourXPackFolder.new("res://tests/content")).alliance
 	assert_eq([rules.shortest_tag, rules.longest_tag], [2, 4])
 	assert_eq([rules.most_members, rules.wait_seconds], [3, 20])
+	assert_eq([rules.identity_cost, rules.identity_item_cost], [{}, {}])
+	assert_eq(rules.identity_wait_seconds, 0)
+
+	rules = Pack.new(FourXPackFolder.new("res://tests/content_with_identity")).alliance
+	assert_eq([rules.identity_cost, rules.identity_item_cost], [{"food": 30.0}, {"seal": 1}])
+	assert_eq(rules.identity_wait_seconds, 60)
 
 	rules = Pack.new(PackInMemory.new(GOOD)).alliance
 	assert_eq([rules.shortest_tag, rules.longest_tag], [rules.NO_TAGS, rules.NO_TAGS])

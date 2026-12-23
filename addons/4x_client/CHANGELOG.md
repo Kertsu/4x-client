@@ -34,6 +34,7 @@ The first version. Played through against 4x-engine at commit `3e162cd`.
 - Ask for the player's alliance and its members with `client.alliance`, who on the map is an ally, and what founding one still needs. Found one and leave it.
 - Join an alliance: look one up by its id, ask to join, see whether the request still waits, and take it back. See who asks to join the player's, by name and picture, and let them in or turn them away.
 - Lead an alliance: describe it, send members away, hand it over to one of them, or end it. Whoever was sent away sees it within half a minute.
+- Give an alliance another name, another tag or both, as its leader or with a rank that may: ask what it costs and what is missing for it.
 - Give the members of an alliance ranks and titles, when the content pack has them, and ask what is missing for one. Ask what the player may do there with `can()`, and whom they may send away.
 - Ask what a rank or a title of the alliance pays and how often, what of it waits and for how long, and claim it all. It stays after leaving.
 - Write to everybody in the alliance, when the player's rank allows it, and read what others wrote, with who and when. Ask first whether the text is fine and when the alliance can write again.

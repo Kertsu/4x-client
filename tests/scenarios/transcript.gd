@@ -37,7 +37,9 @@ const Unlocks := preload("res://addons/4x_client/profile/unlocks.gd")
 const VipStatus := preload("res://addons/4x_client/vip/vip_status.gd")
 
 ## The orders about an alliance that are answered with it.
-const ALLIANCE_ORDERS: Array[String] = ["approve", "description", "kick", "leader", "rank", "title"]
+const ALLIANCE_ORDERS: Array[String] = [
+	"approve", "description", "identity", "kick", "leader", "rank", "title"
+]
 
 const MANIFEST_PATH := "/content/manifest"
 const PACK_FILES_PATH := "/content/files/"

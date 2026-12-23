@@ -3,6 +3,7 @@ extends VBoxContainer
 ## what was written to all of them, what its ranks and titles pay, leading it and leaving it.
 
 const AnnouncementBox := preload("announcement_box.gd")
+const IdentityBox := preload("identity_box.gd")
 const LeadingBox := preload("leading_box.gd")
 const RewardBox := preload("reward_box.gd")
 
@@ -27,6 +28,7 @@ var _asking := _new_label()
 var _deciding := _new_label()
 var _requests := VBoxContainer.new()
 var _announcements: AnnouncementBox
+var _identity: IdentityBox
 var _leading: LeadingBox
 var _rewards: RewardBox
 ## Whom and what `_requests` shows now, to make its buttons anew only when that changes.
@@ -77,6 +79,8 @@ func _init(alliance: FourXAlliances, order: Callable) -> void:
 	add_child(_requests)
 	_announcements = AnnouncementBox.new(alliance, order)
 	add_child(_announcements)
+	_identity = IdentityBox.new(alliance, order)
+	add_child(_identity)
 	_leading = LeadingBox.new(alliance, order)
 	add_child(_leading)
 	_leave.text = "Leave the alliance"
@@ -100,6 +104,7 @@ func redraw() -> void:
 	_redraw_requests()
 	_rewards.redraw()
 	_announcements.redraw()
+	_identity.redraw()
 	_leading.redraw()
 	_missing.text = ""
 	if not mine and (_name.text or _tag.text):

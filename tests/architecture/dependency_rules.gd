@@ -36,7 +36,8 @@ const FOLDERS := {
 	"role": ["base", "order", "pack"],
 	"rename": ["base", "order", "pack"],
 	"profile": ["shared", "time", "pack", "connection", "base", "part", "order", "rename", "vip"],
-	"alliance": ["shared", "time", "pack", "connection", "part", "order", "rename", "profile"],
+	"alliance":
+	["shared", "time", "pack", "connection", "base", "part", "order", "rename", "profile"],
 	"drop": ["shared", "connection", "pack", "part"],
 	"account": ["shared", "connection", "part"],
 	"session": ["shared", "connection"],
