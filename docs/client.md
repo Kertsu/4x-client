@@ -354,6 +354,31 @@ Client.marches.returned.connect(func(march: FourXMarch) -> void:
 - **What you get is how it was when you asked.** Only read it, as on the map.
 - **What makes units stronger counts from the moment they leave.** A research that ends while they walk doesn't help them any more.
 
+## Timed events
+
+An event runs for an hour or a week, and what the player does during it scores points. The operator of the game says when one runs. Events are a part too:
+
+```gdscript
+Client.events.changed.connect(redraw)
+
+for event in Client.events.all():            # the one that begins first at the front
+	add_title(NAMES[event.template_id])        # what it is called is yours
+	add_countdown(event.state, Client.events.time_left(event))
+	add_points(event.points)
+	for missing in event.missing:              # what to reach before anything scores
+		show_missing(missing)
+	for tier in event.tiers:
+		add_tier(tier.points, tier.reward, tier.is_reached)
+```
+
+- **States.** `state` is `FourXEvent.UPCOMING`, `ACTIVE` or `ENDED`. An event that has ended still pays for a while, and is gone from `all()` after that. One that leaves no time to claim is never `ENDED`: it is gone as soon as it ends, so don't wait for that state to show a result. `time_left()` is the time until the next of these changes. They come at the right moment for a screen that keeps asking, also without a connection. After a sleep, the first answer of the server brings the time up to date. No signal tells about them.
+- **How to score** is for the game to say, by `template_id`. The client doesn't know the rules of an event.
+- **The server counts,** so points are right a moment after an order, a job that ended or a march that arrived. Until that answer is in, they show what was true before.
+- **New events come without a word.** While a screen asks, the client reads them once a minute, so one that the operator has just added shows by then. Those of a schedule are there from a day before they begin.
+- **One template can run several times,** also at the same time. `id` tells the runs apart, so remember by it which one a player has open.
+- **After an update** the server can have an event that the game has no name for yet. The game's own `events.json` plays no part in it.
+- **Rewards.** The client can't claim them yet. What was reached and not claimed, the server pays by itself when the event is gone, and the base has it with its next read.
+
 ## What it doesn't do yet
 
 - Everything else the engine has: gathering, attacks on other bases, rallies, reports and so on. An order the client doesn't know can't be given through it.
@@ -363,7 +388,8 @@ Client.marches.returned.connect(func(march: FourXMarch) -> void:
 - Tell how a march went that the server forgot before the client could read it. The server keeps the last five that came home, and drops the oldest when a new one leaves. Both signals still come, with an empty `outcome`.
 - Items other than crates of resources, speed-ups and perks. See [above](#use-items).
 - What research, roles and perks improve in fights and in an alliance. The server counts it, but the client doesn't show it. `grants` has the number for some of it, such as `shield`, and nothing for the rest: a role or perk that only makes units stronger, or lets allies help more, can be chosen or used, and its `grants` are empty.
-- Tell what the server paid for quests by itself. It files a report about it, and the client has no reports yet.
+- Claim the rewards of a timed event, or show anything of an alliance in one, or a ranking.
+- Tell what the server paid for quests and events by itself. It files a report about it, and the client has no reports yet.
 - Tell what a purchase really gave. That is in a report too.
 - VIP points in a daily reward. The base gets them, but the client doesn't tell.
 - The player's VIP level. An offer that asks for one says that it is locked until the server says otherwise.

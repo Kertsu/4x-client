@@ -87,6 +87,8 @@ var map: FourXMap
 var store: FourXStore
 ## What the base has sent out: marches against the hostile armies on the map.
 var marches: FourXMarches
+## The timed events: those that come, those that run, and those that are over but still pay.
+var events: FourXEvents
 
 var _connection: FourXConnection
 var _pack: Pack
@@ -130,6 +132,7 @@ func _init(
 	map = FourXMap.new(_new_part_keeper(), _pack, _clock)
 	store = FourXStore.new(_new_part_keeper(), _pack)
 	marches = FourXMarches.new(_new_part_keeper(), _pack)
+	events = FourXEvents.new(_new_part_keeper())
 
 
 func _notification(what: int) -> void:

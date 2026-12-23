@@ -3,6 +3,7 @@ extends RefCounted
 ## player goes here, so that nobody gets at what is another's.
 
 const FakeBase := preload("fake_base.gd")
+const FakeEvents := preload("fake_events.gd")
 const Pack := preload("../pack/pack.gd")
 
 var base: FakeBase
@@ -17,5 +18,5 @@ var results: Dictionary[String, Dictionary] = {}
 var next_refusal := ""
 
 
-func _init(pack: Pack) -> void:
-	base = FakeBase.prepared(pack)
+func _init(pack: Pack, events: FakeEvents) -> void:
+	base = FakeBase.prepared(pack, events)

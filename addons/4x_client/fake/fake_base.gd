@@ -7,6 +7,7 @@ const CombatModifier := preload("../pack/combat_modifier.gd")
 const Economy := preload("economy.gd")
 const Fact := preload("fact.gd")
 const FakeBase := preload("fake_base.gd")
+const FakeEvents := preload("fake_events.gd")
 const FakeMarch := preload("fake_march.gd")
 const FakeQuests := preload("fake_quests.gd")
 const FakeSpawns := preload("fake_spawns.gd")
@@ -50,12 +51,16 @@ var marches: Array[FakeMarch] = []
 ## Null before the first daily reward.
 var streak: FakeStreak
 var quests: FakeQuests
+## By the id of the event, for those in which it has scored.
+var event_points: Dictionary[String, int] = {}
 ## By offer, for those that were bought.
 var purchases: Dictionary[String, FakeStore.Purchases] = {}
 
 var _pack: Pack
 ## The armies on the map it stands on. Null before it is founded.
 var _spawns: FakeSpawns
+## The same for every base of the server.
+var _timed_events: FakeEvents
 ## When everything above was like this.
 var _as_of_ms: int
 
@@ -72,9 +77,10 @@ class Event:
 
 
 ## A base with what the pack gives everybody. Its time starts when it is founded.
-static func prepared(pack: Pack) -> FakeBase:
+static func prepared(pack: Pack, events: FakeEvents) -> FakeBase:
 	var base := FakeBase.new()
 	base._pack = pack
+	base._timed_events = events
 	base.quests = FakeQuests.new(pack)
 	for resource_id: String in pack.resources:
 		base.amounts[resource_id] = pack.resources[resource_id].starting
@@ -210,6 +216,7 @@ func find_march(march_id: String) -> FakeMarch:
 
 ## Something happened to the base. Everything that counts such things hears of it here.
 func note(fact: Fact) -> void:
+	_timed_events.count(self, fact)
 	quests.count(self, fact)
 
 
@@ -410,8 +417,10 @@ func _copy() -> FakeBase:
 	copy._spawns = _spawns
 	copy.streak = streak
 	copy.quests = quests.copy()
+	copy.event_points = event_points.duplicate()
 	copy.purchases = purchases.duplicate()
 	copy._pack = _pack
+	copy._timed_events = _timed_events
 	copy._as_of_ms = _as_of_ms
 	return copy
 

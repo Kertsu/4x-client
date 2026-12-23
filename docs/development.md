@@ -39,7 +39,7 @@ The scenarios in `tests/scenarios/` play what a game can do, from the first star
 
 Every subject has a script and everything the engine answered in it, such as `test_items.gd` and `answers/items.json`. The fake has to answer the same, down to the last number, so a difference also shows without an engine to ask. A new subject starts with a script that extends `scenario_test.gd`, and gets its answers with the first recording. What a new part of the client needs besides is in [architecture](architecture.md#adding-a-part).
 
-Every scenario has a world to itself, so nobody in it meets the players of another one. The runner opens it on the engine before the first request, and the fake server is a new one each time.
+Every scenario has a world to itself, so nobody in it meets the players of another one. The runner opens it on the engine before the first request, and the fake server is a new one each time. Timed events are the same in every world, so the runner deletes them all before it opens one. Let no two events of a scenario begin at the same moment, and no two marches of a player leave at the same one: the engine sorts those by ids that are random.
 
 `join()` brings a second player. The recorded answers have everything of the first player and then everything of the second, because two servers can answer two players in a different order. So a scenario in which one player waits for what the other did has to await that first.
 

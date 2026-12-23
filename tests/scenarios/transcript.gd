@@ -14,6 +14,7 @@ extends FourXConnection
 
 const BaseState := preload("res://addons/4x_client/base/base_state.gd")
 const DailyRewardStatus := preload("res://addons/4x_client/daily_reward/daily_reward_status.gd")
+const EventList := preload("res://addons/4x_client/event/event_list.gd")
 const JsonRecord := preload("res://addons/4x_client/shared/json_record.gd")
 const MapPiece := preload("res://addons/4x_client/map/map_piece.gd")
 const Pack := preload("res://addons/4x_client/pack/pack.gd")
@@ -123,6 +124,10 @@ static func _describe(request: Request, answer: Answer, is_mirrored: bool) -> St
 	var problems: Array[String] = []
 	var taken := _take(request, JsonRecord.of(answer.body, "", problems))
 	var fields := _fields_of(taken, is_mirrored) if taken and problems.is_empty() else answer.body
+	if request.path.ends_with("/events"):
+		# The client goes by the times. This holds them against the server's own word.
+		var events: Array = answer.body.events
+		fields["states"] = events.map(func(event: Dictionary) -> String: return event.state)
 	return "%d %s" % [answer.status, JSON.stringify(fields)]
 
 
@@ -143,6 +148,9 @@ static func _take(request: Request, content: JsonRecord) -> Object:
 
 	if request.path.ends_with("/store"):
 		return OfferList.of(content, 0)
+
+	if request.path.ends_with("/events"):
+		return EventList.of(content, 0)
 
 	return BaseState.of(content) if content.has("resources") else null
 

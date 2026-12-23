@@ -6,11 +6,14 @@
 // The command finds in its environment:
 // - FOUR_X_ENGINE: the folder.
 // - FOUR_X_ENGINE_URL: where the engine answers.
-// - FOUR_X_ENGINE_CONTROL_URL: takes two requests.
+// - FOUR_X_ENGINE_CONTROL_URL: takes three requests.
 //   - POST /state { nowMs, isBusy }: the engine lives at the moment `nowMs` from then on. While
 //     `isBusy`, its database is locked, so that it runs into its own limit and answers that it is
 //     busy.
-//   - POST /world: opens a new world. Every base that is founded from then on is in it.
+//   - POST /world: opens a new world. Every base that is founded from then on is in it. No event
+//     from before is left, because events are the same in every world.
+//   - POST /event { templateId, startsAt, endsAt }: lets an event of the pack run. Without `endsAt`
+//     it runs for as long as the pack says.
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:http";
@@ -62,15 +65,34 @@ async function setState({ nowMs, isBusy }) {
     }
 }
 
-async function openWorld() {
-    const { statusCode } = await app.inject({
-        method: "POST",
-        url: "/admin/worlds",
+// Does what an operator can.
+async function operate(method, path, payload) {
+    const answer = await app.inject({
+        method,
+        url: `/admin/${path}`,
         headers: { authorization: `Bearer ${ADMIN_TOKEN}` },
+        payload,
     });
-    if (statusCode !== 201) {
-        throw new Error(`The engine opens no world: ${statusCode}`);
+    if (answer.statusCode >= 300) {
+        throw new Error(`The engine refuses ${method} ${path}: ${answer.statusCode}`);
     }
+    return answer;
+}
+
+async function openWorld() {
+    await deleteEvents();
+    await operate("POST", "worlds");
+}
+
+// The engine only deletes an event that hasn't started, so it does so long before them all.
+async function deleteEvents() {
+    const present = now;
+    now = new Date(0);
+    const { windows } = (await operate("GET", "event-windows")).json();
+    for (const { id } of windows) {
+        await operate("DELETE", `event-windows/${id}`);
+    }
+    now = present;
 }
 
 // Whether the command has opened a world to play in.
@@ -80,6 +102,8 @@ const control = createServer(async (request, response) => {
     if (request.url === "/world") {
         await openWorld();
         isPlayed = true;
+    } else if (request.url === "/event") {
+        await operate("POST", "event-windows", await json(request));
     } else {
         await setState(await json(request));
     }

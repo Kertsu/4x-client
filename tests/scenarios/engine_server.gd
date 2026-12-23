@@ -2,6 +2,7 @@ extends FourXConnection
 ## The real engine as `run_on_engine.mjs` starts it. It lives in the time of a test.
 
 const HandClock := preload("../support/hand_clock.gd")
+const IsoTime := preload("res://addons/4x_client/shared/iso_time.gd")
 const RequestScript := preload("res://addons/4x_client/connection/request.gd")
 
 const MS_PER_SECOND := 1000
@@ -44,6 +45,16 @@ func open_world() -> void:
 	await _control_with("/world", null)
 
 
+## Lets an event of the pack run from `begins_in` seconds on, until `ends_in` or for as long as the
+## pack says.
+func add_event(template_id: String, begins_in: float, ends_in: float) -> void:
+	await _set_state()
+	var event := {"templateId": template_id, "startsAt": _moment_in(begins_in)}
+	if not is_inf(ends_in):
+		event["endsAt"] = _moment_in(ends_in)
+	await _control_with("/event", event)
+
+
 func address() -> String:
 	return _engine.address()
 
@@ -54,8 +65,15 @@ func send(request: Request) -> Answer:
 
 
 func _set_state() -> void:
-	var now_ms := _clock.ticks_ms() + _ahead_of_ticks_ms
-	await _control_with("/state", {"nowMs": now_ms, "isBusy": is_busy})
+	await _control_with("/state", {"nowMs": _now_ms(), "isBusy": is_busy})
+
+
+func _now_ms() -> int:
+	return _clock.ticks_ms() + _ahead_of_ticks_ms
+
+
+func _moment_in(seconds: float) -> String:
+	return IsoTime.from_unix_ms(_now_ms() + int(seconds * MS_PER_SECOND))
 
 
 func _control_with(path: String, body: Variant) -> void:
