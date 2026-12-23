@@ -1,10 +1,12 @@
 extends Control
 ## A map to drag around: the player's base, other players, hostile armies and places to gather from.
+## Tap an army to send guards against it, and watch them walk.
 ##
 ## Like the base screen it uses only the add-on's public classes. The rows of buttons at the top
 ## aren't part of a game. They put the fake server in the states a map can be in.
 
 const MapView := preload("map_view.gd")
+const MarchRow := preload("march_row.gd")
 
 const PACK_FOLDER := "res://samples/map_screen/pack"
 
@@ -14,6 +16,9 @@ const FAKE_SERVER := 0
 const ANSWER_DELAY_SECONDS := 0.2
 const NEIGHBOURS := 60
 const SECONDS_UNTIL_BACK := 15.0
+const GUARDS_AT_FIRST := 30
+
+const UNIT := "guard"
 
 ## What the clock changes, such as an army that comes back, shows by asking again.
 const SECONDS_BETWEEN_REDRAWS := 0.25
@@ -23,6 +28,8 @@ var _client: FourXClient
 var _fake: FourXFakeServer
 ## What the player looks at more closely.
 var _chosen_tile := Vector2i.ZERO
+## The army there, or empty when it is something else.
+var _chosen_spawn := ""
 
 @onready var _server: OptionButton = %Server
 @onready var _new_player: Button = %NewPlayer
@@ -39,6 +46,12 @@ var _chosen_tile := Vector2i.ZERO
 @onready var _home: Button = %Home
 @onready var _map: MapView = %Map
 @onready var _details: Label = %Details
+@onready var _guards: SpinBox = %Guards
+@onready var _send: Button = %Send
+@onready var _train: Button = %Train
+@onready var _missing: Label = %Missing
+@onready var _marches: Control = %Marches
+@onready var _news: Label = %News
 
 
 func _ready() -> void:
@@ -54,6 +67,9 @@ func _ready() -> void:
 	_connect.pressed.connect(_choose_engine)
 	_home.pressed.connect(func() -> void: _map.go_to(_client.map.home()))
 	_map.tapped.connect(_look_closer)
+	_guards.value_changed.connect(_redraw.unbind(1))
+	_send.pressed.connect(_send_guards)
+	_train.pressed.connect(_train_guards)
 
 	_no_connection.toggled.connect(func(is_on: bool) -> void: _fake.is_reachable = not is_on)
 	_add_player.pressed.connect(func() -> void: _fake.add_player("Newcomer"))
@@ -75,6 +91,7 @@ func _choose(server: int) -> void:
 	_fake.answer_delay_seconds = ANSWER_DELAY_SECONDS
 	for index: int in NEIGHBOURS:
 		_fake.add_player()
+	_fake.set_units(UNIT, GUARDS_AT_FIRST)
 	_no_connection.set_pressed_no_signal(false)
 	_play_on(_fake)
 
@@ -91,6 +108,9 @@ func _play_on(connection: FourXConnection) -> void:
 	_client = FourXClient.new(connection, FourXPackFolder.new(PACK_FOLDER))
 	add_child(_client)
 	_client.map.changed.connect(_redraw)
+	_client.marches.changed.connect(_redraw)
+	_client.marches.arrived.connect(_tell_arrived)
+	_client.marches.returned.connect(_tell_returned)
 	_client.session_ended.connect(_on_session_ended)
 
 	@warning_ignore("missing_await")
@@ -108,6 +128,9 @@ func _sign_in() -> void:
 	_map.client = null
 	_map.queue_redraw()
 	_details.text = ""
+	_missing.text = ""
+	_news.text = ""
+	_show_marches([])
 	_status.text = "Signing in…"
 
 	var client := _client
@@ -126,6 +149,7 @@ func _sign_in() -> void:
 func _on_session_ended(reason: String) -> void:
 	_map.client = null
 	_map.queue_redraw()
+	_show_marches([])
 	_status.text = "You were signed out: %s" % reason
 
 
@@ -141,6 +165,8 @@ func _redraw() -> void:
 	else:
 		_status.text = "Reading the map…"
 	_details.text = _describe(Rect2i(_chosen_tile, Vector2i.ONE))
+	_show_marches(_client.marches.all())
+	_show_what_is_missing()
 
 
 func _look_closer(tile: Vector2i) -> void:
@@ -174,6 +200,83 @@ func _describe(tile: Rect2i) -> String:
 			% [node.resource_id, node.level, node.left, node.amount, state]
 		)
 	return "Nothing at %s" % tile.position
+
+
+func _show_what_is_missing() -> void:
+	_chosen_spawn = ""
+	for spawn: FourXMapSpawn in _client.map.spawns_in(Rect2i(_chosen_tile, Vector2i.ONE)):
+		_chosen_spawn = spawn.id
+	_send.disabled = _chosen_spawn.is_empty()
+
+	var at_home := "%d guards at home." % _client.units_of(UNIT)
+	if not _chosen_spawn:
+		_missing.text = "%s Tap an army to send some there." % at_home
+		return
+
+	var lacks := PackedStringArray()
+	for missing: FourXMissing in _client.marches.missing_for_spawn(_chosen_spawn, _army()):
+		lacks.append(missing.reason)
+	var way := _client.marches.travel_seconds(_chosen_tile)
+	_missing.text = (
+		"%s %d s to get there. Missing: %s"
+		% [at_home, way, ", ".join(lacks) if lacks else "nothing"]
+	)
+
+
+## One row for every march that isn't home, oldest first.
+func _show_marches(marches: Array[FourXMarch]) -> void:
+	var out: Array[FourXMarch] = marches.filter(
+		func(march: FourXMarch) -> bool: return march.phase != FourXMarch.HOME
+	)
+	while _marches.get_child_count() > out.size():
+		var spare := _marches.get_child(-1)
+		_marches.remove_child(spare)
+		spare.queue_free()
+	while _marches.get_child_count() < out.size():
+		var added := MarchRow.new(_client)
+		added.refused.connect(_tell)
+		_marches.add_child(added)
+
+	for index: int in out.size():
+		var row: MarchRow = _marches.get_child(index)
+		row.redraw(out[index])
+
+
+## The button also works while something is missing, so you can see how the server refuses it.
+func _send_guards() -> void:
+	var result := await _client.marches.send_to_spawn(_chosen_spawn, _army())
+	if not result.ok:
+		_tell("The guards can't leave: %s" % result.reason)
+
+
+func _train_guards() -> void:
+	var result := await _client.train(UNIT, int(_guards.value))
+	_tell("Training" if result.ok else "Can't train: %s" % result.reason)
+
+
+func _army() -> Dictionary[String, int]:
+	return {UNIT: int(_guards.value)}
+
+
+func _tell_arrived(march: FourXMarch) -> void:
+	_tell(_how_it_went(march))
+
+
+## After a sleep it comes right after the other one, so it says everything.
+func _tell_returned(march: FourXMarch) -> void:
+	var gains := "back home with %s" % march.reward.resources
+	if march.losses == march.army:
+		gains = "nobody came home"
+	_tell("%s, %s" % [_how_it_went(march), gains])
+
+
+func _how_it_went(march: FourXMarch) -> String:
+	var lost: int = march.losses.get(UNIT, 0)
+	return "%s: %s, %d guards lost" % [march.spawn_id, march.outcome, lost]
+
+
+func _tell(text: String) -> void:
+	_news.text = text
 
 
 func _beat_an_army() -> void:

@@ -17,5 +17,6 @@ The first version. Played through against 4x-engine at commit `fd8ebd6`.
 - Ask for the roles of the pack, what they give and which one the player has, and choose one.
 - Use perks, one at a time: ask which ones are running and for how long, what they give, and which one the next would end. The queues they give count until the moment they end.
 - Ask for the offers of the store, what they cost and give, how many are left, when they begin, end and start over and what is missing for them, and buy them with `client.store`.
+- Send units against the hostile armies on the map with `client.marches`, see where they are, call them back, and hear how the fight went and when they are home. The map says which armies only a rally can fight.
 - Listen for finished jobs, perks that ended, a changed base, and the connection going away and coming back.
 - Run on a fake server inside the game, in any state you want to see, with one player or several side by side who see each other on the map.

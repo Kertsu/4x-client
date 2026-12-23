@@ -15,6 +15,7 @@ const OTHER := Color("d9dde3")
 const ARMY := Color("e2574c")
 const GONE := Color(1, 1, 1, 0.25)
 const PLACE := Color("e8c04a")
+const MARCH_PIXELS := 5.0
 
 const LINES_EVERY := 2
 const FONT_SIZE := 12
@@ -80,6 +81,9 @@ func _draw() -> void:
 		var colour := OWN if base.is_own else OTHER
 		draw_rect(_on_screen(base.tiles).grow(-2), colour)
 		_write(base.tiles.position + Vector2i.DOWN, base.name, colour)
+	for march: FourXMarch in client.marches.all():
+		if march.phase != FourXMarch.HOME:
+			_draw_march(march)
 
 
 func _draw_ground() -> void:
@@ -93,6 +97,14 @@ func _draw_ground() -> void:
 		draw_line(Vector2(ground.position.x, top), Vector2(ground.end.x, top), LINES)
 
 
+## Where it is, and the way between its target and the base. Nobody walks home when all are lost.
+func _draw_march(march: FourXMarch) -> void:
+	var colour := OWN if march.losses != march.army else GONE
+	var target := _to_pixels(Vector2(march.tile) + Vector2.ONE / 2.0)
+	draw_line(_to_pixels(Rect2(client.map.home()).get_center()), target, colour)
+	draw_circle(_to_pixels(client.marches.position_of(march)), MARCH_PIXELS, colour)
+
+
 func _write(under: Vector2i, text: String, colour: Color) -> void:
 	var place := _on_screen(Rect2(under, Vector2.ONE))
 	var start := Vector2(place.position.x, place.end.y + FONT_SIZE)
@@ -102,7 +114,11 @@ func _write(under: Vector2i, text: String, colour: Color) -> void:
 
 
 func _on_screen(tiles: Rect2) -> Rect2:
-	return Rect2((tiles.position - _middle) * TILE_PIXELS + size / 2.0, tiles.size * TILE_PIXELS)
+	return Rect2(_to_pixels(tiles.position), tiles.size * TILE_PIXELS)
+
+
+func _to_pixels(place: Vector2) -> Vector2:
+	return (place - _middle) * TILE_PIXELS + size / 2.0
 
 
 func _to_tiles(pixels: Vector2) -> Vector2:

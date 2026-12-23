@@ -170,7 +170,7 @@ Client.missing_for_role("mason")      # empty when it can be chosen
 await Client.choose_role("mason")
 ```
 
-`grants` are capacities, by the engine's names, and they add up. The client counts `buildQueues`, `trainingQueues` and `researchQueues` in what it says about orders from the moment the role is chosen. Everything else a role gives works on the server and [isn't shown yet](#what-it-doesnt-do-yet).
+`grants` are capacities, by the engine's names, and they add up. The client counts `buildQueues`, `trainingQueues`, `researchQueues`, `marches` and `marchSize` in what it says about orders from the moment the role is chosen. Everything else a role gives works on the server and [isn't shown yet](#what-it-doesnt-do-yet).
 
 What a role is called and how it reads to a player is the game's own, by its id. A pack without roles gives no ids.
 
@@ -240,7 +240,7 @@ var claim := await Client.quests.claim(quest.id, step.index)
 - **Claims.** `is_waiting` is true when a reward can be claimed now. The steps of a quest can be claimed in any order.
 - **Locked quests.** `is_locked` says that nothing counts yet. `missing` has the levels that open it, and `waits_for` the quest whose rewards all have to be claimed first.
 - **Starting over.** Daily quests start over with the game's day and weekly ones with its week. What was reached and not claimed by then, the server pays by itself, and the base shows it without a word from the game. No signal says what it was.
-- **The server counts,** so quests are right a moment after an order, a job that ended or the daily reward. Until that answer is in, they show what was true before.
+- **The server counts,** so quests are right a moment after an order, a job that ended, a march that arrived or the daily reward. Until that answer is in, they show what was true before.
 - **After an update** the server can have a quest that the game has no name for yet. It is in `all()` like any other, so have words for that case. When only the server's pack has quests that start over, the base shows what they paid with its next read.
 
 ## The map
@@ -268,7 +268,6 @@ Client.map.is_known(area)         # false until all of the area was read once
 - **Keep asking while the map is on the screen,** at least twice a second. What other players do shows after about 10 seconds, when the client has read the piece again. A map that nobody asks for sends nothing.
 - **An area can reach over the edge of the map.** There is nothing, and nothing to wait for.
 - **What comes back by the clock isn't told.** A beaten army has `seconds_until_back` and an empty node `seconds_until_full`. When that time is over the next question has it back, also without a connection. So draw the map a few times a second even when nobody moves it.
-- **Some armies only a rally can fight.** `is_rally_only` says so before the player picks units. The add-on has no rallies yet.
 - **What you get is how it was when you asked.** The army of a spawn, its reward and what a full node holds are in it too. They come from the content pack, so only read them.
 
 `is_known()` without an area is about `home()`, so a loading screen can ask it like any other part.
@@ -310,13 +309,60 @@ var lost := maxf(0.0, gain - room)
 
 The answer to a purchase doesn't say what it really gave. The server files a report about it, and the client has no reports yet. So after one, show what was bought and what the base has now, such as "Harvest deal bought" and the new amount of food. Don't count `reward` up as a gain, and don't take the difference of two amounts for it: production and the price are in that too.
 
+## Marches
+
+`marches` is the part for the units that the base sends out. A march walks to a hostile army on the map, fights it, and walks home with what is left of it and the reward:
+
+```gdscript
+var army: Dictionary[String, int] = {"guard": 20, "archer": 5}    # leave out what has 0
+
+Client.marches.travel_seconds(spawn.tile)                 # one way
+Client.marches.missing_for_spawn(spawn.id, army)          # empty when it can leave
+await Client.marches.send_to_spawn(spawn.id, army)        # the units leave the base at once
+
+Client.marches.limit()                                    # how many may be out at once
+Client.marches.size_limit()                               # the most units in one, 0 without a limit
+```
+
+A map draws those that are out. Ask as often as you draw, because that sends nothing:
+
+```gdscript
+for march in Client.marches.all():                        # also the last few that came home
+	if march.phase != FourXMarch.HOME:
+		draw_march(Client.marches.position_of(march))       # in tiles, such as (3.5, 0.5)
+		draw_countdown(Client.marches.time_left(march))     # there first, and then back home
+
+await Client.marches.recall(march)                        # only until it arrives
+```
+
+And two signals tell what happened, each once for every march and in the order it happened:
+
+```gdscript
+Client.marches.arrived.connect(func(march: FourXMarch) -> void:
+	show_fight(march.outcome, march.losses))
+
+Client.marches.returned.connect(func(march: FourXMarch) -> void:
+	show_gains(march.reward))
+```
+
+- **`outcome`** is `WON`, `LOST`, `DRAW`, `NO_TARGET` when nobody was there any more, or `RECALLED`. Only the server knows it, because another player can get there first. So it is empty until the client has read it: a moment after the arrival, or once there is a connection.
+- **When `returned` comes, the base has everything:** the units that are left, the items, and the resources that the stores had room for. `reward` is what the content pack promises, so a full store can have taken less.
+- **When `losses` is all of `army`, nobody walks home,** although the march is there until its time is over. A game may want to draw nothing then.
+- **A march that was called back never arrives.** It takes as long to come home as it has walked, and only `returned` tells of it.
+- **A beaten army is gone for a while,** for every player. The map shows that right after `arrived`. A march can still be sent there, and fights if the army is back by the time it arrives.
+- **Some armies only a rally can fight.** `is_rally_only` of a `FourXMapSpawn` says so before the player picks units. The add-on has no rallies yet.
+- **What you get is how it was when you asked.** Only read it, as on the map.
+- **What makes units stronger counts from the moment they leave.** A research that ends while they walk doesn't help them any more.
+
 ## What it doesn't do yet
 
-- Everything else the engine has: marches and so on. An order the client doesn't know can't be given through it.
-- Send anything to a place on the map, tell how long the way there takes, or show the map of another world.
+- Everything else the engine has: gathering, attacks on other bases, rallies, reports and so on. An order the client doesn't know can't be given through it.
+- Send units to anything but a hostile army, or show the map of another world. A march of another kind, sent with something else than this client, takes up its place in `limit()` but isn't in `all()`. So do units that help an ally.
+- Tell how a fight would go before the units leave, how many the other side lost, or what a full store has turned away.
 - Tell what a rally gets for beating an army. The content pack has `rallyReward` for that.
+- Tell how a march went that the server forgot before the client could read it. The server keeps the last five that came home, and drops the oldest when a new one leaves. Both signals still come, with an empty `outcome`.
 - Items other than crates of resources, speed-ups and perks. See [above](#use-items).
-- What research, roles and perks improve in fights, on marches and in an alliance. The server counts it, but the client doesn't show it. `grants` has the number for some of it, such as `marches`, and nothing for the rest: a role or perk that only makes units stronger, or lets allies help more, can be chosen or used, and its `grants` are empty.
+- What research, roles and perks improve in fights and in an alliance. The server counts it, but the client doesn't show it. `grants` has the number for some of it, such as `shield`, and nothing for the rest: a role or perk that only makes units stronger, or lets allies help more, can be chosen or used, and its `grants` are empty.
 - Tell what the server paid for quests by itself. It files a report about it, and the client has no reports yet.
 - Tell what a purchase really gave. That is in a report too.
 - VIP points in a daily reward. The base gets them, but the client doesn't tell.

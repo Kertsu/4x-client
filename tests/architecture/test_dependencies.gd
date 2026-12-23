@@ -61,9 +61,9 @@ func test_notices_an_adapter_that_the_client_did_not_pick() -> void:
 
 func test_notices_a_folder_without_rules() -> void:
 	var problems := DependencyRules.problems_in_addon(
-		ADDON + "march/march.gd", "extends RefCounted"
+		ADDON + "rally/rally.gd", "extends RefCounted"
 	)
-	assert_eq(problems, ["march/march.gd: the folder march has no rules yet"])
+	assert_eq(problems, ["rally/rally.gd: the folder rally has no rules yet"])
 
 
 func test_notices_a_sample_that_reaches_inside() -> void:

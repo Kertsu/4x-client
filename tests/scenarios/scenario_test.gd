@@ -157,6 +157,15 @@ func is_anybody_waiting() -> bool:
 	return lines.any(func(each: Line) -> bool: return each.is_waiting())
 
 
+## Signs `player` in to a base with `count` guards in it.
+func _start_with_guards(player: FourXClient, count: int) -> void:
+	await player.sign_in()
+	await player.upgrade("barracks")
+	await pass_time(15)
+	assert_true((await player.train("guard", count)).ok)
+	await pass_time(5 * count)
+
+
 ## Signs in to a base with items in it, from the first daily reward.
 func _start_with_items() -> void:
 	await client.sign_in()

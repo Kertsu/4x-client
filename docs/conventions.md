@@ -4,7 +4,7 @@ These follow [4x-engine's conventions](https://github.com/Kertsu/4x-engine/blob/
 
 **Language.** GDScript, with a type on every variable, parameter and return value. Every warning of Godot counts as an error here, so a missing type doesn't load. Not C#: Godot still calls its export to phones experimental.
 
-**Layout.** The add-on lives in `addons/`, the only folder a game installs, and the samples in `samples/`. Inside the add-on, code is grouped by feature, not by kind: `march/` holds the march model, its rules and its orders. One main class or one group of closely related functions per file, named after it in snake_case (`server_clock.gd`).
+**Layout.** The add-on lives in `addons/`, the only folder a game installs, and the samples in `samples/`. Inside the add-on, code is grouped by feature, not by kind: `march/` holds the rules of a march and its orders. One main class or one group of closely related functions per file, named after it in snake_case (`server_clock.gd`).
 
 **Naming.** Names are spelled out: `base`, `march`, `resource_id`, never `b`, `m`, `rid`. A `find_*` function returns the thing or null. A `get_*` function is for something that must exist, so a missing one is a bug in the caller. The rest follows Godot's [style guide](https://docs.godotengine.org/en/stable/tutorials/scripting/gdscript/gdscript_styleguide.html): tabs, constants in `CONSTANT_CASE`, signals in the past tense (`build_finished`).
 

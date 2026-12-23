@@ -58,6 +58,76 @@ func test_says_what_was_tapped() -> void:
 	assert_string_starts_with(_text_of("%Details"), "bandits level %d" % spawn.level)
 
 
+func test_sends_an_army_and_says_how_it_went() -> void:
+	var spawn := _nearest_army()
+	_look_at(spawn)
+	assert_string_contains(_text_of("%Missing"), "30 guards at home")
+	assert_string_contains(_text_of("%Missing"), "Missing: nothing")
+	_press("Send guards")
+	await _until(func() -> bool: return not _march_texts().is_empty())
+	assert_string_contains(_march_texts()[0], "%s: there in" % spawn.id)
+
+	_skip(map.client.marches.travel_seconds(spawn.tile))
+	await _until(func() -> bool: return _text_of("%News").begins_with("%s: won" % spawn.id))
+	assert_string_contains(_march_texts()[0], "back in")
+	_skip(map.client.marches.travel_seconds(spawn.tile))
+	await _until(func() -> bool: return _text_of("%News").contains("back home with"))
+	assert_eq(_march_texts(), [])
+
+
+func test_calls_an_army_back() -> void:
+	_look_at(_nearest_army())
+	_press("Send guards")
+	await _until(func() -> bool: return not _march_texts().is_empty())
+	_press("Call back")
+	await _until(func() -> bool: return _text_of("%News").contains("back home with {"))
+	assert_string_contains(_text_of("%Missing"), "30 guards at home")
+
+
+func test_says_which_army_only_a_rally_can_fight() -> void:
+	await _go_to_the_middle()
+	for spawn: FourXMapSpawn in map.client.map.spawns_in(map.area()):
+		if spawn.is_rally_only:
+			_look_at(spawn)
+	assert_string_contains(_text_of("%Details"), "Only a rally can fight it")
+	assert_string_contains(_text_of("%Missing"), "RALLY_REQUIRED")
+	_press("Send guards")
+	await _until(func() -> bool: return _text_of("%News").contains("RALLY_REQUIRED"))
+
+
+## One that the guards can beat.
+func _nearest_army() -> FourXMapSpawn:
+	var home := map.client.map.home()
+	var nearest: FourXMapSpawn = null
+	for spawn: FourXMapSpawn in map.client.map.spawns_in(map.area()):
+		var is_nearer := (
+			not nearest
+			or home.position.distance_to(spawn.tile) < home.position.distance_to(nearest.tile)
+		)
+		if spawn.level == 1 and is_nearer:
+			nearest = spawn
+	assert_not_null(nearest)
+	return nearest
+
+
+func _look_at(spawn: FourXMapSpawn) -> void:
+	map.go_to(Rect2i(spawn.tile, Vector2i.ONE))
+	_click(map.size / 2.0)
+
+
+## Lets the fake server's time go on.
+func _skip(seconds: float) -> void:
+	var server: FourXFakeServer = screen.get("_fake")
+	server.skip(seconds)
+
+
+func _march_texts() -> Array[String]:
+	var texts: Array[String] = []
+	for label: Label in screen.get_node("%Marches").find_children("*", "Label", true, false):
+		texts.append(label.text)
+	return texts
+
+
 ## Where the base is, is up to chance. Here there is always something to see.
 func _go_to_the_middle() -> void:
 	map.go_to(Rect2i(map.client.map.size() / 2, Vector2i.ONE))

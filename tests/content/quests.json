@@ -132,6 +132,22 @@
             ]
         },
         {
+            "id": "hunt",
+            "reset": "daily",
+            "steps": [
+                {
+                    "count": { "on": "spawn.defeated", "where": { "level": { "max": 1 } }, "points": 1 },
+                    "target": 2,
+                    "reward": { "resources": { "gems": 1 } }
+                },
+                {
+                    "count": { "on": "spawn.defeated", "where": { "level": 2 }, "points": 1 },
+                    "target": 1,
+                    "reward": { "resources": { "gems": 1 } }
+                }
+            ]
+        },
+        {
             "id": "spender",
             "reset": "daily",
             "steps": [

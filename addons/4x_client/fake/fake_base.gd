@@ -3,10 +3,13 @@ extends RefCounted
 
 const BaseState := preload("../base/base_state.gd")
 const BuildingLevel := preload("../pack/building_level.gd")
+const CombatModifier := preload("../pack/combat_modifier.gd")
 const Economy := preload("economy.gd")
 const Fact := preload("fact.gd")
 const FakeBase := preload("fake_base.gd")
+const FakeMarch := preload("fake_march.gd")
 const FakeQuests := preload("fake_quests.gd")
+const FakeSpawns := preload("fake_spawns.gd")
 const FakeStore := preload("fake_store.gd")
 const FakeStreak := preload("fake_streak.gd")
 const GamePeriod := preload("../time/game_period.gd")
@@ -22,6 +25,9 @@ const SECONDS_PER_HOUR := 3600.0
 
 ## The engine rounds the rates it tells to this many parts of one per hour.
 const RATE_PRECISION := 1e6
+
+## So many marches that came home stay in the base.
+const MOST_HOME := 5
 
 var id := Uuid.random()
 ## The world whose map it stands on, and the tile there where it starts.
@@ -39,6 +45,8 @@ var builds: Array[FourXBuild] = []
 var trainings: Array[FourXTraining] = []
 var researches: Array[FourXResearch] = []
 var perks: Array[FourXPerk] = []
+## Oldest first.
+var marches: Array[FakeMarch] = []
 ## Null before the first daily reward.
 var streak: FakeStreak
 var quests: FakeQuests
@@ -46,8 +54,21 @@ var quests: FakeQuests
 var purchases: Dictionary[String, FakeStore.Purchases] = {}
 
 var _pack: Pack
+## The armies on the map it stands on. Null before it is founded.
+var _spawns: FakeSpawns
 ## When everything above was like this.
 var _as_of_ms: int
+
+
+## Something that happens to the base by itself at a set moment.
+class Event:
+	extends RefCounted
+	var at_ms: int
+	var happen: Callable
+
+	func _init(happens_ms: int, happening: Callable) -> void:
+		at_ms = happens_ms
+		happen = happening
 
 
 ## A base with what the pack gives everybody. Its time starts when it is founded.
@@ -67,39 +88,57 @@ static func prepared(pack: Pack) -> FakeBase:
 
 ## This base at its place on the map, with its time starting at `now_ms`. Jobs that were prepared
 ## and are over by then have ended.
-func founded_at(now_ms: int, on_world_id: String, at_tile: Vector2i) -> FakeBase:
+func founded_at(
+	now_ms: int, on_world_id: String, at_tile: Vector2i, spawns: FakeSpawns
+) -> FakeBase:
 	var base := _copy()
+	base._spawns = spawns
 	base.world_id = on_world_id
 	base.tile = at_tile
 	base._as_of_ms = now_ms
 	return base.settled_to(now_ms)
 
 
-## The same base later on: jobs end in the order of their time, and everything is produced at the
-## rates in force in between. This one stays as it is.
+## The same base later on: jobs end and marches arrive and come home in the order of their time, and
+## everything is produced at the rates in force in between. This one stays as it is.
 func settled_to(now_ms: int) -> FakeBase:
 	var settled := _copy()
+	if _spawns:
+		_spawns.settle_to(now_ms)
 
-	var due: Array[FourXJob] = []
-	due.append_array(builds)
-	due.append_array(trainings)
-	due.append_array(researches)
-	due = due.filter(func(job: FourXJob) -> bool: return job.ends_ms <= now_ms)
-	# Those that end at the same moment stay in this order, like on the engine.
-	var listed := due.duplicate()
-	due.sort_custom(
-		func(left: FourXJob, right: FourXJob) -> bool:
-			if left.ends_ms == right.ends_ms:
-				return listed.find(left) < listed.find(right)
-			return left.ends_ms < right.ends_ms
-	)
-	for job: FourXJob in due:
-		settled._go_on_until(job.ends_ms)
-		settled._finish(job)
+	for event: Event in settled._events_until(now_ms):
+		settled._go_on_until(event.at_ms)
+		event.happen.call()
 
 	settled._go_on_until(now_ms)
 	settled.perks = perks.filter(func(perk: FourXPerk) -> bool: return perk.ends_ms > now_ms)
 	return settled
+
+
+## In the order of their time. Those at the same moment stay in the engine's order.
+func _events_until(now_ms: int) -> Array[Event]:
+	var events: Array[Event] = []
+	var jobs: Array[FourXJob] = []
+	jobs.append_array(builds)
+	jobs.append_array(trainings)
+	jobs.append_array(researches)
+	for job: FourXJob in jobs:
+		events.append(Event.new(job.ends_ms, _finish.bind(job)))
+	for march: FakeMarch in marches:
+		if not march.outcome:
+			events.append(Event.new(march.arrives_ms, _arrive.bind(march)))
+		if not march.is_home:
+			events.append(Event.new(march.returns_ms, _bring_home.bind(march)))
+
+	events = events.filter(func(event: Event) -> bool: return event.at_ms <= now_ms)
+	var listed := events.duplicate()
+	events.sort_custom(
+		func(left: Event, right: Event) -> bool:
+			if left.at_ms == right.at_ms:
+				return listed.find(left) < listed.find(right)
+			return left.at_ms < right.at_ms
+	)
+	return events
 
 
 func set_level(building_id: String, slot: int, level: int) -> void:
@@ -133,6 +172,40 @@ func speed_up(job_id: String, seconds: int) -> void:
 			job.ends_ms = maxi(_as_of_ms, job.ends_ms - seconds * MS_PER_SECOND)
 			if job.ends_ms == _as_of_ms:
 				_finish(job)
+
+
+## Sends a march on its way, which takes `seconds` each way.
+func send(march: FakeMarch, seconds: int) -> void:
+	march.started_ms = _as_of_ms
+	march.arrives_ms = _as_of_ms + seconds * MS_PER_SECOND
+	march.returns_ms = march.arrives_ms + seconds * MS_PER_SECOND
+	march.modifiers = _modifiers()
+	for unit_id: String in march.army:
+		units[unit_id] -= march.army[unit_id]
+
+	var at_home := marches.filter(func(other: FakeMarch) -> bool: return other.is_home)
+	for old: FakeMarch in at_home.slice(0, maxi(0, at_home.size() - MOST_HOME + 1)):
+		marches.erase(old)
+	marches.append(march)
+	_spawns.expect(march)
+
+
+## Lets a march that hasn't arrived turn around.
+func recall(march: FakeMarch) -> void:
+	march.outcome = FakeMarch.RECALLED
+	march.arrives_ms = _as_of_ms
+	march.returns_ms = _as_of_ms + (_as_of_ms - march.started_ms)
+	_spawns.forget(march.id)
+	if march.returns_ms == _as_of_ms:
+		_bring_home(march)
+
+
+func find_march(march_id: String) -> FakeMarch:
+	for march: FakeMarch in marches:
+		if march.id == march_id:
+			return march
+
+	return null
 
 
 ## Something happened to the base. Everything that counts such things hears of it here.
@@ -213,7 +286,8 @@ func _to_exact_view() -> Dictionary:
 		"researchQueue": researches.map(_research_to_view),
 		"perks": perks.map(_perk_to_view),
 		"queueLimits": _queue_limits(),
-		"marches": [],
+		"marches":
+		marches.map(func(march: FakeMarch) -> Dictionary: return march.to_view(_as_of_ms)),
 		"marchLimit": Grants.total(_grants(), Grants.MARCHES),
 		"marchSize": _most_units_in_a_march(),
 	}
@@ -271,6 +345,20 @@ func _grants() -> Array[Dictionary]:
 	return sources
 
 
+## What everything that the base has adds to its units in a fight.
+func _modifiers() -> Array[CombatModifier]:
+	var modifiers: Array[CombatModifier] = []
+	for level: BuildingLevel in Economy.built(_pack, levels):
+		modifiers.append_array(level.modifiers)
+	for level: ResearchLevel in _finished_research():
+		modifiers.append_array(level.modifiers)
+	modifiers.append_array(_pack.modifiers_of_role(role))
+	for perk: FourXPerk in perks:
+		modifiers.append_array(_pack.modifiers_of_item(perk.item_id))
+
+	return modifiers
+
+
 func _queue_limits() -> Dictionary:
 	var sources := _grants()
 	return {
@@ -317,6 +405,9 @@ func _copy() -> FakeBase:
 	copy.trainings = trainings.duplicate()
 	copy.researches = researches.duplicate()
 	copy.perks = perks.duplicate()
+	for march: FakeMarch in marches:
+		copy.marches.append(march.copy())
+	copy._spawns = _spawns
 	copy.streak = streak
 	copy.quests = quests.copy()
 	copy.purchases = purchases.duplicate()
@@ -367,3 +458,23 @@ func _finish(job: FourXJob) -> void:
 		researches.erase(finished)
 		var details := {"researchId": finished.research_id, "level": finished.level}
 		note(Fact.new("research.completed", job.ends_ms, details))
+
+
+## It fights, or finds nobody.
+func _arrive(march: FakeMarch) -> void:
+	_spawns.tell(march)
+	if march.has_won():
+		note(Fact.new("spawn.defeated", march.arrives_ms, {"level": march.spawn.level}))
+
+
+func _bring_home(march: FakeMarch) -> void:
+	march.is_home = true
+	var survivors := march.survivors()
+	for unit_id: String in survivors:
+		if survivors[unit_id] > 0:
+			units[unit_id] = units.get(unit_id, 0) + survivors[unit_id]
+	if march.has_won():
+		var hostile := _pack.find_army_at(march.spawn.id)
+		credit(hostile.exact_amounts, 1)
+		for item_id: String in hostile.reward.items:
+			items[item_id] = items.get(item_id, 0) + hostile.reward.items[item_id]

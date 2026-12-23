@@ -15,7 +15,7 @@ var sessions: SessionMemory
 var client: FourXClient
 ## What the client told, in order: "changed", "lost", "restored", and jobs like "hall 2",
 ## "3 guard", or "farm #1 2" for a building that isn't in the first slot. For a perk, "builder is
-## over".
+## over". For a march to the den, "den won" when it has arrived and "den home".
 var news: Array[String]
 ## Why the server ended a session, once for every time.
 var ended: Array[String]
@@ -57,7 +57,8 @@ func restart_other(other: OtherPlayer) -> void:
 	other.client = _make_client(other.line, other.sessions, other.news, other.ended)
 
 
-## The jobs that were told to be finished, and the perks that were told to be over.
+## The jobs that were told to be finished, the perks that were told to be over, and what
+## marches did.
 func finished(told: Array[String] = news) -> Array[String]:
 	return told.filter(
 		func(entry: String) -> bool: return entry not in ["changed", "lost", "restored"]
@@ -94,6 +95,12 @@ func _make_client(
 		func(job: FourXResearch) -> void: _note("%s %d" % [job.research_id, job.level], told)
 	)
 	made.perk_ended.connect(func(perk: FourXPerk) -> void: _note("%s is over" % perk.item_id, told))
+	made.marches.arrived.connect(
+		func(march: FourXMarch) -> void: _note("%s %s" % [march.spawn_id, march.outcome], told)
+	)
+	made.marches.returned.connect(
+		func(march: FourXMarch) -> void: _note("%s home" % march.spawn_id, told)
+	)
 	return made
 
 

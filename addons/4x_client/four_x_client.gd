@@ -22,10 +22,10 @@ extends Node
 ## connection fails and waits for a busy server, and the order runs only once.
 ##
 ## What isn't about the base itself has a [FourXPart] of its own, such as
-## [member daily_reward], [member quests], [member map] and [member store].
+## [member daily_reward], [member quests], [member map], [member store] and [member marches].
 
-## There is news about the base: from an order, a job that ended, or a read. Ask again for what the
-## screen shows.
+## There is news about the base: from an order, a job that ended, a march that moved, or a read. Ask
+## again for what the screen shows.
 signal base_changed
 ## A building reached its next level. It comes once for every build, after [signal base_changed],
 ## also when the build ended while the phone was asleep or offline. What ended while the game was
@@ -85,6 +85,8 @@ var quests: FourXQuests
 var map: FourXMap
 ## What the player can buy for resources and items.
 var store: FourXStore
+## What the base has sent out: marches against the hostile armies on the map.
+var marches: FourXMarches
 
 var _connection: FourXConnection
 var _pack: Pack
@@ -127,6 +129,7 @@ func _init(
 	quests = FourXQuests.new(_new_part_keeper())
 	map = FourXMap.new(_new_part_keeper(), _pack, _clock)
 	store = FourXStore.new(_new_part_keeper(), _pack)
+	marches = FourXMarches.new(_new_part_keeper(), _pack)
 
 
 func _notification(what: int) -> void:
@@ -502,7 +505,7 @@ func _enter_base() -> FourXResult:
 	keeper.perk_ended.connect(perk_ended.emit)
 	for part_keeper: PartKeeper in _part_keepers:
 		part_keeper.start(keeper)
-	base_changed.emit()
+	keeper.changed.emit()
 	return result
 
 

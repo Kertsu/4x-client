@@ -16,11 +16,14 @@
 | `part/`                               | What all parts beside the base share                    | `shared`, `time`, `connection`, `base`       |
 | `daily_reward/`                       | The reward for every day in a row, a part               | `shared`, `time`, `pack`, `part`             |
 | `quest/`                              | What to do next and its rewards, a part                 | `shared`, `time`, `pack`, `part`, `order`    |
+| `march/`                              | The rules of a march, and the marches of the base       | `shared`, `base`, `order`, `pack`, `part`    |
 | `map/`                                | The map around the base, a part                         | `pack`, `part`, and all that `part` uses     |
 | `store/`                              | What is on sale and what buying it needs, a part        | `shared`, `time`, `pack`, `base`, `part`, `order` |
 | `session/`                            | Signing in, and remembering the player                  | `shared`, `connection`                       |
 | `fake/`                               | The fake server                                         | all of the above but `session` and the parts |
 | `four_x_client.gd`                    | What a game can ask, do and listen to                   | all of the above but `fake`                  |
+
+`march/` has a part in it, too. The fake server only uses the rules beside it.
 
 ## How it works
 
@@ -120,11 +123,12 @@ Most answers are under the base. One that isn't gives its whole address, startin
 
 A part whose answers go together with the base, such as the store, whose prices are paid from it, gets the base of this moment from `find_base()` and the time from `now_ms()`.
 
-A part whose answers depend on what the player does, such as the progress of quests, sets `follows_base` on its keeper. It is old then after every order, also one of another part, and after every job that ends. `base_keeper.gd` is the one place that knows all of these, and its signal `moved_on` says so. It says so again 5 seconds and a minute after a job has ended, because another server may be a little behind and not count the job before then.
+A part whose answers depend on what the player does, such as the progress of quests, sets `follows_base` on its keeper. It is old then after every order, also one of another part, after every job that ends, and after every arrival and return of a march. `base_keeper.gd` is the one place that knows all of these, and its signal `moved_on` says so. It says so again 5 seconds and a minute after the last of these, because another server may be a little behind and not count it before then.
 
 When anything else makes a part old, whoever knows it calls `outdate()` on the part's keeper. It can be called at any time and costs nothing until somebody asks.
 
-What no part has needed yet isn't there:
+A part that keeps no answer because the base says it all, such as the marches, sets `shows_base` on its keeper. Then it is known as soon as the player is in, and the news of the base is its own. It asks `find_base()`, and gives its orders with `give_order_on_base()`.
 
-- `changed` for a part that keeps no answer because the base says it all. Its keeper has to pass on the `changed` of the base.
-- Reading only some answers after an order. Today it is all of the part's.
+A part can keep an answer that something in the base makes old, but not all of its answers. The map does that for the piece a march of the player has reached: it looks at the marches when somebody asks, and once the server says that one has arrived, it calls `outdate()` on that one answer.
+
+What no part has needed yet isn't there: reading only some answers after an order. Today it is all of the part's.

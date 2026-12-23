@@ -17,27 +17,25 @@ func after_each() -> void:
 	await until_answered()
 
 
-## The client can't send troops yet, so this does. The fake server has no troops on their way, and a
-## game puts its map in these states with calls instead. So there is nothing to compare.
-func test_shows_what_troops_do_on_the_map() -> void:
+## The client can't gather yet, so this does. On the fake server nobody gathers, and a game puts its
+## map in these states with calls instead. So there is nothing to compare.
+func test_shows_what_gatherers_do_on_the_map() -> void:
 	await client.sign_in()
 	await client.upgrade("barracks")
 	await pass_time(15)
-	assert_true((await client.train("guard", 10)).ok)
-	await pass_time(60)
-	assert_true((await client.train("guard", 2)).ok)
-	await pass_time(20)
+	assert_true((await client.train("guard", 8)).ok)
+	await pass_time(50)
 
-	await _send_troops({"spawnId": "den", "army": {"guard": 4}})
 	await _send_troops({"nodeId": "meadow", "army": {"guard": 8}})
 	await pass_time(10)
 	await _look_at_the_map()
-	var den := client.map.spawns_in(Rect2i(0, 0, 1, 1))[0]
-	assert_false(den.is_there)
-	assert_between(den.seconds_until_back, 45.0, 60.0)
 	var meadow := client.map.nodes_in(Rect2i(1, 1, 1, 1))[0]
 	assert_eq(meadow.left, 40)
 	assert_eq(meadow.occupied_by, client.map.bases_in(client.map.home())[0].id)
+	client.notification(NOTIFICATION_APPLICATION_RESUMED)
+	await until_answered()
+	assert_eq(client.units_of("guard"), 0)
+	assert_eq(client.marches.all(), [], "it is no march against an army")
 
 	await pass_time(40)
 	await _look_at_the_map()
@@ -47,10 +45,8 @@ func test_shows_what_troops_do_on_the_map() -> void:
 
 	await pass_time(60)
 	assert_eq(client.map.nodes_in(Rect2i(1, 1, 1, 1))[0].left, 40)
-	assert_true(client.map.spawns_in(Rect2i(0, 0, 1, 1))[0].is_there)
 	await _look_at_the_map()
 	assert_eq(client.map.nodes_in(Rect2i(1, 1, 1, 1))[0].left, 40, "and the engine agrees")
-	assert_true(client.map.spawns_in(Rect2i(0, 0, 1, 1))[0].is_there)
 
 
 func test_reads_the_example_pack_of_the_engine() -> void:
