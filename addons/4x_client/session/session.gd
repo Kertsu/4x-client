@@ -18,6 +18,9 @@ var base_id := ""
 ## closed halfway, the next try finds the base it founded.
 var founding_key := Uuid.random()
 
+## Whether the phone has had it, as far as this client knows. It isn't stored itself.
+var was_stored := false
+
 
 func copy() -> Session:
 	var session := Session.new()
