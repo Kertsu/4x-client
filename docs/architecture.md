@@ -24,7 +24,7 @@
 | `event/`                              | The timed events, a part                                | `shared`, `pack`, `base`, `part`, `order`    |
 | `report/`                             | The inbox: what happened to the base, a part            | `shared`, `base`, `part`                     |
 | `profile/`                            | How others see the player, a part                       | `rename`, `order`, `vip`, and all that `map` uses |
-| `alliance/`                           | The rules for founding and joining, and the alliance, a part | `shared`, `time`, `connection`, `pack`, `part`, `order`, `rename`, `profile` |
+| `alliance/`                           | The rules for founding, joining and leading, and the alliance, a part | `shared`, `time`, `connection`, `pack`, `part`, `order`, `rename`, `profile` |
 | `account/`                            | The account and deleting it, a part                     | `shared`, `connection`, `part`               |
 | `session/`                            | Signing in, and remembering the player                  | `shared`, `connection`                       |
 | `fake/`                               | The fake server                                         | all of the above but `session` and the parts |
@@ -57,7 +57,7 @@ These choices carry the rest, and each is easy to undo by accident:
 - **The number of queues follows the perks.** The server's number is for the moment of its answer. `order/queue_limits.gd` takes off what a perk granted that has ended since, because `base/` doesn't know the pack.
 - **What an item unlocks is known without a read.** The item names it, and it is for good. `profile/wardrobe.gd` adds it to what the server said before. So `use_item()` gives its result with it, and other orders on the base don't make the profile old.
 - **A change of the profile makes the whole map old.** The map shows the player's own name too. Its pieces hold for 10 seconds, which is long for somebody who has just changed it. Only what is on the screen is read again.
-- **A new name or picture makes the alliance old,** and founding or leaving one makes the map old. Each shows something that the other order changes.
+- **A new name or picture makes the alliance old,** and every order about one, such as founding it or sending somebody away, makes the map old. Each shows something that the other order changes.
 - **Who asks to join is read only for a screen that shows it.** Its list has ids alone, so `alliance/join_requests.gd` also reads the profile of each, one at a time, and keeps it for as long as they are on the list. What the map or the members say of a base isn't used: most of those who ask stand where nobody has looked.
 - **The alliance looks for who came and went.** Being let in or put out is no order of the player's, so it compares every answer with the one before, and makes the map old when they differ.
 - **A mark counts before the server has it.** `report/read_marks.gd` lays the marks that are on their way over the inbox, and leaves the inbox itself as the server said it. So a read that left before a mark can't take it back, and after a refusal nothing has to be undone. When the server took a mark and the inbox in hand still has the report as new, the mark stays until a newer one is in: the connection can fail in between.
@@ -132,7 +132,7 @@ What isn't about the base itself becomes a part. Reading, joining reads, being o
     	return known if known else DailyRewardStatus.new()
     ```
 
-    `_keeper.claim()` is for an order that gives a reward, and `_keeper.give_order()` for any other. With `Request.PATCH`, that one changes what is there instead of doing something new, and with `Request.DELETE` it takes something back. A part can keep several answers, each with an age of its own.
+    `_keeper.claim()` is for an order that gives a reward, and `_keeper.give_order()` for any other. With `Request.PATCH`, that one changes what is there instead of doing something new, with `Request.PUT` it puts something in its place, and with `Request.DELETE` it takes something back. A part can keep several answers, each with an age of its own.
 
 3. A property of the client for it, made in `_init` with `_new_part_keeper()`.
 4. The folder in the table above and in `tests/architecture/dependency_rules.gd`, the same rules in the fake server, and a scenario recorded on the real engine. `tests/scenarios/transcript.gd` has to know what the client takes from the answers. Until it does, the whole answers are compared.

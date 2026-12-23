@@ -1,14 +1,14 @@
 class_name FourXAlliances
 extends FourXPart
-## The alliance the player is in, founding, joining and leaving one, and letting others in. It is
-## [member FourXClient.alliance].
+## The alliance the player is in, founding, joining and leaving one, letting others in, and leading
+## it. It is [member FourXClient.alliance].
 ##
 ## The members of an alliance don't fight each other. Every player is in one at most.
 ##
 ## Other players come, go and change how they look, and nobody tells the client. So while somebody
 ## asks, it reads the alliance again every half a minute, and [signal FourXPart.changed] tells when
-## it has. While the player waits to be let in, that is every ten seconds, and so it is for
-## [method requests].
+## it has. So a player who was sent away sees it within that time. While the player waits to be let
+## in, it is every ten seconds, and so it is for [method requests].
 ##
 ## After every order here, this part and the base are up to date when the result comes, and the map
 ## is read again as soon as somebody asks for it. Only if the connection fails right after the order
@@ -21,6 +21,7 @@ const JoiningRules := preload("joining_rules.gd")
 const JoinRequests := preload("join_requests.gd")
 const JsonRecord := preload("../shared/json_record.gd")
 const KeptAnswer := preload("../part/kept_answer.gd")
+const LeadingRules := preload("leading_rules.gd")
 const Membership := preload("membership.gd")
 const Pack := preload("../pack/pack.gd")
 const Request := preload("../connection/request.gd")
@@ -129,17 +130,7 @@ func found(alliance_name: String, tag: String = "") -> FourXResult:
 ## Refusals, besides those of every order (see [method FourXClient.upgrade]):
 ## [br]- [code]NOT_IN_ALLIANCE[/code]: the player is in none.
 func leave() -> FourXResult:
-	var base := _keeper.find_base()
-	var answer := await _keeper.give_order(PATH + "/leave")
-	# A game that hears of the change can have signed another player in by now.
-	var base_now := _keeper.find_base()
-	if answer.is_ok() and base_now != null and base_now.id == base.id:
-		# The server did it before it answered, so this is late rather than early.
-		var wait_ms := _pack.alliance.wait_seconds * MS_PER_SECOND
-		_wait_ends_ms = _keeper.ms_at(answer.received_ticks_ms) + wait_ms
-		changed.emit()
-
-	return _result_of(answer)
+	return await _get_out(PATH + "/leave")
 
 
 ## Shows any alliance of the server, by its id. A player gets that from somebody who is in it, from
@@ -265,6 +256,91 @@ func approve(base_id: String) -> FourXResult:
 ## [method approve], but it doesn't matter whether there is room.
 func reject(base_id: String) -> FourXResult:
 	return _result_of(await _keeper.give_order(PATH + "/reject", {"baseId": base_id}))
+
+
+## What stands in the way of giving the player's alliance this description. Empty when the client
+## sees nothing. The first entry has the reason the server would give. Until
+## [method FourXPart.is_known], the client knows of no alliance, so that is
+## [code]NOT_IN_ALLIANCE[/code]. Ask it while the player writes: [code]DESCRIPTION_TOO_LONG[/code]
+## says how long the text is and may be.
+##
+## The other three orders of a leader have no such question. What they need is in [method mine]: who
+## leads the alliance and who is in it.
+func missing_for_describing(description: String) -> Array[FourXMissing]:
+	if not _keeper.find_base():
+		return [FourXMissing.new(FourXResult.NOT_SIGNED_IN)]
+	var alliance := mine()
+	if not alliance:
+		return [FourXMissing.new("NOT_IN_ALLIANCE")]
+
+	var is_leader := alliance.leader_id == _keeper.find_base().id
+	return LeadingRules.missing_for_describing(is_leader, description)
+
+
+## Gives the player's alliance another [member FourXAlliance.description], which every player can
+## read. It can have several lines and is kept as it is, with the spaces at its ends. An empty one
+## takes it away. Only the leader can do this.
+##
+## Refusals, besides those of every order (see [method FourXClient.upgrade]):
+## [br]- [code]NOT_IN_ALLIANCE[/code]: the player is in none any more.
+## [br]- [code]NOT_PERMITTED[/code]: the player doesn't lead it.
+## [br]- [code]DESCRIPTION_TOO_LONG[/code]: it has more than 500 characters. Most emojis count as
+## two or more.
+func set_description(description: String) -> FourXResult:
+	var body := {"description": description}
+	return _result_of(await _keeper.give_order(PATH + "/description", body, Request.PUT))
+
+
+## Sends a member away, by [member FourXAllianceMember.base_id]. The leader can do that with
+## everybody else, and in some games members of a high rank with those below them. The client
+## doesn't know ranks, so only the server can tell. They wait before the next alliance like somebody
+## who left, and can ask to join this one again after that.
+##
+## Refusals, besides those of every order (see [method FourXClient.upgrade]):
+## [br]- [code]NOT_IN_ALLIANCE[/code]: the player is in none any more.
+## [br]- [code]NOT_PERMITTED[/code]: the player may not do this, or not with this member.
+## [br]- [code]UNKNOWN_MEMBER[/code]: they aren't in the alliance any more, or it is the player. To
+## go, there is [method leave].
+## [br]- [code]BAD_REQUEST[/code]: this isn't an id.
+func kick(base_id: String) -> FourXResult:
+	return _result_of(await _keeper.give_order(PATH + "/kick", {"baseId": base_id}))
+
+
+## Makes another member the leader, by [member FourXAllianceMember.base_id]. The player stays in the
+## alliance as a member, and only the new leader can give the lead back. Only the leader can do
+## this.
+##
+## The refusals are those of [method kick].
+func hand_over_to(base_id: String) -> FourXResult:
+	return _result_of(await _keeper.give_order(PATH + "/leader", {"baseId": base_id}))
+
+
+## Ends the player's alliance for everybody in it, at once and for good. Its name and tag are free,
+## and whoever asked to join it doesn't any more. The server doesn't ask whether they are sure, so
+## let the player confirm it first. Only the leader can do this.
+##
+## Every member has to wait before the next alliance, as after [method leave].
+##
+## Refusals, besides those of every order (see [method FourXClient.upgrade]):
+## [br]- [code]NOT_IN_ALLIANCE[/code]: the player is in none any more.
+## [br]- [code]NOT_PERMITTED[/code]: the player doesn't lead it.
+func disband() -> FourXResult:
+	return await _get_out(PATH + "/disband")
+
+
+## Gives an order after which the player is in no alliance and has to wait for the next.
+func _get_out(path: String) -> FourXResult:
+	var base := _keeper.find_base()
+	var answer := await _keeper.give_order(path)
+	# A game that hears of the change can have signed another player in by now.
+	var base_now := _keeper.find_base()
+	if answer.is_ok() and base_now != null and base_now.id == base.id:
+		# The server did it before it answered, so this is late rather than early.
+		var wait_ms := _pack.alliance.wait_seconds * MS_PER_SECOND
+		_wait_ends_ms = _keeper.ms_at(answer.received_ticks_ms) + wait_ms
+		changed.emit()
+
+	return _result_of(answer)
 
 
 func _forget_player() -> void:

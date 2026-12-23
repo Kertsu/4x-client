@@ -22,6 +22,10 @@ var _orders: Dictionary[String, Callable] = {
 	"DELETE alliance/request": _take_back,
 	"POST alliance/approve": _decide.bind(true),
 	"POST alliance/reject": _decide.bind(false),
+	"PUT alliance/description": _describe,
+	"POST alliance/kick": _kick,
+	"POST alliance/leader": _hand_over,
+	"POST alliance/disband": _disband,
 }
 
 
@@ -113,4 +117,50 @@ func _decide(player: FakePlayer, request: Request, now_ms: int, is_approved: boo
 		return problem
 
 	player.results[request.key] = _alliances.decide(player.base.id, asking_id, is_approved, now_ms)
+	return ""
+
+
+func _describe(player: FakePlayer, request: Request, _now_ms: int) -> String:
+	var description: String = request.body.description
+	var problem := _alliances.problem_with_describing(player.base.id, description)
+	if problem:
+		return problem
+
+	var alliance := _alliances.find_of(player.base.id)
+	alliance.description = description
+	player.results[request.key] = _alliances.alliance_to_view(alliance)
+	return ""
+
+
+func _kick(player: FakePlayer, request: Request, now_ms: int) -> String:
+	var member_id: String = request.body.baseId
+	var problem := _alliances.problem_with_member(player.base.id, member_id)
+	if problem:
+		return problem
+
+	_alliances.leave(member_id, now_ms)
+	var alliance := _alliances.find_of(player.base.id)
+	player.results[request.key] = _alliances.alliance_to_view(alliance)
+	return ""
+
+
+func _hand_over(player: FakePlayer, request: Request, _now_ms: int) -> String:
+	var member_id: String = request.body.baseId
+	var problem := _alliances.problem_with_member(player.base.id, member_id)
+	if problem:
+		return problem
+
+	var alliance := _alliances.find_of(player.base.id)
+	alliance.leader_id = member_id
+	player.results[request.key] = _alliances.alliance_to_view(alliance)
+	return ""
+
+
+func _disband(player: FakePlayer, request: Request, now_ms: int) -> String:
+	var problem := _alliances.problem_with_ending(player.base.id)
+	if problem:
+		return problem
+
+	_alliances.end(_alliances.find_of(player.base.id), now_ms)
+	player.results[request.key] = _alliances.to_view(player.base.id)
 	return ""

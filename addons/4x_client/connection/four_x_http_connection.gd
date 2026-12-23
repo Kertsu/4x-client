@@ -7,6 +7,7 @@ const JsonText := preload("../shared/json_text.gd")
 const METHODS: Dictionary[String, HTTPClient.Method] = {
 	Request.GET: HTTPClient.METHOD_GET,
 	Request.POST: HTTPClient.METHOD_POST,
+	Request.PUT: HTTPClient.METHOD_PUT,
 	Request.PATCH: HTTPClient.METHOD_PATCH,
 	Request.DELETE: HTTPClient.METHOD_DELETE,
 }

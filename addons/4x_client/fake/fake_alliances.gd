@@ -6,6 +6,7 @@ const FakeJoinRequests := preload("fake_join_requests.gd")
 const FakeProfiles := preload("fake_profiles.gd")
 const FoundingRules := preload("../alliance/founding_rules.gd")
 const JoiningRules := preload("../alliance/joining_rules.gd")
+const LeadingRules := preload("../alliance/leading_rules.gd")
 const Pack := preload("../pack/pack.gd")
 const RenameRules := preload("../rename/rename_rules.gd")
 
@@ -142,6 +143,42 @@ func leave(base_id: String, now_ms: int) -> void:
 		_requests.remove_all_to(alliance.id)
 	elif alliance.leader_id == base_id:
 		alliance.leader_id = alliance.joined_ms.keys()[0]
+
+
+## The code that the base is refused with when it describes its alliance like this, or empty.
+func problem_with_describing(base_id: String, description: String) -> String:
+	var alliance := find_of(base_id)
+	if not alliance:
+		return "NOT_IN_ALLIANCE"
+	var is_leader := alliance.leader_id == base_id
+	var missing := LeadingRules.missing_for_describing(is_leader, description)
+	return missing[0].reason if not missing.is_empty() else ""
+
+
+## The same when it ends its alliance.
+func problem_with_ending(base_id: String) -> String:
+	var alliance := find_of(base_id)
+	if not alliance:
+		return "NOT_IN_ALLIANCE"
+	return "" if alliance.leader_id == base_id else "NOT_PERMITTED"
+
+
+## The same when it sends `member_id` away or makes them the leader. Here capital letters do make a
+## difference in an id, like on the engine.
+func problem_with_member(base_id: String, member_id: String) -> String:
+	if not FakeJoinRequests.is_id(member_id):
+		return "BAD_REQUEST"
+	var refusal := problem_with_ending(base_id)
+	if refusal:
+		return refusal
+	var is_other := member_id in find_of(base_id).joined_ms and member_id != base_id
+	return "" if is_other else "UNKNOWN_MEMBER"
+
+
+## Takes everybody out of an alliance, so that it is gone.
+func end(alliance: FakeAlliance, now_ms: int) -> void:
+	for base_id: String in alliance.joined_ms.keys():
+		leave(base_id, now_ms)
 
 
 ## The engine's answer about a base, with the fields it has.

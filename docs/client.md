@@ -2,7 +2,7 @@
 
 `FourXClient` is the one class a game talks to. This page shows how its parts fit together. Every method, signal and reason is described in Godot's own help: press F1 and search for `FourXClient`.
 
-[samples/base_screen](../samples/base_screen) is a whole screen made this way, [samples/map_screen](../samples/map_screen) a map to drag around, and [samples/profile_screen](../samples/profile_screen) two players who change their profiles, found alliances and join each other's.
+[samples/base_screen](../samples/base_screen) is a whole screen made this way, [samples/map_screen](../samples/map_screen) a map to drag around, and [samples/profile_screen](../samples/profile_screen) two players who change their profiles, found alliances, join each other's and lead them.
 
 ## Set it up
 
@@ -531,11 +531,11 @@ for base in Client.map.bases_in(area):
 - **Names and tags.** Spaces at the ends of a name don't count, but a tag with one is refused. Each counts once in its world, whatever its capital letters. A tag has letters and digits of any script, and how many is up to the content pack. A pack without `allianceTag` has no tags: call `found("The Hall")` there, because it refuses any. A pack with it wants one for every alliance.
 - **`INVALID_TAG`** is all of that. `needed` is how many characters the tag has and `available` the fewest or the most, and both are 0 for a character that can't be in one.
 - **Taken or banned,** only the server knows: `NAME_TAKEN`, `TAG_TAKEN`, `NAME_NOT_ALLOWED` and `TAG_NOT_ALLOWED`.
-- **The wait after leaving.** A pack can make players wait before they are in another alliance. That is `ALLIANCE_COOLDOWN`, with the seconds in `needed`. The server doesn't say until when, so the client only knows it after a `leave()` of its own that worked since signing in. After a restart, after a `leave()` that ended with `NO_ANSWER`, and when somebody else put the player out, nothing is missing and the server refuses with it.
+- **The wait after leaving.** A pack can make players wait before they are in another alliance. That is `ALLIANCE_COOLDOWN`, with the seconds in `needed`. The server doesn't say until when, so the client only knows it after a `leave()` or `disband()` of its own that worked since signing in. After a restart, after one of these that ended with `NO_ANSWER`, and when somebody else sent the player away or ended the alliance, nothing is missing and the server refuses with it.
 - **When the leader leaves,** the highest rank is next, and of several the member who has been in longest. The last one out ends the alliance, and its name and tag are free at once.
-- **Others come and go without a word.** While a screen asks, the client reads the alliance again every 30 seconds, so a new member or a new name of one can take that long to show. `is_ally()` answers from the same, and the tags on the map from the map, which is read every 10 seconds.
+- **Others come and go without a word.** While a screen asks, the client reads the alliance again every 30 seconds, so a new member, a new leader or a new name can take that long to show. `is_ally()` answers from the same, and the tags on the map from the map, which is read every 10 seconds.
 
-When `found()` or `leave()` gives its result, the alliance is up to date, and the map is read again when somebody asks for it. So the tag is on it a moment later.
+When an order here gives its result, such as `found()`, `leave()` or `kick()`, the alliance is up to date, and the map is read again when somebody asks for it. So the tags on it are right a moment later.
 
 ### Joining one
 
@@ -574,6 +574,27 @@ await alliance.reject(base_id)
 - **The names come a moment after the list,** one by one, because the server's list has only ids. Until then `name` and `avatar` are empty, and `changed` tells of each. The client keeps them for 5 minutes, so a new name of somebody who still waits can take that long to show. After the phone slept it reads them again.
 - **Who may decide** is up to the server: the leader, and in some games members of a high rank. The others get `NOT_PERMITTED`.
 - **What only the server knows.** Asking: `UNKNOWN_ALLIANCE`, `WRONG_WORLD`, `BAD_REQUEST` for something that is no id, and the wait of a player who didn't leave with this client. Deciding: `UNKNOWN_REQUEST` when it is gone, and `RANK_FULL`. A refusal ends no request.
+
+### Leading one
+
+The leader describes the alliance, sends members away, hands the lead over, or ends it all:
+
+```gdscript
+for missing in alliance.missing_for_describing(field.text):    # while the player writes
+	show_missing(missing)
+await alliance.set_description(field.text)
+
+await alliance.kick(member.base_id)                  # of one in mine().members
+await alliance.hand_over_to(member.base_id)          # the player stays as a member
+await alliance.disband()                             # for everybody, at once and for good
+```
+
+- **Ask the player before `disband()`.** The server doesn't, and nothing brings the alliance back. Its name and tag are free at once, and the requests to join it are gone.
+- **Who may do what.** Only the leader may describe the alliance, hand it over and end it: compare `mine().leader_id` with the member that has `is_own`, and show these buttons or not. Sending somebody away is different. In a game with ranks, some members can do that with those of a lower rank. The client doesn't know ranks yet, so it holds nothing back, and the server refuses with `NOT_PERMITTED`.
+- **The description** is kept as it is, with its lines and spaces, and an empty one takes it away. It can have 500 characters, in every game, and most emojis count as two or more. Beyond that it is `DESCRIPTION_TOO_LONG`, with the length in `needed` and the most in `available`. The server doesn't look for banned words in it, and every player can read it.
+- **`UNKNOWN_MEMBER`** means that somebody is no other member: they have left a moment before, or it is the player. To go, there is `leave()`.
+- **Who was sent away** sees it when the client looks again, within 30 seconds while a screen asks for the alliance, or with their next order in it. `changed` comes, `mine()` is null, and the allies and the requests are gone. The map is read again, so the tag goes a moment later. It is the same for all others when the leader ends the alliance. The server says neither who did it nor why.
+- **They wait like somebody who left,** and so does every member of an alliance that has ended, see above. After that, whoever was sent away can ask to join the same one again.
 
 ## Deleting the account
 
@@ -618,7 +639,7 @@ Besides:
 
 ## What it doesn't do yet
 
-- Find an alliance without its id, invite somebody, or put a member out. Ranks, titles, and changing an alliance's name, tag or description.
+- Find an alliance without its id, or invite somebody. Ranks, titles, and changing an alliance's name or tag.
 - Everything else the engine has: gathering, attacks on other bases, rallies and so on. An order the client doesn't know can't be given through it.
 - Send units to anything but a hostile army, or show the map of another world. A march of another kind, sent with something else than this client, takes up its place in `limit()` but isn't in `all()`. So do units that help an ally.
 - Tell how a fight would go before the units leave, or what a full store has turned away.

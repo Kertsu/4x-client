@@ -103,7 +103,8 @@ var events: FourXEvents
 var reports: FourXReports
 ## How other players see this one: a name, a picture, a frame and a motto.
 var profile: FourXProfile
-## The alliance the player is in, with its members and who asks to join, and the way into one.
+## The alliance the player is in, with its members and who asks to join, the way into one, and
+## leading it.
 var alliance: FourXAlliances
 ## The VIP ladder: the player's points and level, what the next one takes, and what the level gives
 ## every day.

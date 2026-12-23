@@ -32,6 +32,9 @@ const Transcript := preload("transcript.gd")
 const Unlocks := preload("res://addons/4x_client/profile/unlocks.gd")
 const VipStatus := preload("res://addons/4x_client/vip/vip_status.gd")
 
+## The orders about an alliance that are answered with it.
+const ALLIANCE_ORDERS: Array[String] = ["approve", "description", "kick", "leader"]
+
 const UUID_PATTERN := "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
 const WORLD_PATTERN := '(?:"map_world_id":"|worldId=)([^"&]+)'
 const AREA_PATTERN := "x=(\\d+)&y=(\\d+)&width=(\\d+)&height=(\\d+)"
@@ -171,12 +174,16 @@ static func _take(request: Request, content: JsonRecord) -> Object:
 
 	if (
 		request.path.begins_with("/alliances/")
-		or request.path.ends_with("/alliance/approve")
+		or request.path.get_slice("/alliance/", 1) in ALLIANCE_ORDERS
 		or (request.path.ends_with("/alliance") and request.is_action())
 	):
 		return FourXAlliance.of(content, "")
 
-	if request.path.ends_with("/alliance") or request.path.ends_with("/alliance/leave"):
+	if (
+		request.path.ends_with("/alliance")
+		or request.path.ends_with("/alliance/leave")
+		or request.path.ends_with("/alliance/disband")
+	):
 		return Membership.of(content, 0, "")
 
 	if request.path.ends_with("/alliance/requests") or request.path.ends_with("/alliance/reject"):

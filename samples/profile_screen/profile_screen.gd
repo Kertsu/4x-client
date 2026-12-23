@@ -1,6 +1,6 @@
 extends Control
-## Two players on one fake server, each with a profile to change and an alliance to found or join.
-## Try a name that the other one has.
+## Two players on one fake server, each with a profile to change and an alliance to found, join or
+## lead. Try a name that the other one has.
 ##
 ## Like the other samples it uses only the add-on's public classes. The buttons at the top aren't
 ## part of a game. They put the fake server in the states a profile can be in.

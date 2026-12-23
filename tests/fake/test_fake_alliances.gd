@@ -150,7 +150,21 @@ func test_a_request_goes_with_joining_and_with_the_alliance() -> void:
 	assert_eq(alliances.to_view("c"), {"alliance": null, "request": null})
 
 
-## The engine keeps ids as ids and not as texts.
+func test_ending_an_alliance_takes_everybody_out() -> void:
+	_play_with({"allianceCooldownSeconds": 10})
+	var hall := alliances.found("a", "The Hall", "", NOW_MS)
+	alliances.join(hall, "b", NOW_MS)
+	alliances.ask("c", hall.id, NOW_MS)
+	alliances.end(hall, NOW_MS + 1)
+
+	for base_id: String in ["a", "b"]:
+		assert_eq(alliances.problem(base_id, "The Hall", "", NOW_MS + 10_000), "ALLIANCE_COOLDOWN")
+		assert_eq(alliances.problem(base_id, "The Hall", "", NOW_MS + 10_001), "")
+	assert_eq(alliances.to_view("c"), {"alliance": null, "request": null})
+	assert_null(alliances.find(hall.id))
+
+
+## The engine keeps ids as ids and not as texts, but it looks for a member by the text.
 func test_capital_letters_make_no_difference_in_an_id() -> void:
 	var ada := server.add_player("Ada")
 	await client.sign_in()
@@ -161,6 +175,8 @@ func test_capital_letters_make_no_difference_in_an_id() -> void:
 	assert_true((await client.alliance.approve(ada.to_upper())).ok)
 
 	assert_eq([client.alliance.mine().id, client.alliance.is_ally(ada)], [hall, true])
+	assert_eq((await client.alliance.kick(ada.to_upper())).reason, "UNKNOWN_MEMBER")
+	assert_true((await client.alliance.kick(ada)).ok)
 
 
 func test_lists_requests_of_one_moment_by_their_id() -> void:

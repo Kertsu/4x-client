@@ -141,11 +141,11 @@ func look_up(address: String) -> Answer:
 	return await _courier.deliver(request)
 
 
-## Gives an order: a POST to `path`, a PATCH to change what is there, or a DELETE to take it back.
-## `path` is under the base, or a whole address when it starts with a `/`. `key` is empty for an
-## order that the engine takes without one. When the server has decided, the part and the base are
-## read again before this gives the server's answer. If the connection fails right then, it gives
-## the answer after half a minute without them.
+## Gives an order: a POST to `path`, a PUT to put something in the place of what is there, a PATCH
+## to change a part of that, or a DELETE to take it back. `path` is under the base, or a whole
+## address when it starts with a `/`. `key` is empty for an order that the engine takes without one.
+## When the server has decided, the part and the base are read again before this gives the server's
+## answer. If the connection fails right then, it gives the answer after half a minute without them.
 func give_order(
 	path: String, body: Variant = null, method: String = Request.POST, key: String = Uuid.random()
 ) -> Answer:
