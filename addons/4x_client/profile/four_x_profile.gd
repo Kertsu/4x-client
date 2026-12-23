@@ -4,7 +4,7 @@ extends FourXPart
 ## [member FourXClient.profile].
 ##
 ## Pictures and frames are ids of the content pack, and which art belongs to them is the game's own.
-## Some are free for everybody, and the others have to be unlocked.
+## Some are free for everybody. An item unlocks another one for good, without putting it on.
 ##
 ## After every order here, this part and the base are up to date when the result comes, and the map
 ## is read again as soon as somebody asks for it. Only if the connection fails right after the order
@@ -29,10 +29,10 @@ var _kept: KeptAnswer
 var _wait_ends_ms := RenameRules.NO_WAIT_MS
 
 
-func _init(keeper: PartKeeper, pack: Pack) -> void:
+func _init(keeper: PartKeeper, pack: Pack, wardrobe: Wardrobe) -> void:
 	super(keeper)
 	_pack = pack
-	_wardrobe = Wardrobe.new(keeper, pack)
+	_wardrobe = wardrobe
 	_kept = keeper.keep(PATH, ShownProfile.of)
 	keeper.stopped.connect(_forget_wait)
 

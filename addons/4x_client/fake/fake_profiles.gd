@@ -76,6 +76,19 @@ func dress(
 	profile.unlocked_frames.append(frame)
 
 
+## Whether there is nothing left for `item` to unlock.
+func has_all_of(base_id: String, item: FourXItem) -> bool:
+	if item.effect != FourXItem.UNLOCK:
+		return false
+
+	return item.avatar in _avatars_of(base_id) or item.frame in _frames_of(base_id)
+
+
+func unlock(base_id: String, item: FourXItem) -> void:
+	_profiles[base_id].unlocked_avatars.append(item.avatar)
+	_profiles[base_id].unlocked_frames.append(item.frame)
+
+
 ## Changes what `changes` has, by the engine's names, and lets `base` pay for it. Gives the code it
 ## is refused with, or an empty text. Then nothing has changed.
 func change(base: FakeBase, changes: Dictionary, now_ms: int) -> String:

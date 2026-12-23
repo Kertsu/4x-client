@@ -198,6 +198,37 @@ func test_a_name_whose_answer_got_lost_is_paid_once() -> void:
 	assert_eq(await _names_counted(), 1)
 
 
+func test_an_item_unlocks_for_good_without_putting_it_on() -> void:
+	await client.sign_in()
+	await _get_the_items()
+	await _look()
+	assert_eq((await client.profile.set_avatar("plain")).reason, "COSMETIC_LOCKED")
+	assert_eq((await client.profile.set_frame("laurel")).reason, "COSMETIC_LOCKED")
+	await _expect_refusal("use_item", ["plain-picture", 2], "INVALID_COUNT")
+	await _expect_refusal("use_item", ["plain-picture", 3], "INVALID_COUNT")
+	assert_true((await client.use_item("plain-picture")).ok)
+	assert_true(client.profile.is_avatar_unlocked("plain"))
+	assert_eq(client.profile.avatar(), "first")
+	assert_true((await client.profile.set_avatar("plain")).ok)
+	assert_eq(client.profile.avatar(), "plain")
+
+	await _expect_refusal("use_item", ["plain-picture", 1], "ALREADY_UNLOCKED")
+	assert_eq(client.items_of("plain-picture"), 1, "a refused item isn't spent")
+	line.lost_answers = 1
+	start(client.use_item.bind("laurel-frame"))
+	await pass_time(1)
+	assert_true(results[0].ok)
+	assert_true((await client.profile.set_frame("laurel")).ok)
+	# There is none left, and the engine doesn't get that far.
+	await _expect_refusal("use_item", ["laurel-frame", 1], "ALREADY_UNLOCKED")
+
+	restart()
+	await client.sign_in()
+	await _look()
+	assert_eq(_unlocked(), ["plain", "first", "second", "border", "laurel"])
+	assert_eq([client.profile.avatar(), client.profile.frame()], ["plain", "laurel"])
+
+
 func test_a_picture_a_frame_and_a_motto_are_free() -> void:
 	await client.sign_in()
 	await _look()

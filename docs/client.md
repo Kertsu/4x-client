@@ -105,7 +105,7 @@ if not result.ok:
 
 ## Use items
 
-`item_ids()` gives every item of the pack, and `items_of()` how many the base has. `use_item()` opens crates of resources, starts [perks](#perks), and uses speed-ups on a job of `builds()`, `trainings()` or `researches()`:
+`item_ids()` gives every item of the pack, and `items_of()` how many the base has. `use_item()` opens crates of resources, starts [perks](#perks), unlocks pictures and frames for the [profile](#the-profile), and uses speed-ups on a job of `builds()`, `trainings()` or `researches()`:
 
 ```gdscript
 await Client.use_item("food-crate", 3)
@@ -128,7 +128,7 @@ var fits := speed_up.works_on(build.queue())
 var enough := ceili(Client.time_left(build) / speed_up.seconds)
 ```
 
-The engine has more kinds of items: VIP points, drops and cosmetics. The client can't use them yet. A pack that has them loads, the items are in `item_ids()` and counted, and orders can cost them. But `is_supported()` is false, and `use_item()` gives `ITEM_NOT_SUPPORTED` without asking the server, so nothing is spent.
+The engine has more kinds of items: VIP points and drops. The client can't use them yet. A pack that has them loads, the items are in `item_ids()` and counted, and orders can cost them. But `is_supported()` is false, and `use_item()` gives `ITEM_NOT_SUPPORTED` without asking the server, so nothing is spent.
 
 ### Perks
 
@@ -400,7 +400,7 @@ await profile.set_frame("")                 # takes it off
 await profile.set_motto("For the hall")
 ```
 
-These are free. A picture or a frame that is locked is refused with `COSMETIC_LOCKED`.
+These are free. An item unlocks a picture or a frame for good, without putting it on: `find_item()` has it as `avatar` or `frame`. `missing_for_item()` has `ALREADY_UNLOCKED` when there is nothing left to unlock. The client reads that the first time somebody asks for such an item or for the profile. Until then it leaves that to the server, and nothing is spent when that refuses. So a screen with such items listens to `profile.changed` too, not only to `base_changed`.
 
 A new name costs something and needs the right to it, from the pack, a building, research, a role or a perk:
 
@@ -427,7 +427,7 @@ When a change gives its result, the profile and the base are up to date, and the
 - Tell how a fight would go before the units leave, how many the other side lost, or what a full store has turned away.
 - Tell what a rally gets for beating an army. The content pack has `rallyReward` for that.
 - Tell how a march went that the server forgot before the client could read it. The server keeps the last five that came home, and drops the oldest when a new one leaves. Both signals still come, with an empty `outcome`.
-- Items other than crates of resources, speed-ups and perks. See [above](#use-items).
+- Items other than crates of resources, speed-ups, perks and what unlocks a picture or a frame. See [above](#use-items).
 - What research, roles and perks improve in fights and in an alliance. The server counts it, but the client doesn't show it. `grants` has the number for some of it, such as `shield`, and nothing for the rest: a role or perk that only makes units stronger, or lets allies help more, can be chosen or used, and its `grants` are empty.
 - Claim the rewards of a timed event, or show anything of an alliance in one, or a ranking.
 - Tell what the server paid for quests and events by itself. It files a report about it, and the client has no reports yet.

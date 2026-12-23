@@ -47,6 +47,7 @@ These choices carry the rest, and each is easy to undo by accident:
 - **The new refresh token is stored before anything else is sent,** and the secret before the server hears of it. So the player comes back to the same base, whenever the game is closed.
 - **A sleep shows when the phone's clock runs ahead of its ticks,** because ticks stop while it sleeps. Long waits are cut into pieces of 5 seconds to notice it. A changed clock looks the same; then the base is read once too often, and that is all.
 - **The number of queues follows the perks.** The server's number is for the moment of its answer. `order/queue_limits.gd` takes off what a perk granted that has ended since, because `base/` doesn't know the pack.
+- **What an item unlocks is known without a read.** The item names it, and it is for good. `profile/wardrobe.gd` adds it to what the server said before. So `use_item()` gives its result with it, and other orders on the base don't make the profile old.
 - **A change of the profile makes the whole map old.** The map shows the player's own name too. Its pieces hold for 10 seconds, which is long for somebody who has just changed it. Only what is on the screen is read again.
 - **Amounts arrive rounded down.** So a store counts as full, or empty, up to one unit late rather than early, when the server surely agrees.
 

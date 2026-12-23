@@ -14,6 +14,8 @@ var _motto := LineEdit.new()
 ## A button for each picture and each frame, by its id.
 var _avatars: Dictionary[String, Button] = {}
 var _frames: Dictionary[String, Button] = {}
+## A button for each item, by its id.
+var _items: Dictionary[String, Button] = {}
 var _others := _new_label()
 var _news := _new_label()
 
@@ -36,6 +38,9 @@ func _init(client: FourXClient) -> void:
 	for frame_id: String in [""] + client.profile.frame_ids():
 		_frames[frame_id] = _new_button(client.profile.set_frame.bind(frame_id))
 	add_child(_line_of(_frames.values()))
+	for item_id: String in client.item_ids():
+		_items[item_id] = _new_button(client.use_item.bind(item_id))
+	add_child(_line_of(_items.values()))
 
 	_motto.placeholder_text = "A motto"
 	var set_motto := Button.new()
@@ -65,6 +70,9 @@ func redraw() -> void:
 	for frame_id: String in _frames:
 		var is_unlocked := not frame_id or profile.is_frame_unlocked(frame_id)
 		_frames[frame_id].text = _label(_name_of(frame_id), is_unlocked)
+	for item_id: String in _items:
+		_items[item_id].text = "Use %s (%d)" % [item_id, _client.items_of(item_id)]
+		_items[item_id].tooltip_text = _describe(_client.missing_for_item(item_id))
 
 	var everywhere := Rect2i(Vector2i.ZERO, _client.map.size())
 	var names: PackedStringArray = []
@@ -110,6 +118,8 @@ func _describe(missing: Array[FourXMissing]) -> String:
 				parts.append("%d seconds of patience" % entry.needed)
 			"INSUFFICIENT_RESOURCES", "INSUFFICIENT_ITEMS":
 				parts.append("%d more %s" % [entry.needed - entry.available, entry.id])
+			"ALREADY_UNLOCKED":
+				parts.append("nothing, you have it")
 			_:
 				parts.append(entry.reason)
 

@@ -16,7 +16,7 @@ func before_each() -> void:
 	add_child_autofree(screen)
 	cards = screen._cards
 	await _until(
-		func() -> bool: return cards.size() == 2 and cards.all(_shows.bind("Rename for 10 gems"))
+		func() -> bool: return cards.size() == 2 and cards.all(_shows.bind("Use laurel-frame (1)"))
 	)
 
 
@@ -40,6 +40,16 @@ func test_says_what_is_missing_for_a_name() -> void:
 	assert_true(_shows(cards[0], "Missing: at most 16 letters"))
 	_type_name(cards[0], "Al.")
 	assert_true(_shows(cards[0], "Missing: only letters, digits, spaces, _ and -"))
+
+
+func test_an_item_unlocks_a_picture_to_put_on() -> void:
+	_press(cards[1], "veteran (locked)")
+	await _until(_shows.bind(cards[1], "Refused: COSMETIC_LOCKED"))
+	_press(cards[1], "Use veteran-avatar (1)")
+	await _until(_shows.bind(cards[1], "Done"))
+	_press(cards[1], "veteran")
+	await _until(func() -> bool: return cards[1]._shown.text.contains("veteran, no frame"))
+	assert_true(_shows(cards[0], "veteran (locked)"))
 
 
 func _until(is_so: Callable) -> void:

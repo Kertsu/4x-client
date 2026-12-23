@@ -16,9 +16,10 @@ extends RefCounted
 ## [br]- [code]BAD_REQUEST[/code]: [member id] is the unit or item, [member needed] how many were
 ## asked for and [member available] the most the server takes in one order. It takes no fewer
 ## than 1. For a slot below 0, [member id] is the building and [member needed] the slot.
-## [br]- [code]INVALID_COUNT[/code]: [member id] is a perk, [member needed] how many were asked for
-## and [member available] is 1, because a perk is used one at a time. For a march, [member id] is
-## the unit of which fewer than 1 should go, or empty when nobody is in the army.
+## [br]- [code]INVALID_COUNT[/code]: [member id] is the item, [member needed] how many were asked
+## for and [member available] is 1, because a perk, or what unlocks something, is used one at a
+## time. For a march, [member id] is the unit of which fewer than 1 should go, or empty when nobody
+## is in the army.
 ## [br]- [code]UNKNOWN_SLOT[/code]: [member id] is the building, [member needed] the slot asked for
 ## and [member available] how many the pack has. The first one is 0.
 ## [br]- [code]QUEUE_BUSY[/code], [code]TRAINING_BUSY[/code], [code]RESEARCH_BUSY[/code]:
@@ -28,7 +29,7 @@ extends RefCounted
 ## [code]TRAINING_BUILDING_NOT_BUILT[/code], [code]UNKNOWN_BUILDING[/code],
 ## [code]UNKNOWN_UNIT[/code], [code]UNKNOWN_RESEARCH[/code]: [member id] is the building, unit or
 ## research.
-## [br]- [code]INVALID_TARGET[/code], [code]UNKNOWN_ITEM[/code],
+## [br]- [code]INVALID_TARGET[/code], [code]UNKNOWN_ITEM[/code], [code]ALREADY_UNLOCKED[/code],
 ## [constant FourXResult.ITEM_NOT_SUPPORTED]: [member id] is the item.
 ## [br]- [code]INSUFFICIENT_UNITS[/code]: [member id] is the unit, [member needed] how many should
 ## go and [member available] how many are at home.

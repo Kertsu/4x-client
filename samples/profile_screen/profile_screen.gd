@@ -49,6 +49,11 @@ func _add_player() -> void:
 	var result := await client.sign_in()
 	if not result.ok:
 		card.tell("Can't sign in: %s" % result.reason)
+		return
+
+	# These go to the player who signed in last.
+	for item_id: String in client.item_ids():
+		_fake.set_items(item_id, 1)
 
 
 func _redraw() -> void:

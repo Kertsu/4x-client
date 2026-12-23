@@ -350,7 +350,6 @@ func test_knows_what_an_item_does() -> void:
 func test_has_items_it_can_not_use() -> void:
 	var effects := {
 		"points": {"type": "vipPoints", "amount": 5},
-		"face": {"type": "unlock", "avatar": "first"},
 		"chest": {"type": "drop", "drop": "common"},
 		"wand": {"type": "magic", "seconds": "forever", "amounts": 3, "queue": null},
 		"throne": {"type": "leader", "modifiers": {"atk": 5}},
@@ -384,6 +383,16 @@ func test_knows_what_a_perk_gives_and_for_how_long() -> void:
 	assert_eq(pack.perk_group_of("builder"), "builders")
 	assert_eq(pack.perk_group_of("banner"), "banner", "a group of its own")
 	assert_eq(pack.perk_group_of("gone from the pack"), "gone from the pack")
+
+
+func test_knows_what_an_item_unlocks() -> void:
+	var items := _items_with(
+		{"face": {"type": "unlock", "avatar": "a"}, "edge": {"type": "unlock", "frame": "f"}}
+	)
+
+	assert_true(items["face"].is_supported())
+	assert_eq([items["face"].avatar, items["face"].frame], ["a", ""])
+	assert_eq([items["edge"].avatar, items["edge"].frame], ["", "f"])
 
 
 func test_has_no_items_unless_it_says_so() -> void:

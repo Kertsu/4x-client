@@ -1,5 +1,5 @@
 extends "support/client_test.gd"
-## The profile: asking, changing it, and being right on the map too.
+## The profile: asking, changing it, what unlocks something, and being right on the map too.
 
 const PackInMemory := preload("support/pack_in_memory.gd")
 const RequestScript := preload("res://addons/4x_client/connection/request.gd")
@@ -17,6 +17,8 @@ func before_each() -> void:
 	profile.changed.connect(_note.bind("profile"))
 	server.set_level("storehouse", 1)
 	server.set_items("name-tag", 5)
+	server.set_items("plain-picture", 2)
+	server.set_items("laurel-frame", 1)
 	await client.sign_in()
 	line.sent.clear()
 	news.clear()
@@ -204,6 +206,85 @@ func test_the_wait_belongs_to_the_player_who_has_left() -> void:
 	assert_eq(_missing("Max"), [])
 
 
+func test_an_unlocked_picture_is_there_with_the_result() -> void:
+	_look()
+	line.sent.clear()
+	news.clear()
+	assert_true((await client.use_item("plain-picture")).ok)
+	assert_true(profile.is_avatar_unlocked("plain"))
+	assert_eq(news, ["changed", "profile"])
+	assert_eq(_missing_for_item("plain-picture"), ["ALREADY_UNLOCKED"])
+	assert_eq(line.sent.size(), 1, "nothing has to be read for it")
+
+	assert_false(profile.is_frame_unlocked("laurel"))
+	assert_true((await client.use_item("laurel-frame")).ok)
+	assert_true(profile.is_frame_unlocked("laurel"))
+	assert_eq(_missing_for_item("laurel-frame"), ["ALREADY_UNLOCKED", "INSUFFICIENT_ITEMS"])
+
+
+func test_an_unlocked_picture_is_there_although_nobody_has_asked_before() -> void:
+	await client.use_item("plain-picture")
+	line.is_cut = true
+
+	assert_true(profile.is_avatar_unlocked("plain"))
+
+
+## Until the server has said it, the client leaves it to the server.
+func test_an_item_makes_the_client_ask_what_is_unlocked() -> void:
+	await client.use_item("plain-picture")
+	restart()
+	await client.sign_in()
+	line.sent.clear()
+	assert_eq(_missing_for_item("food-crate"), ["INSUFFICIENT_ITEMS"])
+	clock.advance(0)
+	assert_eq(line.sent.size(), 0)
+
+	assert_eq(_missing_for_item("plain-picture"), [])
+	assert_eq((await client.use_item("plain-picture")).reason, "ALREADY_UNLOCKED")
+	clock.advance(0)
+	assert_eq(_missing_for_item("plain-picture"), ["ALREADY_UNLOCKED"])
+	assert_eq(client.items_of("plain-picture"), 1)
+
+
+func test_an_item_that_worked_without_an_answer_shows_up_later() -> void:
+	_look()
+	line.lost_answers = 1
+	_start(client.use_item.bind("plain-picture"))
+	line.is_cut = true
+	clock.advance(31)
+	assert_eq(results[0].reason, FourXResult.NO_ANSWER)
+	assert_false(profile.is_avatar_unlocked("plain"))
+
+	line.is_cut = false
+	clock.advance(16)
+	_look()
+	assert_true(profile.is_avatar_unlocked("plain"))
+
+
+func test_what_is_unlocked_belongs_to_the_player_who_has_left() -> void:
+	await client.use_item("plain-picture")
+	await client.use_item("laurel-frame")
+	client.sign_out()
+	assert_false(profile.is_avatar_unlocked("plain"))
+	await client.sign_in()
+	_look()
+
+	assert_false(profile.is_avatar_unlocked("plain"))
+	assert_false(profile.is_frame_unlocked("laurel"))
+
+
+## A game can sign out as soon as it hears of the change, before the order gives its result.
+func test_an_unlock_is_not_left_to_the_next_player() -> void:
+	_look()
+	client.base_changed.connect(client.sign_out, CONNECT_ONE_SHOT)
+	assert_true((await client.use_item("plain-picture")).ok)
+	assert_false(client.is_signed_in())
+	await client.sign_in()
+	_look()
+
+	assert_false(profile.is_avatar_unlocked("plain"))
+
+
 func test_a_wait_is_not_left_to_the_next_player() -> void:
 	_look()
 	profile.changed.connect(_change_player, CONNECT_ONE_SHOT)
@@ -346,3 +427,7 @@ func _keep_result(order: Callable) -> void:
 
 func _missing(new_name: String) -> Array[String]:
 	return reasons(profile.missing_for_rename(new_name))
+
+
+func _missing_for_item(item_id: String) -> Array[String]:
+	return reasons(client.missing_for_item(item_id))

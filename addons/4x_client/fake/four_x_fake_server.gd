@@ -606,17 +606,20 @@ func _use_item(base: FakeBase, item_id: String, body: Dictionary) -> Answer:
 	var count: int = body.count
 	var state := base.to_state()
 	var job := _find_target(state, body)
-	var missing := ItemRules.missing(_pack, state, item_id, count, job, _now_ms())
+	var item := _pack.items[item_id] if item_id in _pack.items else null
+	var is_unlocked := item != null and _profiles.has_all_of(base.id, item)
+	var missing := ItemRules.missing(_pack, state, item_id, count, job, _now_ms(), is_unlocked)
 	if not missing.is_empty():
 		return _refuse_for(missing[0])
 
-	var item := _pack.items[item_id]
 	base.pay({}, {item_id: 1}, count)
 	base.credit(item.resources, count)
 	if item.effect == FourXItem.SPEED_UP:
 		base.speed_up(job.id, item.seconds * count)
 	elif item.effect == FourXItem.PERK:
 		base.start_perk(item_id, _now_ms(), _ms_in(item.seconds))
+	elif item.effect == FourXItem.UNLOCK:
+		_profiles.unlock(base.id, item)
 	base.note(Fact.new("item.used", _now_ms(), {"itemId": item_id, "count": count}))
 	return null
 
