@@ -1,0 +1,63 @@
+[
+    {
+        "id": "archery",
+        "tab": "army",
+        "levels": [
+            {
+                "cost": { "food": 40 },
+                "researchSeconds": 60,
+                "modifiers": [{ "stat": "hp", "percent": 10 }]
+            },
+            {
+                "cost": { "food": 60, "wood": 12.5 },
+                "itemCost": { "permit": 1 },
+                "researchSeconds": 90,
+                "requires": [{ "buildingId": "barracks", "level": 1 }],
+                "modifiers": [{ "stat": "atk", "percent": 10 }]
+            }
+        ]
+    },
+    {
+        "id": "logistics",
+        "levels": [
+            { "cost": { "wood": 30 }, "researchSeconds": 10, "grants": { "researchQueues": 1, "marchSize": 6 } },
+            {
+                "cost": { "wood": 30 },
+                "researchSeconds": 30,
+                "requires": [
+                    { "anyOf": [{ "buildingId": "storehouse", "level": 2 }, { "researchId": "archery", "level": 1 }] }
+                ],
+                "grants": { "buildQueues": 1, "trainingQueues": 1 }
+            }
+        ]
+    },
+    {
+        "id": "fletching",
+        "levels": [
+            {
+                "cost": { "wood": 10 },
+                "researchSeconds": 15,
+                "requires": [
+                    { "researchId": "archery", "level": 1 },
+                    { "researchId": "logistics", "level": 1 }
+                ]
+            },
+            {
+                "cost": { "wood": 10 },
+                "researchSeconds": 15,
+                "requires": [
+                    {
+                        "anyOf": [
+                            { "buildingId": "farm", "level": 1, "count": 3 },
+                            { "buildingId": "watchtower", "level": 2, "count": 2 }
+                        ]
+                    }
+                ]
+            }
+        ]
+    },
+    {
+        "id": "counting",
+        "levels": [{ "researchSeconds": 0 }]
+    }
+]

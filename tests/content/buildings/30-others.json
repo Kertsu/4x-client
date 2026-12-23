@@ -1,0 +1,63 @@
+[
+    {
+        "id": "barracks",
+        "levels": [
+            {
+                "cost": { "wood": 60 },
+                "buildSeconds": 15,
+                "trainCapacity": 10,
+                "modifiers": [
+                    { "stat": "atk", "percent": 25, "when": "attacking" },
+                    { "stat": "hp", "percent": -50, "when": "defending" }
+                ]
+            },
+            {
+                "cost": { "wood": 80 },
+                "buildSeconds": 25,
+                "trainCapacity": 20,
+                "requires": [{ "buildingId": "hall", "level": 2 }]
+            }
+        ]
+    },
+    {
+        "id": "storehouse",
+        "levels": [
+            { "cost": { "wood": 30 }, "buildSeconds": 10, "storage": { "food": 500, "wood": 500 }, "grants": { "rename": 1 } },
+            {
+                "cost": { "wood": 60 },
+                "buildSeconds": 20,
+                "storage": { "food": 1500, "wood": 1500 },
+                "grants": { "researchQueues": 1 }
+            }
+        ]
+    },
+    {
+        "id": "signpost",
+        "levels": [{ "buildSeconds": 0 }]
+    },
+    {
+        "id": "monument",
+        "levels": [{ "itemCost": { "permit": 1 }, "buildSeconds": 5 }]
+    },
+    {
+        "id": "watchtower",
+        "levels": [
+            {
+                "cost": { "wood": 10 },
+                "buildSeconds": 5,
+                "storage": { "planks": 100 },
+                "trainCapacity": 5,
+                "requires": [{ "buildingId": "signpost", "level": 1 }]
+            },
+            {
+                "cost": { "wood": 20 },
+                "buildSeconds": 10,
+                "storage": { "planks": 250 },
+                "trainCapacity": 12,
+                "grants": { "buildQueues": 1, "trainingQueues": 1 }
+            },
+            { "cost": { "wood": 30 }, "buildSeconds": 10, "storage": { "planks": 500 } }
+        ],
+        "slots": [{}, { "requires": [{ "buildingId": "farm", "level": 1, "count": 2 }] }]
+    }
+]

@@ -1,0 +1,16 @@
+[
+    {
+        "id": "building-spree",
+        "durationSeconds": 60,
+        "claimSeconds": 60,
+        "requires": [{ "buildingId": "hall", "level": 1 }],
+        "rules": [
+            { "on": "building.upgraded", "points": 10 },
+            { "on": "unit.trained", "points": { "per": "count", "points": 1 } }
+        ],
+        "tiers": [
+            { "points": 5, "reward": { "resources": { "planks": 20 } } },
+            { "points": 20, "reward": { "resources": { "gems": 2 }, "items": { "speed-up": 1 } } }
+        ]
+    }
+]

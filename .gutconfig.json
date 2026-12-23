@@ -1,0 +1,7 @@
+{
+    "dirs": ["res://tests"],
+    "include_subdirs": true,
+    "pre_run_script": "res://tests/support/run_guard.gd",
+    "should_exit": true,
+    "log_level": 1
+}

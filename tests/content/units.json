@@ -1,0 +1,34 @@
+[
+    {
+        "id": "guard",
+        "trainCost": { "food": 10 },
+        "trainSeconds": 5,
+        "trainedIn": "barracks",
+        "stats": { "hp": 10, "atk": 10, "load": 5 }
+    },
+    {
+        "id": "archer",
+        "trainCost": { "food": 30, "wood": 12.5 },
+        "itemCost": { "permit": 1 },
+        "trainSeconds": 8,
+        "trainedIn": "barracks",
+        "requires": [
+            { "anyOf": [{ "buildingId": "barracks", "level": 2 }, { "buildingId": "hall", "level": 3 }] },
+            { "researchId": "archery", "level": 1 }
+        ]
+    },
+    {
+        "id": "carrier",
+        "trainCost": { "wood": 10 },
+        "trainSeconds": 4,
+        "trainedIn": "storehouse",
+        "stats": { "hp": 5, "atk": 1, "load": 20 }
+    },
+    {
+        "id": "lookout",
+        "trainCost": { "food": 1 },
+        "trainSeconds": 1,
+        "trainedIn": "watchtower",
+        "requires": [{ "buildingId": "farm", "level": 1, "count": 2 }]
+    }
+]

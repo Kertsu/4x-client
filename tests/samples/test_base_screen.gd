@@ -1,0 +1,323 @@
+extends GutTest
+## The sample still works with the add-on as it is now. It plays in real time, like a person would.
+
+const BaseScreen := preload("res://samples/base_screen/base_screen.tscn")
+
+const Wording := preload("res://samples/base_screen/wording.gd")
+
+const LONGEST_WAIT_SECONDS := 5.0
+
+var screen: Node
+
+
+func before_each() -> void:
+	screen = BaseScreen.instantiate()
+	add_child_autofree(screen)
+
+
+func test_starts_on_the_fake_server_and_upgrades_a_building() -> void:
+	await _until(func() -> bool: return _text_of("%Status") == "Online")
+	assert_eq(_text_of("%Jobs"), "nothing")
+
+	_press("Upgrade")
+	await _until(func() -> bool: return _text_of("%Jobs").begins_with("hall to level 2"))
+
+
+func test_starts_research_and_tells_when_it_is_done() -> void:
+	await _until(func() -> bool: return _text_of("%Status") == "Online")
+	assert_true(_is_on_screen("%Research", "Costs 60 wood, 0:15"))
+
+	_press("Research")
+	await _until(func() -> bool: return _text_of("%Jobs").begins_with("planning to level 1"))
+	assert_true(_is_on_screen("%Research", "Missing: a free queue, already under way"))
+
+	_press("Sleep 1 hour")
+	await _until(func() -> bool: return _text_of("%News").contains("planning reached level 1"))
+
+
+## The second farm can be built, and the third is locked until the hall is better.
+func test_shows_every_farm_and_builds_another() -> void:
+	await _until(func() -> bool: return _text_of("%Status") == "Online")
+	assert_true(_is_on_screen("%Buildings", "farm, level 1"))
+	assert_true(_is_on_screen("%Buildings", "farm 2, level 0"))
+	assert_string_contains(_texts_in_row("farm 3, level 0"), "Missing: hall level 2")
+	assert_string_contains(_texts_in_row("farm 2, level 0"), "Costs 40 wood, 0:10")
+	assert_string_contains(_texts_in_row("farm 2, level 0"), "Nothing missing")
+
+	_press_in("%Buildings", 2)
+	await _until(func() -> bool: return _text_of("%Jobs").begins_with("farm 2 to level 1"))
+	_press("Sleep 1 hour")
+	await _until(func() -> bool: return _text_of("%News").contains("farm 2 is now level 1"))
+	assert_true(_is_on_screen("%Buildings", "farm 2, level 1"))
+
+
+func test_says_how_many_buildings_are_missing() -> void:
+	var missing := FourXMissing.new("PREREQUISITE_NOT_MET")
+	missing.any_of = [
+		FourXLevelRequirement.new(FourXLevelRequirement.BUILDING, "farm", 3, 2),
+		FourXLevelRequirement.new(FourXLevelRequirement.RESEARCH, "planning", 1, 1),
+	]
+
+	assert_eq(Wording.missing([missing]), "Missing: 2 × farm level 3 or planning level 1")
+
+
+func test_tells_why_an_order_is_refused() -> void:
+	await _until(func() -> bool: return _text_of("%Status") == "Online")
+
+	_press("Train")
+	await _until(func() -> bool: return _text_of("%News").contains("TRAINING_BUILDING_NOT_BUILT"))
+
+
+func test_opens_a_crate_and_speeds_a_job_up() -> void:
+	await _until(func() -> bool: return _text_of("%Status") == "Online")
+	assert_string_contains(_texts_in("%Items"), "food-crate, 0 here")
+
+	_press("5 of every item")
+	await _until(func() -> bool: return _texts_in("%Items").contains("food-crate, 5 here"))
+	_press_in("%Items", 0)
+	await _until(func() -> bool: return _texts_in("%Items").contains("food-crate, 4 here"))
+
+	_press("Upgrade")
+	await _until(func() -> bool: return _text_of("%Jobs").begins_with("hall to level 2: 0:15"))
+	await _until(func() -> bool: return _texts_in("%Items").contains("hall to level 2"))
+	_press_in("%Items", 1)
+	await _until(func() -> bool: return _text_of("%Jobs").begins_with("hall to level 2: 0:0"))
+	assert_string_contains(_texts_in("%Items"), "speed-up, 4 here")
+
+
+func test_chooses_a_role_for_good() -> void:
+	await _until(func() -> bool: return _text_of("%Status") == "Online")
+	assert_true(_is_on_screen("%Role", "Gives +1 builds at once"))
+	assert_true(_is_on_screen("%Role", "Gives +1 researches at once"))
+
+	_press_in("%Role", 0)
+	await _until(func() -> bool: return _is_on_screen("%Role", "mason, yours"))
+	assert_true(_is_on_screen("%Role", "scholar"))
+	_press_in("%Role", 1)
+	await _until(func() -> bool: return _text_of("%News").contains("ROLE_ALREADY_CHOSEN"))
+
+
+func test_uses_a_perk_and_says_what_the_next_one_would_end() -> void:
+	await _until(func() -> bool: return _text_of("%Status") == "Online")
+	_press("5 of every item")
+	await _until(func() -> bool: return _texts_in("%Items").contains("second-builder, 5 here"))
+	assert_true(_is_on_screen("%Items", "Gives +1 builds at once for 2:00"))
+
+	_press_in("%Items", 2)
+	await _until(func() -> bool: return _text_of("%Jobs").begins_with("second-builder works for"))
+	var foreman := "Gives +2 builds at once, +1 researches at once for 0:45, and ends second-builder"
+	assert_string_contains(_texts_in("%Items"), foreman)
+	assert_lt(_width_needed(), _width_of_the_window(), "the page still fits")
+
+	_press_in("%Items", 3)
+	await _until(func() -> bool: return _text_of("%Jobs").begins_with("foreman works for"))
+	_press("Sleep 1 hour")
+	await _until(func() -> bool: return _text_of("%News").contains("foreman doesn't work any more"))
+	assert_false(_text_of("%News").contains("second-builder"))
+	assert_eq(_text_of("%Jobs"), "nothing")
+
+
+func test_gives_the_daily_reward_and_the_next_one_a_day_later() -> void:
+	await _until(func() -> bool: return _texts_in("%DailyReward").contains("Waiting: 50 food"))
+	assert_true(_texts_in("%DailyReward").contains("Days in a row: 0"))
+
+	_press("Claim")
+	await _until(func() -> bool: return _text_of("%News").contains("You got 50 food, 1 × foreman"))
+	assert_true(_texts_in("%DailyReward").contains("Days in a row: 1"))
+	assert_true(_texts_in("%DailyReward").contains("Next: 100 wood, 1 × food-crate"))
+
+	_press("Sleep 1 day")
+	await _until(
+		func() -> bool:
+			return _texts_in("%DailyReward").contains("Waiting: 100 wood, 1 × food-crate")
+	)
+
+
+func test_starts_over_as_a_new_player() -> void:
+	await _until(func() -> bool: return _text_of("%Status") == "Online")
+	_press("5 of every item")
+	await _until(func() -> bool: return _texts_in("%Items").contains("food-crate, 5 here"))
+
+	_press("New player")
+	await _until(func() -> bool: return _texts_in("%Items").contains("food-crate, 0 here"))
+	_press("5 of every item")
+	await _until(func() -> bool: return _texts_in("%Items").contains("food-crate, 5 here"))
+
+
+func test_shows_quests_and_claims_what_is_waiting() -> void:
+	await _until(func() -> bool: return _texts_in("%Quests").contains("Rewards waiting: 0"))
+	assert_string_contains(_texts_in("%Quests"), "first-guards, locked, first claim everything of")
+	assert_true(_is_on_screen("%Quests", "0 of 1 for 50 planks. Missing: hall level 2"))
+
+	_press("Upgrade")
+	await _until(func() -> bool: return _text_of("%Jobs").begins_with("hall to level 2"))
+	_press("Sleep 1 hour")
+	await _until(func() -> bool: return _is_on_screen("%Quests", "1 of 1 for 50 planks"))
+
+	_press_shown("%Quests", "Claim")
+	await _until(func() -> bool: return _text_of("%News").contains("You got 50 planks."))
+	assert_true(_is_on_screen("%Quests", "1 of 1 for 50 planks, claimed"))
+
+
+func test_sells_crates_until_the_limit_and_again_the_next_day() -> void:
+	await _until(func() -> bool: return _texts_in("%Store").contains("crate-deal, 3 of 3 left"))
+	assert_true(_is_on_screen("%Store", "Costs 2 gems. Gives 1 × food-crate"))
+	assert_true(_is_on_screen("%Store", "Missing: hall level 2"))
+
+	for left: int in [2, 1, 0]:
+		await _until(func() -> bool: return _can_press("%Store", "Buy"))
+		_press_shown("%Store", "Buy")
+		var title := "crate-deal, %d of 3 left" % left
+		await _until(func() -> bool: return _texts_in("%Store").contains(title))
+	await _until(func() -> bool: return _texts_in("%Items").contains("food-crate, 3 here"))
+	assert_true(_is_on_screen("%Store", "Missing: sold out"))
+
+	_press("Sleep 1 day")
+	await _until(func() -> bool: return _texts_in("%Store").contains("crate-deal, 3 of 3 left"))
+
+
+func test_shows_an_offer_that_begins_soon_and_what_there_is_no_room_for() -> void:
+	await _until(func() -> bool: return _texts_in("%Store").contains("harvest-deal"))
+	_press("Offer for 10 s")
+	await _until(func() -> bool: return _texts_in("%Store").contains("harvest-deal, begins in"))
+	assert_string_contains(_texts_in("%Store"), "Missing: it isn't on sale")
+
+	_press("Fill the stores")
+	await _until(func() -> bool: return _texts_in("%Store").contains("40 planks, no room for 40"))
+	_press("Sleep 1 hour")
+	await _until(func() -> bool: return _texts_in("%Store").contains("harvest-deal, over"))
+
+
+func test_shows_an_event_that_begins_and_scores_in_it() -> void:
+	await _until(func() -> bool: return _text_of("%Events") == "none")
+	_press("Event for 30 s")
+	await _until(
+		func() -> bool: return _text_of("%Events").begins_with("building-spree, begins in")
+	)
+	assert_string_contains(_text_of("%Events"), "    5 points for 20 planks\n")
+	_press("Job that ends in 5 s")
+	await _until(func() -> bool: return _text_of("%Jobs").begins_with("5 × guard"))
+
+	# The job was ordered after the event, so it ends after that has begun.
+	await _until(func() -> bool: return _text_of("%Events").contains("ends in 0:"))
+	await _until(func() -> bool: return _text_of("%Events").contains(": 5 points\n"))
+	assert_string_contains(_text_of("%Events"), "5 points for 20 planks, reached")
+	_press("Sleep 1 hour")
+	await _until(func() -> bool: return _text_of("%Events") == "none")
+
+
+func test_says_in_what_state_an_event_is() -> void:
+	var event := FourXEvent.new()
+	event.template_id = "sprint"
+	event.points = 7
+	event.state = FourXEvent.ENDED
+	assert_eq(Wording.event(event, 60), "sprint, over, pays in 1:00: 7 points")
+	event.state = FourXEvent.UPCOMING
+	event.missing = [FourXMissing.new("PREREQUISITE_NOT_MET")]
+	event.missing[0].any_of = [
+		FourXLevelRequirement.new(FourXLevelRequirement.BUILDING, "farm", 3, 1)
+	]
+	assert_eq(Wording.event(event, 5), "sprint, begins in 0:05: 7 points. Missing: farm level 3")
+
+
+func test_lets_the_player_come_back_from_another_phone() -> void:
+	await _until(func() -> bool: return _text_of("%Status") == "Online")
+
+	_press("Play on another phone")
+	await _until(func() -> bool: return _text_of("%Status").contains("on another phone"))
+	assert_false(_is_shown("%Base"))
+
+	_press("Try again")
+	await _until(func() -> bool: return _text_of("%Status") == "Online")
+	assert_true(_is_shown("%Base"))
+
+
+func _until(is_so: Callable) -> void:
+	var has_come: bool = await wait_until(is_so, LONGEST_WAIT_SECONDS)
+	assert_true(has_come)
+
+
+func _text_of(label_name: String) -> String:
+	var label: Label = screen.get_node(label_name)
+	return label.text
+
+
+## Everything that is written in a part of the screen.
+func _texts_in(part_name: String) -> String:
+	var texts: PackedStringArray = []
+	for label: Label in screen.get_node(part_name).find_children("*", "Label", true, false):
+		texts.append(label.text)
+	for choice: OptionButton in screen.get_node(part_name).find_children(
+		"*", "OptionButton", true, false
+	):
+		texts.append(choice.text)
+	return "\n".join(texts)
+
+
+## Everything that is written in the building's row with this title.
+func _texts_in_row(title: String) -> String:
+	for row: Node in screen.get_node("%Buildings").get_children():
+		var texts: PackedStringArray = []
+		for label: Label in row.find_children("*", "Label", true, false):
+			texts.append(label.text)
+		if title in texts:
+			return "\n".join(texts)
+
+	return ""
+
+
+func _width_needed() -> float:
+	var page: Control = screen.get_node("Margin")
+	return page.get_combined_minimum_size().x
+
+
+func _width_of_the_window() -> float:
+	return ProjectSettings.get_setting("display/window/size/viewport_width")
+
+
+func _is_shown(control_name: String) -> bool:
+	var control: Control = screen.get_node(control_name)
+	return control.visible
+
+
+func _is_on_screen(container_name: String, text: String) -> bool:
+	return screen.get_node(container_name).find_children("*", "Label", true, false).any(
+		func(label: Label) -> bool: return label.text == text
+	)
+
+
+## Presses the first button that says `text`.
+func _press(text: String) -> void:
+	for button: Button in screen.find_children("*", "Button", true, false):
+		if button.text == text:
+			button.pressed.emit()
+			return
+
+	fail_test("There is no button %s." % text)
+
+
+## Presses the button of a row in a part of the screen.
+func _press_in(part_name: String, row: int) -> void:
+	var rows := screen.get_node(part_name).get_children()
+	for button: Button in rows[row].find_children("*", "Button", true, false):
+		if button is not OptionButton:
+			button.pressed.emit()
+
+
+## Whether the first button in a part of the screen that says `text` isn't disabled.
+func _can_press(part_name: String, text: String) -> bool:
+	for button: Button in screen.get_node(part_name).find_children("*", "Button", true, false):
+		if button.text == text:
+			return not button.disabled
+
+	return false
+
+
+## Presses the first button in a part of the screen that says `text` and can be seen.
+func _press_shown(part_name: String, text: String) -> void:
+	for button: Button in screen.get_node(part_name).find_children("*", "Button", true, false):
+		if button.text == text and button.is_visible_in_tree():
+			button.pressed.emit()
+			return
+
+	fail_test("No button %s can be seen." % text)

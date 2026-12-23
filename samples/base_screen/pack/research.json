@@ -1,0 +1,24 @@
+[
+    {
+        "id": "planning",
+        "levels": [
+            { "cost": { "wood": 60 }, "researchSeconds": 15, "grants": { "researchQueues": 1 } },
+            {
+                "cost": { "wood": 200, "planks": 50 },
+                "researchSeconds": 45,
+                "requires": [{ "buildingId": "hall", "level": 2 }],
+                "grants": { "researchQueues": 1, "buildQueues": 1 }
+            }
+        ]
+    },
+    {
+        "id": "archery",
+        "levels": [
+            {
+                "cost": { "food": 80 },
+                "researchSeconds": 20,
+                "requires": [{ "buildingId": "barracks", "level": 1 }]
+            }
+        ]
+    }
+]

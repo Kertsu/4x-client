@@ -1,0 +1,743 @@
+class_name FourXFakeServer
+extends FourXConnection
+## A server inside the game, to build and try screens without running 4x-engine.
+##
+## It keeps every player's base by the engine's rules, with what the client can do so far. Put it in
+## the state you want to see, before or while playing: the client hears about it and reads the base
+## again. Nothing is stored, so every run starts with a new base.
+##
+## Every [FourXClient] on it is a player with a base of their own. Calls that change a base, an
+## order or a session, such as [method set_amount], act on the player who signed in last. Going on
+## with a session that is still there doesn't count. Before anybody has signed in, they act on the
+## next new player. The time and the connection, such as [method skip] and [member is_reachable],
+## are the same for everybody.
+##
+## All of them stand on one map. [method add_player] puts somebody else there without a client.
+
+const BaseState := preload("../base/base_state.gd")
+const Clock := preload("../time/clock.gd")
+const Fact := preload("fact.gd")
+const FakeBase := preload("fake_base.gd")
+const FakeEvents := preload("fake_events.gd")
+const FakeMap := preload("fake_map.gd")
+const FakeMapView := preload("fake_map_view.gd")
+const FakeMarch := preload("fake_march.gd")
+const FakePlayer := preload("fake_player.gd")
+const FakeProfiles := preload("fake_profiles.gd")
+const FakeSessions := preload("fake_sessions.gd")
+const FakeSpawns := preload("fake_spawns.gd")
+const FakeStore := preload("fake_store.gd")
+const FakeStreak := preload("fake_streak.gd")
+const GameDay := preload("../time/game_day.gd")
+const ItemRules := preload("../item/item_rules.gd")
+const JsonText := preload("../shared/json_text.gd")
+const MarchRules := preload("../march/march_rules.gd")
+const Pack := preload("../pack/pack.gd")
+const PackSource := preload("../pack/pack_source.gd")
+const ResearchRules := preload("../research/research_rules.gd")
+const RoleRules := preload("../role/role_rules.gd")
+const SystemClock := preload("../time/system_clock.gd")
+const TrainingRules := preload("../training/training_rules.gd")
+const UpgradeRules := preload("../building/upgrade_rules.gd")
+const Uuid := preload("../shared/uuid.gd")
+
+const MS_PER_SECOND := 1000
+
+const CREATED := 201
+const FOUND := 200
+const BAD_REQUEST := 400
+const FORBIDDEN := 403
+const NOT_FOUND := 404
+const CONFLICT := 409
+
+## For [method add_player]: any place that is free.
+const ANYWHERE := FakeMap.NOWHERE
+
+## What the engine asks a client to wait when it is busy.
+const BUSY_RETRY_AFTER := "2"
+
+## While false, nothing that is sent gets an answer.
+var is_reachable := true:
+	set(value):
+		is_reachable = value
+		doorbell_rang.emit()
+
+## While true, every request is sent back with the question to try again later.
+var is_busy := false:
+	set(value):
+		is_busy = value
+		doorbell_rang.emit()
+
+## How long every answer takes.
+var answer_delay_seconds := 0.0
+
+var _pack: Pack
+var _store: FakeStore
+var _events: FakeEvents
+var _clock: Clock
+## How far the server's time is ahead of the ticks of the clock.
+var _ahead_of_ticks_ms: int
+
+var _map: FakeMap
+var _profiles: FakeProfiles
+var _map_view: FakeMapView
+## The hostile armies, which belong to nobody.
+var _spawns: FakeSpawns
+var _sessions := FakeSessions.new()
+## Everybody who has signed in, by their secret.
+var _players: Dictionary[String, FakePlayer] = {}
+## Whom the calls act on: the one who signed in last, or before that the one who will be the first.
+var _last_player: FakePlayer
+
+var _is_next_answer_lost := false
+
+
+## [param pack] is the pack to play with, the same one the client gets.
+func _init(pack: PackSource, clock: Clock = null) -> void:
+	_pack = Pack.new(pack)
+	var problems := _pack.problems.duplicate()
+	_store = FakeStore.new(_pack, pack, problems)
+	_events = FakeEvents.new(pack, problems)
+	for problem: String in problems:
+		push_error("The fake server can't read the pack: %s" % problem)
+
+	_clock = clock if clock else SystemClock.new()
+	_ahead_of_ticks_ms = _clock.wall_ms() - _clock.ticks_ms()
+	_map = FakeMap.new(_pack.map)
+	_spawns = FakeSpawns.new(_pack)
+	_profiles = FakeProfiles.new(_pack)
+	_map_view = FakeMapView.new(_pack, _map, _spawns, _profiles)
+	_last_player = FakePlayer.new(_pack, _events)
+
+
+## It forgets everybody when the game is closed.
+func address() -> String:
+	return ""
+
+
+func send(request: Request) -> Answer:
+	if answer_delay_seconds > 0.0:
+		var alarm := _clock.alarm_in(answer_delay_seconds)
+		await alarm.rang
+	if not is_reachable:
+		return Answer.none()
+	if is_busy:
+		return Answer.of(
+			Answer.BUSY,
+			JSON.stringify({"error": "SERVER_BUSY", "message": "the server is busy, try again"}),
+			BUSY_RETRY_AFTER
+		)
+
+	var answer := _handle(request)
+	if _is_next_answer_lost:
+		_is_next_answer_lost = false
+		return Answer.none()
+	return answer
+
+
+func set_amount(resource_id: String, amount: float) -> void:
+	_change(func(base: FakeBase) -> void: base.amounts[resource_id] = amount)
+
+
+## Fills every store to its limit.
+func fill_storage() -> void:
+	var resources := _base_now().to_state()
+	for resource_id: String in _pack.resources:
+		if not is_inf(resources.storage_of(resource_id)):
+			set_amount(resource_id, resources.storage_of(resource_id))
+
+
+## Of the first building of this kind, or of the one in [param slot]. It can also be a slot the pack
+## doesn't have, as in a base from before the pack lost some.
+func set_level(building_id: String, level: int, slot: int = 0) -> void:
+	_change(func(base: FakeBase) -> void: base.set_level(building_id, slot, level))
+
+
+func set_units(unit_id: String, count: int) -> void:
+	_change(func(base: FakeBase) -> void: base.units[unit_id] = count)
+
+
+func set_items(item_id: String, count: int) -> void:
+	_change(func(base: FakeBase) -> void: base.items[item_id] = count)
+
+
+## Meets what an order needs, and adds the queues and marches this level gives and what it makes
+## units stronger by. What else the research improves isn't part of the fake server.
+func set_research(research_id: String, level: int) -> void:
+	_change(func(base: FakeBase) -> void: base.research[research_id] = level)
+
+
+## Makes [param role_id] the player's role, also when they have one. Empty takes it away again.
+func set_role(role_id: String) -> void:
+	_change(func(base: FakeBase) -> void: base.role = role_id)
+
+
+## Makes [param days] daily rewards in a row the player's streak, the last one claimed yesterday. So
+## today's is waiting.
+func set_streak(days: int) -> void:
+	_change(
+		func(base: FakeBase) -> void:
+			base.streak = FakeStreak.new(days, _now_ms() - GameDay.MS_PER_DAY)
+	)
+
+
+## Puts a step of a quest that counts at [param points], until the quest starts over. What a step
+## that asks for levels needs comes from [method set_level] and [method set_research].
+func set_quest_points(quest_id: String, step: int, points: int) -> void:
+	_change(func(base: FakeBase) -> void: base.quests.set_points(quest_id, step, points, _now_ms()))
+
+
+## Lets the player have bought an offer [param count] times, until its limit starts over.
+func set_purchases(offer_id: String, count: int) -> void:
+	_change(func(base: FakeBase) -> void: _store.set_purchases(base, offer_id, count, _now_ms()))
+
+
+## Puts an offer on sale in [param begins_in] seconds and ends it in [param ends_in] seconds,
+## whatever the pack says. It is one store, so this is for every player.
+func set_offer_times(offer_id: String, begins_in: float, ends_in: float = INF) -> void:
+	_store.set_times(
+		offer_id, _ms_in(begins_in), FakeStore.NEVER_MS if is_inf(ends_in) else _ms_in(ends_in)
+	)
+	doorbell_rang.emit()
+
+
+## Lets an event of the pack begin in [param begins_in] seconds and end in [param ends_in] seconds,
+## and gives its id. Without an end it runs for as long as the pack says. Both can be below 0, to
+## see one that is under way or over. It is for every player. If the pack has no such event, or
+## it would end before it begins, nothing begins and the id is empty.
+func add_event(template_id: String, begins_in: float = 0.0, ends_in: float = INF) -> String:
+	var template := _events.find_template(template_id)
+	if not template:
+		push_error("The fake server's pack has no event %s." % template_id)
+		return ""
+	if ends_in <= begins_in:
+		push_error("The event %s has to end after it begins." % template_id)
+		return ""
+
+	var begins_ms := _ms_in(begins_in)
+	var ends_ms := begins_ms + template.duration_seconds * MS_PER_SECOND
+	if not is_inf(ends_in):
+		ends_ms = _ms_in(ends_in)
+	var event_id := _events.add(template, begins_ms, ends_ms)
+	doorbell_rang.emit()
+	return event_id
+
+
+## Gives the player this many points in an event, by the id from [method add_event] or
+## [member FourXEvent.id].
+func set_event_points(event_id: String, points: int) -> void:
+	_change(func(base: FakeBase) -> void: base.event_points[event_id] = points)
+
+
+## Lets an upgrade to the next level end in [param seconds], without asking what it costs or needs.
+## It is for the first building of this kind, or for the one in [param slot].
+func add_build(building_id: String, seconds: float, slot: int = 0) -> void:
+	_change(
+		func(base: FakeBase) -> void:
+			var level := base.to_state().level_at(building_id, slot, _now_ms()) + 1
+			base.builds.append(
+				FourXBuild.new(Uuid.random(), _ms_in(seconds), building_id, slot, level)
+			)
+	)
+
+
+## Lets [param count] units be ready in [param seconds], without asking what they cost or need.
+func add_training(unit_id: String, count: int, seconds: float) -> void:
+	_change(
+		func(base: FakeBase) -> void:
+			base.trainings.append(FourXTraining.new(Uuid.random(), _ms_in(seconds), unit_id, count))
+	)
+
+
+## Lets a research reach its next level in [param seconds], without asking what it costs or needs.
+func add_research(research_id: String, seconds: float) -> void:
+	_change(
+		func(base: FakeBase) -> void:
+			var level: int = base.research.get(research_id, 0) + 1
+			base.researches.append(
+				FourXResearch.new(Uuid.random(), _ms_in(seconds), research_id, level)
+			)
+	)
+
+
+## Lets a perk work for [param seconds] from now on, without spending one. Like using it, this ends
+## the one of its group.
+func add_perk(item_id: String, seconds: float) -> void:
+	_change(func(base: FakeBase) -> void: base.start_perk(item_id, _now_ms(), _ms_in(seconds)))
+
+
+## Puts another player's base on the map, to see what a game shows of others, and gives its id. It
+## only stands there. For a player who does something, connect a second [FourXClient].
+##
+## Without a [param base_name] it has the one the engine gives a new base. [param tile] is any tile
+## of the place where it should stand. If that is taken or no place for a base, or the map is full,
+## nobody comes and the id is empty.
+func add_player(base_name: String = "", tile: Vector2i = ANYWHERE) -> String:
+	var place := FakeMap.NOWHERE
+	if tile != ANYWHERE:
+		place = _map.take_at(tile)
+	elif not _map.is_full():
+		place = _map.take_any()
+	if place == FakeMap.NOWHERE:
+		push_error("The fake server has no place for %s." % (base_name if base_name else "a base"))
+		return ""
+
+	var base_id := Uuid.random()
+	_profiles.add(base_id, base_name)
+	_map_view.add_base(base_id, place)
+	doorbell_rang.emit()
+	return base_id
+
+
+## Changes what a player shows of themselves, by the id from [method add_player] or
+## [member FourXMapBase.id]. What is left out, they don't have. A picture or a frame that was locked
+## for them is unlocked by it.
+func set_profile(
+	base_id: String,
+	avatar: String,
+	frame: String = "",
+	motto: String = "",
+	alliance_tag: String = ""
+) -> void:
+	if not _profiles.has(base_id):
+		push_error("The fake server has no base %s." % base_id)
+		return
+
+	_profiles.dress(base_id, avatar, frame, motto, alliance_tag)
+	doorbell_rang.emit()
+
+
+## Lets a hostile army on the map be beaten, and be back in [param seconds].
+func beat_spawn(spawn_id: String, seconds: float) -> void:
+	_map_view.beat_spawn(spawn_id, _ms_in(seconds), _now_ms())
+	doorbell_rang.emit()
+
+
+## Leaves [param left] in a place to gather from. [param occupied_by] is the id of the base that is
+## gathering there, or empty.
+func set_node(node_id: String, left: float, occupied_by: String = "") -> void:
+	_map_view.set_node(node_id, left, occupied_by)
+	doorbell_rang.emit()
+
+
+## Empties a place to gather from. It is full again in [param seconds].
+func empty_node(node_id: String, seconds: float) -> void:
+	_map_view.empty_node(node_id, _ms_in(seconds))
+	doorbell_rang.emit()
+
+
+## Moves the server's time on, as if the phone had been asleep for that long.
+func skip(seconds: float) -> void:
+	_ahead_of_ticks_ms += int(seconds * MS_PER_SECOND)
+	doorbell_rang.emit()
+
+
+## The next request still runs, whoever sends it, but its answer gets lost on the way back.
+func lose_next_answer() -> void:
+	_is_next_answer_lost = true
+
+
+## Refuses the player's next order with [param code], to see what a screen makes of it.
+func refuse_next_order(code: String) -> void:
+	_last_player.next_refusal = code
+
+
+## Ends the player's session for one of the engine's reasons. By default they continued on another
+## phone.
+func end_session(reason: String = "signed-in-elsewhere") -> void:
+	_sessions.end(_last_player, reason)
+	doorbell_rang.emit()
+
+
+func _now_ms() -> int:
+	return _clock.ticks_ms() + _ahead_of_ticks_ms
+
+
+func _ms_in(seconds: float) -> int:
+	return _now_ms() + int(seconds * MS_PER_SECOND)
+
+
+## The base of the player whom the calls act on. Time stands still for one that isn't founded yet.
+func _base_now() -> FakeBase:
+	var base := _last_player.base
+	return base.settled_to(_now_ms()) if _last_player.is_founded else base
+
+
+func _change(change: Callable) -> void:
+	_last_player.base = _base_now()
+	change.call(_last_player.base)
+	doorbell_rang.emit()
+
+
+func _handle(request: Request) -> Answer:
+	if request.path == "/auth/sign-in":
+		return _sign_in(request)
+	if request.path == "/auth/refresh":
+		var refresh_token: String = request.body.refreshToken
+		return _sessions.refresh(refresh_token, _now_ms())
+
+	var refusal := _sessions.find_refusal(request.token, _now_ms())
+	if refusal:
+		return refusal
+	if request.path.begins_with("/map?"):
+		return _map_view.answer(request.path.get_slice("?", 1), _now_ms())
+
+	return _handle_player(_sessions.get_player(request.token), request)
+
+
+func _handle_player(player: FakePlayer, request: Request) -> Answer:
+	var steps := request.path.split("/", false)
+	if request.method == Request.POST and request.path == "/bases":
+		return _found_base(player, request)
+	if request.path == "/accounts/me/bases":
+		return _list_bases(player)
+	if (
+		steps.size() < 2
+		or steps[0] != "bases"
+		or steps[1] != player.base.id
+		or not player.is_founded
+	):
+		return _refuse(NOT_FOUND, "NOT_FOUND", "base not found")
+	if request.method == Request.GET:
+		return _show_part(player, steps.slice(2))
+
+	return _take_order(player, request, steps.slice(2))
+
+
+## `steps` is the path under the base, empty for the base itself.
+func _show_part(player: FakePlayer, steps: PackedStringArray) -> Answer:
+	var base := player.base.settled_to(_now_ms())
+	var part: Dictionary
+	match "/".join(steps):
+		"sign-in":
+			part = FakeStreak.to_view(_pack, base, _now_ms())
+		"profile":
+			part = _profiles.to_view(base.id)
+		"profile/unlocks":
+			part = _profiles.unlocks_to_view(base.id)
+		"quests":
+			# The only question after which the engine saves the base. Amounts are added up in other
+			# pieces from there on, which can show in the last digit.
+			player.base = base
+			part = base.quests.to_view(base, _now_ms())
+		"events":
+			part = _events.to_view(base, _now_ms())
+		"store":
+			part = _store.to_view(base, _now_ms())
+		_:
+			return _show(FOUND, base)
+
+	return _give(part)
+
+
+## The first player gets what was prepared before anybody signed in.
+func _sign_in(request: Request) -> Answer:
+	var guest_secret: String = request.body.credential
+	var is_new := guest_secret not in _players
+	if is_new:
+		var is_first := _players.is_empty()
+		_players[guest_secret] = _last_player if is_first else FakePlayer.new(_pack, _events)
+
+	_last_player = _players[guest_secret]
+	return _sessions.sign_in(_last_player, is_new, _now_ms())
+
+
+func _found_base(player: FakePlayer, request: Request) -> Answer:
+	if request.key in player.done_keys:
+		return _show_base(CREATED, player.base)
+	# In this order, like the engine.
+	if _map.is_full():
+		return _refuse(CONFLICT, "MAP_FULL", "no room for another base")
+	if player.is_founded:
+		return _refuse(CONFLICT, "BASE_LIMIT_REACHED", "this account already has a base")
+
+	player.is_founded = true
+	player.base = player.base.founded_at(_now_ms(), _map.world_id, _map.take_any(), _spawns)
+	_profiles.add(player.base.id)
+	_map_view.add_base(player.base.id, player.base.tile)
+	player.done_keys.append(request.key)
+	return _show_base(CREATED, player.base)
+
+
+func _list_bases(player: FakePlayer) -> Answer:
+	var bases := [{"baseId": player.base.id}] if player.is_founded else []
+	return Answer.of(FOUND, JSON.stringify({"bases": bases}))
+
+
+## `steps` is the path under the base.
+func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray) -> Answer:
+	var order := steps[0]
+	var is_recall := order == "marches" and steps.size() > 1
+	var done := FOUND if order in ["items", "role", "store"] or is_recall else CREATED
+	if request.key in player.results:
+		return _give(player.results[request.key])
+	if request.key in player.done_keys:
+		return _show_base(done, player.base)
+	if player.next_refusal:
+		var code := player.next_refusal
+		player.next_refusal = ""
+		return _refuse(CONFLICT, code, "refused on request")
+
+	var settled := player.base.settled_to(_now_ms())
+	var body: Dictionary = request.body if request.body else {}
+	var refusal: Answer
+	match order:
+		"builds":
+			var building_id: String = body.buildingId
+			var slot: int = body.slot
+			refusal = _start_upgrade(settled, building_id, slot)
+		"training":
+			var unit_id: String = body.unitId
+			var count: int = body.count
+			refusal = _start_training(settled, unit_id, count)
+		"research":
+			var research_id: String = body.researchId
+			refusal = _start_research(settled, research_id)
+		"marches":
+			if is_recall:
+				refusal = _recall(settled, steps[1])
+			else:
+				var spawn_id: String = body.spawnId
+				var army: Dictionary = body.army
+				refusal = _send(settled, spawn_id, army)
+		"items":
+			refusal = _use_item(settled, steps[1], body)
+		"role":
+			var role_id: String = body.roleId
+			refusal = _choose_role(settled, role_id)
+		"profile":
+			refusal = _change_profile(player, settled, body, request.key)
+		"sign-in":
+			refusal = _claim_daily_reward(player, settled, request.key)
+		"quests":
+			var step: int = body.step
+			var quest_id := steps[1].uri_decode()
+			refusal = _claim_quest(player, settled, quest_id, step, request.key)
+		"store":
+			refusal = _sell(settled, steps[1].uri_decode())
+		_:
+			refusal = _refuse(
+				NOT_FOUND, "Not Found", "Route %s:%s not found" % [request.method, request.path]
+			)
+	if refusal:
+		return refusal
+
+	player.base = settled
+	player.done_keys.append(request.key)
+	if request.key in player.results:
+		return _give(player.results[request.key])
+	# Like the engine, it shows a job that takes no time as one that ends right now.
+	return _show(done, settled)
+
+
+## Null when it has started.
+func _start_upgrade(base: FakeBase, building_id: String, slot: int) -> Answer:
+	var state := base.to_state()
+	var missing := UpgradeRules.missing(_pack, state, building_id, slot, _now_ms())
+	if not missing.is_empty():
+		return _refuse_for(missing[0])
+
+	var level := state.level_at(building_id, slot, _now_ms()) + 1
+	var next := _pack.buildings[building_id].find_level(level)
+	base.pay(next.cost, next.item_cost, 1)
+	base.builds.append(
+		FourXBuild.new(Uuid.random(), _ms_in(next.build_seconds), building_id, slot, level)
+	)
+	return null
+
+
+## Null when it has started.
+func _start_training(base: FakeBase, unit_id: String, count: int) -> Answer:
+	var missing := TrainingRules.missing(_pack, base.to_state(), unit_id, count, _now_ms())
+	if not missing.is_empty():
+		return _refuse_for(missing[0])
+
+	var unit := _pack.units[unit_id]
+	base.pay(unit.cost, unit.item_cost, count)
+	base.trainings.append(
+		FourXTraining.new(Uuid.random(), _ms_in(unit.train_seconds * count), unit_id, count)
+	)
+	return null
+
+
+## Null when it has started.
+func _start_research(base: FakeBase, research_id: String) -> Answer:
+	var missing := ResearchRules.missing(_pack, base.to_state(), research_id, _now_ms())
+	if not missing.is_empty():
+		return _refuse_for(missing[0])
+
+	var level: int = base.research.get(research_id, 0) + 1
+	var next := _pack.research[research_id].find_level(level)
+	base.pay(next.cost, next.item_cost, 1)
+	base.researches.append(
+		FourXResearch.new(Uuid.random(), _ms_in(next.research_seconds), research_id, level)
+	)
+	return null
+
+
+## Null when it has left.
+func _send(base: FakeBase, spawn_id: String, units: Dictionary) -> Answer:
+	var army: Dictionary[String, int] = {}
+	army.assign(units)
+	var state := base.to_state()
+	var missing := MarchRules.missing(_pack, state, spawn_id, army, _now_ms())
+	if not missing.is_empty():
+		return _refuse_for(missing[0])
+
+	var spawn := _pack.map.spawns[spawn_id]
+	base.send(FakeMarch.new(spawn, army), MarchRules.travel_seconds(_pack, state.place, spawn.tile))
+	return null
+
+
+## Null when it has turned around.
+func _recall(base: FakeBase, march_id: String) -> Answer:
+	var march := base.find_march(march_id)
+	if not march:
+		return _refuse(NOT_FOUND, "NOT_FOUND", "march not found")
+	if march.outcome:
+		return _refuse(CONFLICT, "MARCH_NOT_RECALLABLE", "the march has arrived")
+
+	base.recall(march)
+	return null
+
+
+## Null when it has been used.
+func _use_item(base: FakeBase, item_id: String, body: Dictionary) -> Answer:
+	var count: int = body.count
+	var state := base.to_state()
+	var job := _find_target(state, body)
+	var item := _pack.items[item_id] if item_id in _pack.items else null
+	var is_unlocked := item != null and _profiles.has_all_of(base.id, item)
+	var missing := ItemRules.missing(_pack, state, item_id, count, job, _now_ms(), is_unlocked)
+	if not missing.is_empty():
+		return _refuse_for(missing[0])
+
+	base.pay({}, {item_id: 1}, count)
+	base.credit(item.resources, count)
+	if item.effect == FourXItem.SPEED_UP:
+		base.speed_up(job.id, item.seconds * count)
+	elif item.effect == FourXItem.PERK:
+		base.start_perk(item_id, _now_ms(), _ms_in(item.seconds))
+	elif item.effect == FourXItem.UNLOCK:
+		_profiles.unlock(base.id, item)
+	base.note(Fact.new("item.used", _now_ms(), {"itemId": item_id, "count": count}))
+	return null
+
+
+## The job an item is for: its queue and its id both have to be right. Null without one.
+func _find_target(base: BaseState, body: Dictionary) -> FourXJob:
+	if "target" not in body:
+		return null
+
+	var target: Dictionary = body.target
+	var job_id: String = target.jobId
+	var job := base.find_job(job_id)
+	return job if job and job.queue() == target.queue else null
+
+
+## Null when it is the player's.
+func _choose_role(base: FakeBase, role_id: String) -> Answer:
+	var missing := RoleRules.missing(_pack, base.to_state(), role_id)
+	if not missing.is_empty():
+		return _refuse_for(missing[0])
+
+	base.role = role_id
+	return null
+
+
+## Null when it was changed.
+func _change_profile(
+	player: FakePlayer, base: FakeBase, changes: Dictionary, key: String
+) -> Answer:
+	var problem := _profiles.change(base, changes, _now_ms())
+	if problem:
+		var status := BAD_REQUEST
+		if problem in ["RENAME_NOT_ALLOWED", "COSMETIC_LOCKED"]:
+			status = FORBIDDEN
+		elif (
+			problem
+			in ["RENAME_COOLDOWN", "INSUFFICIENT_RESOURCES", "INSUFFICIENT_ITEMS", "NAME_TAKEN"]
+		):
+			status = CONFLICT
+		return _refuse(status, problem, "refused for the profile")
+
+	player.results[key] = _profiles.to_view(base.id)
+	return null
+
+
+## Null when it was given.
+func _claim_daily_reward(player: FakePlayer, base: FakeBase, key: String) -> Answer:
+	var problem := FakeStreak.problem(_pack, base, _now_ms())
+	if problem:
+		var status := NOT_FOUND if problem == "SIGN_IN_DISABLED" else CONFLICT
+		return _refuse(status, problem, "refused for the daily reward")
+
+	player.results[key] = FakeStreak.claim(_pack, base, _now_ms())
+	return null
+
+
+## Null when it was given.
+func _claim_quest(
+	player: FakePlayer, base: FakeBase, quest_id: String, step: int, key: String
+) -> Answer:
+	var problem := base.quests.problem(base, quest_id, step, _now_ms())
+	if problem:
+		var statuses := {
+			"BAD_REQUEST": BAD_REQUEST, "UNKNOWN_STEP": BAD_REQUEST, "UNKNOWN_QUEST": NOT_FOUND
+		}
+		var status: int = statuses.get(problem, CONFLICT)
+		return _refuse(status, problem, "refused for step %d of %s" % [step, quest_id])
+
+	player.results[key] = base.quests.claim(base, quest_id, step, _now_ms())
+	return null
+
+
+## Null when it was bought.
+func _sell(base: FakeBase, offer_id: String) -> Answer:
+	var problem := _store.problem(base, offer_id, _now_ms())
+	if problem:
+		var statuses := {"UNKNOWN_OFFER": BAD_REQUEST, "OFFER_LOCKED": FORBIDDEN}
+		var status: int = statuses.get(problem, CONFLICT)
+		return _refuse(status, problem, "refused for %s" % offer_id)
+
+	_store.sell(base, offer_id, _now_ms())
+	return null
+
+
+## With every digit, like the engine. What a store took can be a hair less than a whole number.
+func _give(content: Dictionary) -> Answer:
+	return Answer.of(FOUND, JsonText.of(content, true))
+
+
+func _show_base(status: int, base: FakeBase) -> Answer:
+	return _show(status, base.settled_to(_now_ms()))
+
+
+func _show(status: int, base: FakeBase) -> Answer:
+	return Answer.of(status, JSON.stringify(base.to_view()))
+
+
+func _refuse_for(missing: FourXMissing) -> Answer:
+	var is_nonsense := (
+		missing.reason
+		in [
+			"UNKNOWN_BUILDING",
+			"UNKNOWN_SLOT",
+			"UNKNOWN_UNIT",
+			"UNKNOWN_RESEARCH",
+			"UNKNOWN_ITEM",
+			"UNKNOWN_ROLE",
+			"UNKNOWN_SPAWN",
+			"UNIT_CANNOT_FIGHT",
+			"BAD_REQUEST",
+			"INVALID_TARGET",
+			"INVALID_COUNT",
+		]
+	)
+	return _refuse(
+		BAD_REQUEST if is_nonsense else CONFLICT, missing.reason, "refused for %s" % missing.id
+	)
+
+
+func _refuse(status: int, code: String, message: String) -> Answer:
+	return Answer.of(status, JSON.stringify({"error": code, "message": message}))

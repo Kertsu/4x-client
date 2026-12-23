@@ -1,0 +1,22 @@
+{
+    "days": [
+        {
+            "reward": {
+                "resources": { "food": 50 },
+                "items": {
+                    "food-crate": 5,
+                    "speed-up": 5,
+                    "build-speed-up": 5,
+                    "training-speed-up": 5,
+                    "builder": 2,
+                    "foreman": 2,
+                    "war-drum": 1
+                }
+            }
+        },
+        { "reward": { "resources": { "wood": 200, "gems": 1 }, "items": { "permit": 2 } }, "vipPoints": 5 },
+        { "vipPoints": 5 }
+    ],
+    "graceDays": 1,
+    "afterLast": "cycle"
+}

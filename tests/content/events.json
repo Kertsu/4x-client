@@ -1,0 +1,38 @@
+[
+    {
+        "id": "busy-hands",
+        "durationSeconds": 7200,
+        "claimSeconds": 600,
+        "scopes": { "personal": 1.5, "alliance": 2 },
+        "rules": [
+            { "on": "building.upgraded", "points": 3 },
+            { "on": "building.upgraded", "where": { "level": { "min": 2 } }, "points": 5, "scopes": { "personal": 1 } },
+            { "on": "unit.trained", "points": { "per": "count", "each": 2, "points": 1 } },
+            { "on": "unit.trained", "points": 1000, "scopes": { "personal": 0, "alliance": 1 } },
+            { "on": "research.completed", "points": 20 },
+            { "on": "spawn.defeated", "points": { "per": "level", "points": 40 } },
+            { "on": "item.used", "where": { "itemId": ["speed-up", "food-crate"] }, "points": { "per": "count", "points": 1 } },
+            { "on": "purchase.made", "where": { "currency": "gems" }, "points": { "per": "price", "points": 100 }, "scopes": {} },
+            { "on": "signIn.claimed", "points": 1000, "scopes": { "alliance": 0 } },
+            { "on": "quest.claimed", "points": 10000 }
+        ],
+        "tiers": [
+            { "points": 4, "reward": { "resources": { "wood": 50 } } },
+            { "points": 40, "reward": { "resources": { "gems": 2 }, "items": { "speed-up": 2 } } },
+            { "points": 50000, "reward": { "items": { "permit": 1 } } }
+        ],
+        "allianceTiers": [{ "points": 500, "reward": { "items": { "permit": 5 } } }]
+    },
+    {
+        "id": "muster",
+        "durationSeconds": 60,
+        "requires": [
+            { "buildingId": "storehouse", "level": 1 },
+            { "anyOf": [{ "buildingId": "barracks", "level": 1 }, { "researchId": "archery", "level": 1 }] }
+        ],
+        "rules": [
+            { "on": "unit.trained", "where": { "unitId": "guard" }, "points": { "per": "count", "points": 1 } },
+            { "on": "building.upgraded", "points": 10 }
+        ]
+    }
+]

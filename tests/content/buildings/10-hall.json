@@ -1,0 +1,17 @@
+{
+    "id": "hall",
+    "startingLevel": 1,
+    "levels": [
+        { "buildSeconds": 0 },
+        { "cost": { "wood": 50 }, "buildSeconds": 10, "grants": { "buildQueues": 1 } },
+        {
+            "cost": { "food": 2000, "wood": 2000, "gems": 10 },
+            "itemCost": { "permit": 2 },
+            "buildSeconds": 3600,
+            "requires": [
+                { "buildingId": "storehouse", "level": 2 },
+                { "researchId": "archery", "level": 1 }
+            ]
+        }
+    ]
+}

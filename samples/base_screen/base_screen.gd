@@ -1,0 +1,220 @@
+extends Control
+## A plain base screen: everything a game can ask, do and listen for, with Godot's own controls.
+##
+## It uses only the add-on's public classes, so a game could start from a copy. The panel at the top
+## isn't part of the screen. It is there to try the screen on different servers.
+
+const BuildingRow := preload("building_row.gd")
+const DailyRewardRow := preload("daily_reward_row.gd")
+const ItemRow := preload("item_row.gd")
+const OrderRow := preload("order_row.gd")
+const QuestList := preload("quest_list.gd")
+const ResearchRow := preload("research_row.gd")
+const RoleRow := preload("role_row.gd")
+const ServerPanel := preload("server_panel.gd")
+const StoreList := preload("store_list.gd")
+const UnitRow := preload("unit_row.gd")
+const Wording := preload("wording.gd")
+
+const PACK_FOLDER := "res://samples/base_screen/pack"
+
+## The client works amounts and countdowns out when asked, so a screen decides how often it asks.
+const SECONDS_BETWEEN_REDRAWS := 0.25
+
+const NEWS_LINES := 5
+
+var _client: FourXClient
+var _resource_labels: Dictionary[String, Label] = {}
+var _rows: Array[OrderRow] = []
+var _daily_reward_row: DailyRewardRow
+var _quest_list: QuestList
+var _store_list: StoreList
+var _news: PackedStringArray = []
+
+@onready var _server_panel: ServerPanel = %ServerPanel
+@onready var _status: Label = %Status
+@onready var _try_again: Button = %TryAgain
+@onready var _news_label: Label = %News
+@onready var _base: Control = %Base
+@onready var _resources: Container = %Resources
+@onready var _daily_reward: Container = %DailyReward
+@onready var _quests: Container = %Quests
+@onready var _role: Container = %Role
+@onready var _store: Container = %Store
+@onready var _events: Label = %Events
+@onready var _jobs: Label = %Jobs
+@onready var _items: Container = %Items
+@onready var _buildings: Container = %Buildings
+@onready var _units: Container = %Units
+@onready var _research: Container = %Research
+
+
+func _ready() -> void:
+	var redraw := Timer.new()
+	redraw.wait_time = SECONDS_BETWEEN_REDRAWS
+	redraw.autostart = true
+	redraw.timeout.connect(_redraw)
+	add_child(redraw)
+
+	_try_again.pressed.connect(_sign_in)
+	_server_panel.server_chosen.connect(_play_on)
+	_server_panel.new_player_pressed.connect(_play_as_new_player)
+	_server_panel.choose_fake_server()
+
+
+## Signs in on the server behind `connection` and leaves the one before it.
+func _play_on(connection: FourXConnection) -> void:
+	if _client:
+		_client.queue_free()
+	_client = FourXClient.new(connection, FourXPackFolder.new(PACK_FOLDER))
+	add_child(_client)
+
+	_client.base_changed.connect(_redraw)
+	_client.build_finished.connect(_on_build_finished)
+	_client.training_finished.connect(_on_training_finished)
+	_client.research_finished.connect(_on_research_finished)
+	_client.perk_ended.connect(_on_perk_ended)
+	_client.daily_reward.changed.connect(_redraw)
+	_client.quests.changed.connect(_redraw)
+	_client.store.changed.connect(_redraw)
+	_client.events.changed.connect(_redraw)
+	_client.connection_lost.connect(_tell.bind("The connection is gone."))
+	_client.connection_restored.connect(_tell.bind("The connection is back."))
+	_client.session_ended.connect(_on_session_ended)
+
+	@warning_ignore("missing_await")
+	_sign_in()
+
+
+func _play_as_new_player() -> void:
+	_client.sign_out()
+
+	@warning_ignore("missing_await")
+	_sign_in()
+
+
+func _sign_in() -> void:
+	_clear_rows()
+	_try_again.hide()
+	_status.text = "Signing in…"
+
+	var client := _client
+	var result := await client.sign_in()
+	if client != _client:
+		return
+	if not result.ok:
+		_offer_to_sign_in("Can't sign in: %s" % result.reason)
+		return
+
+	_clear_rows()
+	_add_rows()
+	_redraw()
+
+
+## Signing in again is up to the player. Else two phones could take the base from each other
+## forever.
+func _on_session_ended(reason: String) -> void:
+	_clear_rows()
+	_offer_to_sign_in(Wording.end_of_session(reason))
+
+
+func _offer_to_sign_in(why: String) -> void:
+	_status.text = why
+	_try_again.show()
+
+
+func _on_build_finished(build: FourXBuild) -> void:
+	_tell(
+		"The %s is now level %d." % [Wording.building(build.building_id, build.slot), build.level]
+	)
+
+
+func _on_training_finished(training: FourXTraining) -> void:
+	_tell("%d × %s trained." % [training.count, training.unit_id])
+
+
+func _on_research_finished(job: FourXResearch) -> void:
+	_tell("Research of %s reached level %d." % [job.research_id, job.level])
+
+
+func _on_perk_ended(perk: FourXPerk) -> void:
+	_tell("The %s doesn't work any more." % perk.item_id)
+
+
+## One row for each resource, role, item, unit and research in the game's pack, and for each
+## building the base may have.
+func _add_rows() -> void:
+	for resource_id: String in _client.resource_ids():
+		var label := Label.new()
+		_resources.add_child(label)
+		_resource_labels[resource_id] = label
+
+	_daily_reward_row = DailyRewardRow.new(_client)
+	_daily_reward_row.told.connect(_tell)
+	_daily_reward.add_child(_daily_reward_row)
+	_quest_list = QuestList.new(_client)
+	_quest_list.told.connect(_tell)
+	_quests.add_child(_quest_list)
+	_store_list = StoreList.new(_client)
+	_store_list.told.connect(_tell)
+	_store.add_child(_store_list)
+
+	for role_id: String in _client.role_ids():
+		_add_row(RoleRow.new(_client, role_id), _role)
+	for item_id: String in _client.item_ids():
+		_add_row(ItemRow.new(_client, item_id), _items)
+	for building_id: String in _client.building_ids():
+		for slot: int in _client.slots_of(building_id):
+			_add_row(BuildingRow.new(_client, building_id, slot), _buildings)
+	for unit_id: String in _client.unit_ids():
+		_add_row(UnitRow.new(_client, unit_id), _units)
+	for research_id: String in _client.research_ids():
+		_add_row(ResearchRow.new(_client, research_id), _research)
+
+	_base.show()
+
+
+func _add_row(row: OrderRow, container: Container) -> void:
+	row.refused.connect(_tell)
+	container.add_child(row)
+	_rows.append(row)
+
+
+func _clear_rows() -> void:
+	_base.hide()
+	for label: Label in _resource_labels.values():
+		label.queue_free()
+	for row: OrderRow in _rows:
+		row.queue_free()
+	if _daily_reward_row:
+		_daily_reward_row.queue_free()
+		_quest_list.queue_free()
+		_store_list.queue_free()
+	_resource_labels.clear()
+	_rows.clear()
+	_daily_reward_row = null
+	_quest_list = null
+	_store_list = null
+
+
+func _redraw() -> void:
+	if not _client.is_signed_in():
+		return
+
+	_status.text = "Online" if _client.is_online() else "No connection. Trying again…"
+	_jobs.text = Wording.all_running(_client)
+	_events.text = Wording.all_events(_client)
+	for resource_id: String in _resource_labels:
+		_resource_labels[resource_id].text = Wording.resource(_client, resource_id)
+	if _daily_reward_row:
+		_daily_reward_row.redraw()
+		_quest_list.redraw()
+		_store_list.redraw()
+	for row: OrderRow in _rows:
+		row.redraw()
+
+
+func _tell(text: String) -> void:
+	_news.insert(0, "%s  %s" % [Time.get_time_string_from_system(), text])
+	_news = _news.slice(0, NEWS_LINES)
+	_news_label.text = "\n".join(_news)

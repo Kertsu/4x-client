@@ -1,0 +1,188 @@
+extends RefCounted
+## Everything that is the same for all parts: what they know of the server and keep true, their
+## orders, and signing in and out. A part itself has only its rules and its words.
+
+## There is something new to show.
+signal changed
+## The player has left, and nothing about them is known any more.
+signal stopped
+## An order of this part has been decided, or it got no answer. It comes before its result.
+signal ordered
+## News of the base, for a part with `shows_base`.
+signal march_arrived(march: FourXMarch)
+signal march_returned(march: FourXMarch)
+
+const Answer := preload("../connection/answer.gd")
+const BaseKeeper := preload("../base/base_keeper.gd")
+const BaseState := preload("../base/base_state.gd")
+const Clock := preload("../time/clock.gd")
+const Courier := preload("../connection/courier.gd")
+const JsonRecord := preload("../shared/json_record.gd")
+const KeptAnswer := preload("kept_answer.gd")
+const Reader := preload("../connection/reader.gd")
+const Request := preload("../connection/request.gd")
+const Stopwatch := preload("../time/stopwatch.gd")
+const Uuid := preload("../shared/uuid.gd")
+
+const NEVER_MS := 9_223_372_036_854_775_807
+const MS_PER_SECOND := 1000.0
+
+## Whether orders on the base, jobs that end there and what marches do make the part old, because
+## the server counts them for it.
+var follows_base := false
+
+## Whether the base itself has what the part shows. Then its news is the part's.
+var shows_base := false
+
+var _courier: Courier
+var _clock: Clock
+var _answers: Array[KeptAnswer] = []
+
+## Null until signed in.
+var _base: BaseKeeper
+
+
+func _init(courier: Courier, clock: Clock) -> void:
+	_courier = courier
+	_clock = clock
+
+
+## Adds an answer of the server that the part needs. A part can have several. See `kept_answer.gd`
+## for what to give.
+func keep(path: String, to_state: Callable) -> KeptAnswer:
+	var answer := KeptAnswer.new(_courier, _clock, path, to_state)
+	answer.changed.connect(changed.emit)
+	_answers.append(answer)
+	if _base:
+		answer.start(_base)
+	return answer
+
+
+## Gives up an answer that isn't needed any more. A read that is under way ends without a word.
+func let_go(answer: KeptAnswer) -> void:
+	_answers.erase(answer)
+	answer.stop()
+
+
+## The base as it is now, or null while nobody is signed in.
+func find_base() -> BaseState:
+	return _base.state if _base else null
+
+
+## The time on the server. Before signing in it means nothing.
+func now_ms() -> int:
+	return _base.now_ms() if _base else 0
+
+
+## The time on the server when the ticks of the phone were at `ticks_ms`.
+func ms_at(ticks_ms: int) -> int:
+	return now_ms() - (_clock.ticks_ms() - ticks_ms)
+
+
+## Begins with the player whose base `base` keeps.
+func start(base: BaseKeeper) -> void:
+	_base = base
+	if follows_base:
+		base.moved_on.connect(outdate)
+	if shows_base:
+		base.changed.connect(changed.emit)
+		base.march_arrived.connect(march_arrived.emit)
+		base.march_returned.connect(march_returned.emit)
+	for answer: KeptAnswer in _answers:
+		answer.start(base)
+
+
+## Forgets everything about the player.
+func stop() -> void:
+	if _base and _base.moved_on.is_connected(outdate):
+		_base.moved_on.disconnect(outdate)
+	_base = null
+	for answer: KeptAnswer in _answers:
+		answer.stop()
+	stopped.emit()
+
+
+## Says that all the part knows may be old now. Whoever finds out can call it, as often as they
+## like: it is read once, when somebody asks.
+func outdate() -> void:
+	for answer: KeptAnswer in _answers:
+		answer.outdate()
+
+
+## Whether the player is in and the server has given every answer the part needs. It asks for those.
+func is_known() -> bool:
+	var unknown := _answers.filter(func(answer: KeptAnswer) -> bool: return answer.ask() == null)
+	return _base != null and unknown.is_empty()
+
+
+## Seconds until a moment on the server's clock: 0 when it is over, `INF` when it never comes.
+func seconds_until(moment_ms: int) -> float:
+	if moment_ms == NEVER_MS:
+		return INF
+
+	return maxi(0, moment_ms - _base.now_ms()) / MS_PER_SECOND if _base else 0.0
+
+
+## Gives an order: a POST to `path` under the base, or a PATCH to change what is there. When the
+## server has decided, the part and the base are read again before this gives the server's answer.
+## If the connection fails right then, it gives the answer after half a minute without them.
+func give_order(path: String, body: Variant = null, method: String = Request.POST) -> Answer:
+	if not _base:
+		return Answer.refusal(FourXResult.NOT_SIGNED_IN)
+
+	var base := _base
+	var address := "/bases/%s/%s" % [base.state.id, path]
+	var request := Request.action(address, body, Uuid.random(), method)
+	var answer := await _courier.deliver(request)
+	# Another part may count it.
+	base.moved_on.emit()
+	ordered.emit()
+
+	var readers: Array[Reader] = []
+	for kept: KeptAnswer in _answers:
+		kept.read_again()
+		readers.append(kept.reader)
+	base.read_again()
+	readers.append(base.reader)
+	if answer.is_final():
+		await _wait_until_read(readers)
+	return answer
+
+
+## Gives an order whose answer says what the player got.
+func claim(path: String, body: Variant = null) -> FourXClaim:
+	var answer := await give_order(path, body)
+	var claimed := FourXClaim.new()
+	if not answer.is_ok():
+		claimed.reason = answer.code()
+		claimed.message = answer.message()
+		return claimed
+
+	var problems: Array[String] = []
+	claimed.reward = FourXReward.of(JsonRecord.of(answer.body, "", problems))
+	claimed.ok = problems.is_empty()
+	if not claimed.ok:
+		claimed.reason = FourXResult.ANSWER_UNREADABLE
+		claimed.message = problems[0]
+	return claimed
+
+
+## Gives an order whose answer is the base: a POST to `path` under it.
+func give_order_on_base(path: String, body: Dictionary = {}) -> FourXResult:
+	if not _base:
+		return FourXResult.refusal(FourXResult.NOT_SIGNED_IN)
+
+	return await _base.give_order(path, body)
+
+
+## Waits until all of `readers` have read, but no longer than for an answer.
+func _wait_until_read(readers: Array[Reader]) -> void:
+	for reader: Reader in readers:
+		reader.is_awaited = true
+
+	var waiting := Stopwatch.new(_clock)
+	for reader: Reader in readers:
+		await reader.wait_until_read(maxf(0.0, Courier.PATIENCE_SECONDS - waiting.seconds()))
+
+	for reader: Reader in readers:
+		reader.is_awaited = false

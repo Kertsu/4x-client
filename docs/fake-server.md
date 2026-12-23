@@ -1,0 +1,82 @@
+# The fake server
+
+`FourXFakeServer` is a server inside the game. With it you can build and try a screen without running 4x-engine, in states that are hard to wait for. Give it to the [client](client.md#set-it-up) in place of the connection:
+
+```gdscript
+# client.gd, the autoload "Client", without a backend
+extends FourXClient
+
+var server := FourXFakeServer.new(FourXPackFolder.new("res://content"))
+
+
+func _init() -> void:
+	super(server, FourXPackFolder.new("res://content"))
+```
+
+Set it up before signing in, or change it while playing, with calls such as `Client.server.fill_storage()`. The client notices by itself. A base stands still until its player has signed in: only jobs you prepared go on.
+
+| To see                                         | Use                                                                           |
+| ---------------------------------------------- | ----------------------------------------------------------------------------- |
+| Full stores                                    | `fill_storage()`                                                              |
+| Any amount, level, number of units or of items | `set_amount()`, `set_level()`, `set_units()`, `set_items()`                   |
+| Several buildings of one kind                  | `set_level("farm", 2, 1)`, `add_build("farm", 5, 1)`: 1 is the second farm    |
+| A building in a slot the pack has lost         | `set_level("farm", 1, 3)`, when the pack has three slots                      |
+| Finished research                              | `set_research("archery", 1)`                                                  |
+| The player's role                              | `set_role("mason")`, or `set_role("")` for none                               |
+| Days in a row, with today's reward waiting     | `set_streak(6)`                                                               |
+| A quest with something to claim                | `set_quest_points("daily-work", 0, 3)`, or `set_level()` for one about levels |
+| An offer that is sold out                      | `set_purchases("crate-deal", 3)`, until its limit starts over                 |
+| An offer that begins or ends soon              | `set_offer_times("weekend-deal", 5, 60)`: from in 5 seconds to in a minute    |
+| An event that begins or ends soon              | `add_event("building-spree", 5, 60)`: from in 5 seconds to in a minute        |
+| An event that is over and still pays           | `add_event("building-spree", -60, -1)`                                        |
+| Points in an event                             | `set_event_points(id, 20)`, with the id from `add_event()`                    |
+| A job about to end                             | `add_build("hall", 5)`, `add_training("guard", 10, 5)`: they end in 5 seconds |
+| A perk about to end                            | `add_perk("second-builder", 5)`                                               |
+| Research about to end                          | `add_research("archery", 5)`                                                  |
+| Other players on the map                       | `add_player("Ada")`, or at a tile: `add_player("Ada", Vector2i(4, 0))`        |
+| What a player shows of themselves              | `set_profile(id, "avatar", "frame", "motto", "TAG")`                          |
+| A name that is taken                           | `add_player("Rex")`                                                           |
+| A beaten army on the map, back in 60 seconds   | `beat_spawn("spawn-1", 60)`                                                   |
+| How a march goes, without waiting for it       | `set_units("guard", 20)`, send it, and `skip(60)`                             |
+| A node that somebody is gathering from         | `set_node("node-1", 200, id)`, with 200 left                                  |
+| An empty node, full again in 60 seconds        | `empty_node("node-1", 60)`                                                    |
+| No connection                                  | `is_reachable = false`                                                        |
+| A busy server                                  | `is_busy = true`                                                              |
+| A slow connection                              | `answer_delay_seconds = 2`                                                    |
+| An order whose answer gets lost                | `lose_next_answer()`                                                          |
+| Any refusal, also with a code you make up      | `refuse_next_order("QUEUE_BUSY")`                                             |
+| What happened while the phone was asleep       | `skip(3600)`, or `skip(24 * 3600)` for the next day                           |
+| The player continuing on another phone         | `end_session()`, or with another of the engine's reasons                      |
+
+It forgets everything when the game closes, so every run starts with a new base.
+
+## Several players
+
+Every client that signs in is a player with a base, a session and orders of their own, as on the engine. Two clients on one `FourXFakeServer` play side by side, and see each other on the map.
+
+A map with one base on it looks empty. `add_player()` fills it without a second client: it puts a base on the map that only stands there, and gives its id. Use it to see a map with neighbours, a name, a tag. For a player who builds and trains, connect a second client. Without a tile, the base gets a free place like any new one: at the edge of the map first, and inside when that is full. Without a name, it is called `Base-` and the start of its id. When there is no free place, or no base can stand at the tile, you get an error in the log and an empty id. A new player who signs in then gets `MAP_FULL`.
+
+The calls that change a base, an order or a session, such as `set_amount()`, `add_research()`, `set_streak()` and `end_session()`, act on **the player who signed in last**. Before anybody has signed in, they act on the next new player. A client that goes on with a session it still has, such as after a restart in a test, doesn't sign in anew, so it changes nothing about that. The rest is the same for everybody, because it is one server: the map, the offers and their times, the events, `is_reachable`, `is_busy`, `answer_delay_seconds`, `lose_next_answer()` and `skip()`.
+
+After `sign_out()` and `sign_in()` a client is a new player, and the calls act on that one.
+
+## How far it goes
+
+It decides by the engine's rules and answers with the engine's codes, for everything the client can do so far: signing in as a guest, production, storage, upgrades, training, research, roles, the daily reward, quests, the map, marches against hostile armies, the store, timed events, the profile, and the items the client can use. [Tests](development.md#the-fake-server-and-the-real-engine) hold its answers to those of the real engine.
+
+Quests and events count what the client can do: builds, training, research, items, purchases, new names, daily rewards, claims of quests and beaten armies. A step or a rule that counts anything else, such as gathering or a VIP level, stays where it is.
+
+An event only runs when you say so with `add_event()`. There are no schedules. **It doesn't pay yet:** when the time to claim is over, the engine gives the base every reward that was reached and not claimed, and the fake server gives nothing.
+
+Marches fight by the engine's rules down to the last unit, with what buildings, research, roles and perks add to them. The armies on the map belong to everybody: the marches of all players are settled in the order in which they arrive, whoever looks first. `beat_spawn()` is about the same armies.
+
+It doesn't have what the client can't show or change yet, such as VIP levels and points, wounded units, or troops at the places to gather from: nobody is there unless you say so with the calls above. What buildings, research, roles and perks give is only there for the number of queues, for marches, for fights and for the right to rename. A pack that has more still loads. An offer that asks for a VIP level stays locked.
+
+When a VIP level of the pack could give the right to rename, everybody may do it here. `refuse_next_order("RENAME_NOT_ALLOWED")` shows the other case.
+
+The pack's `bannedNamePatterns` are written for JavaScript, and here Godot reads them. Most mean the same in both. These don't:
+
+- `\u0041`, `\u{41}`, `[^]` and `\p{...}` with a `=` or an emoji property in it: Godot may not read the pattern. Then you get an error in the log, and the pattern bans nothing here.
+- `\s` leaves out spaces that aren't in ASCII, such as a no-break space.
+
+For a name that is taken, 55 rare capital letters differ too: Godot knows their small letters, and the engine's database doesn't yet.

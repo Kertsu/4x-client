@@ -1,0 +1,16 @@
+[
+    { "id": "permit", "effect": { "type": "resources", "amounts": { "food": 1 } } },
+    { "id": "food-crate", "effect": { "type": "resources", "amounts": { "food": 300, "planks": 12.5 } } },
+    { "id": "speed-up", "effect": { "type": "speedup", "seconds": 4, "queue": "any" } },
+    { "id": "build-speed-up", "effect": { "type": "speedup", "seconds": 10, "queue": "build" } },
+    { "id": "training-speed-up", "effect": { "type": "speedup", "seconds": 10, "queue": "training" } },
+    { "id": "builder", "effect": { "type": "perk", "seconds": 600, "group": "builders", "grants": { "buildQueues": 1 } } },
+    { "id": "foreman", "effect": { "type": "perk", "seconds": 60, "group": "builders", "grants": { "buildQueues": 2, "trainingQueues": 1, "researchQueues": 1 } } },
+    { "id": "shield", "effect": { "type": "perk", "seconds": 300, "grants": { "shield": 1 } } },
+    { "id": "war-drum", "effect": { "type": "perk", "seconds": 90, "modifiers": [{ "stat": "atk", "percent": 5 }] } },
+    { "id": "herald", "effect": { "type": "perk", "seconds": 60, "grants": { "rename": 1 } } },
+    { "id": "plain-picture", "effect": { "type": "unlock", "avatar": "plain" } },
+    { "id": "laurel-frame", "effect": { "type": "unlock", "frame": "laurel" } },
+    { "id": "name-tag", "effect": { "type": "vipPoints", "amount": 1 } },
+    { "id": "medal", "effect": { "type": "vipPoints", "amount": 5 } }
+]

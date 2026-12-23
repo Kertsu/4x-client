@@ -1,0 +1,41 @@
+[
+    {
+        "id": "farm",
+        "startingLevel": 1,
+        "levels": [
+            { "cost": { "wood": 10 }, "buildSeconds": 10, "productionPerHour": { "food": 3600 } },
+            { "cost": { "wood": 20 }, "buildSeconds": 30, "productionPerHour": { "food": 7200 } },
+            {
+                "cost": { "wood": 30 },
+                "buildSeconds": 40,
+                "productionPerHour": { "food": 14400 },
+                "requires": [{ "buildingId": "farm", "level": 2, "count": 2 }]
+            }
+        ],
+        "slots": [{}, {}, { "requires": [{ "buildingId": "hall", "level": 2 }] }]
+    },
+    {
+        "id": "woodcutter",
+        "levels": [
+            { "cost": { "wood": 10 }, "buildSeconds": 60, "productionPerHour": { "wood": 1200 } },
+            {
+                "cost": { "food": 20 },
+                "buildSeconds": 20,
+                "productionPerHour": { "wood": 3600 },
+                "requires": [{ "buildingId": "farm", "level": 1, "count": 2 }]
+            }
+        ]
+    },
+    {
+        "id": "sawmill",
+        "levels": [
+            {
+                "cost": { "wood": 40 },
+                "buildSeconds": 20,
+                "consumptionPerHour": { "wood": 3600 },
+                "productionPerHour": { "planks": 1800 }
+            }
+        ],
+        "slots": [{}, {}]
+    }
+]

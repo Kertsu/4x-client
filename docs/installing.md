@@ -1,0 +1,37 @@
+# Installing the add-on in a game
+
+A game keeps its own copy of the add-on, at the version it chose. Nothing changes in the game until it takes another version.
+
+The add-on is made and tested with Godot 4.7.2.
+
+## Install or update
+
+Both are the same steps. Have a clone of this repository next to the game, and run this in the game's folder:
+
+```bash
+git -C ../4x-client fetch --tags
+rm -rf addons/4x_client
+git -C ../4x-client archive v0.1.0 addons/4x_client | tar -x
+godot --headless --import
+```
+
+`v0.1.0` is the version to take: any tag of this repository. The last line lets Godot find the new classes; opening the project in the editor does the same.
+
+Commit `addons/4x_client` with the game. Before an update, read the [changelog](../addons/4x_client/CHANGELOG.md) from the version you have up to the one you take. The top entry in the game's own copy says which one that is.
+
+Don't change the copy in a game, because the next update replaces it. Change it here and take the new version.
+
+## In the game
+
+- The game needs its content pack, the same folder the engine runs with, for example at `res://content`. Godot takes its JSON files along when it exports the game.
+- Godot for Android only reaches the network with the **Internet** permission, in the export preset under "Permissions".
+- A released game should use an `https://` address, because every request carries the player's token.
+- **Don't release a game with this version.** It keeps the secret that signs the player in as plain text in the game's own folder, which is fine while you develop. A released game has to keep it in the phone's own store for secrets, and the add-on can't do that yet.
+
+Then go on with [using the client](client.md).
+
+## Release a version
+
+1. Put the new version and what changed for a game at the top of `addons/4x_client/CHANGELOG.md`. While the version starts with `0.`, the second number goes up when a game has to change something, and the third when it doesn't.
+2. Merge it into `main`.
+3. Tag that commit: `git tag v0.1.0 && git push origin v0.1.0`. Never move a tag.

@@ -1,0 +1,57 @@
+# Running the samples and the tests
+
+| To                                    | Run                                        |
+| ------------------------------------- | ------------------------------------------ |
+| Open the base screen                  | `scripts/sample.sh`                        |
+| Open the map                          | `scripts/sample.sh map_screen`             |
+| Open two players' profiles            | `scripts/sample.sh profile_screen`         |
+| Run every test, without a window      | `scripts/test.sh`                          |
+| Run one file of tests                 | `scripts/test.sh -gselect=test_courier.gd` |
+| Check format and lint                 | `scripts/check.sh`                         |
+| Put the format right                  | `scripts/check.sh --fix`                   |
+| Get the real engine                   | `scripts/get_engine.sh ../pinned-engine`   |
+| Run the real engine for the sample    | `scripts/run_engine.sh ../pinned-engine`   |
+| Play the scenarios on the real engine | `scripts/test_engine.sh ../pinned-engine`  |
+
+You need Godot 4.7.2 as `godot`, or its path in `GODOT`, and [uv](https://docs.astral.sh/uv/) for the checks. The last three also need Node 24.16 or newer, pnpm and Docker.
+
+`scripts/get_engine.sh` gets the engine at the one commit that this version of the add-on is made for, and builds it. The other two also take a folder of your own with another version, after `pnpm install && pnpm build` in it. They change nothing in it, and their database is gone when they end.
+
+The tests use [GUT](https://github.com/bitwes/Gut). `scripts/test.sh` gets it the first time. To run tests from the editor, run that once and turn GUT on under Project Settings > Plugins.
+
+## The samples
+
+There are three: the base screen, a map to drag around, and two players who can change their profile. All start on the fake server. The buttons at the top put that in the states a player can run into. In the first two, choose "Real engine" to play on the one from `scripts/run_engine.sh`. That one starts empty every time, so a player from before is refused with `NOT_FOUND`, and "New player" starts again.
+
+The map has a content pack of its own, so its engine is `scripts/run_engine.sh ../pinned-engine samples/map_screen/pack`. Press "New player" a few times to see others on it: those from before still stand there. Tap an army to send guards against it.
+
+The profiles are only on the fake server, because both players are on it at once. Give one of them the name of the other to see it refused.
+
+## The tests
+
+`tests/` has the same folders as the add-on. What a game sees is tested through `FourXClient`, right in `tests/`.
+
+- A test owns the time. `hand_clock.gd` moves only when the test says so, and can also put the phone to sleep or change its clock.
+- A test owns the line. `line.gd` sits between the client and its server, writes down every request, and can cut the connection, lose answers or bring them late.
+
+`tests/architecture/` checks what GDScript can't: which folder may use which, and that rules and state stay free of nodes, HTTP and files. See [architecture](architecture.md#the-check).
+
+## The fake server and the real engine
+
+The scenarios in `tests/scenarios/` play what a game can do, from the first start on, with nothing but orders and time. `scripts/test.sh` plays them on the fake server and `scripts/test_engine.sh` on the real engine.
+
+Every subject has a script and everything the engine answered in it, such as `test_items.gd` and `answers/items.json`. The fake has to answer the same, down to the last number, so a difference also shows without an engine to ask. A new subject starts with a script that extends `scenario_test.gd`, and gets its answers with the first recording. What a new part of the client needs besides is in [architecture](architecture.md#adding-a-part).
+
+Every scenario has a world to itself, so nobody in it meets the players of another one. The runner opens it on the engine before the first request, and the fake server is a new one each time. Timed events are the same in every world, so the runner deletes them all before it opens one. Let no two events of a scenario begin at the same moment, and no two marches of a player leave at the same one: the engine sorts those by ids that are random.
+
+`join()` brings a second player. The recorded answers have everything of the first player and then everything of the second, because two servers can answer two players in a different order. So a scenario in which one player waits for what the other did has to await that first.
+
+The engine gives a new base any free place at the edge of the map, so the map in `tests/content/` has room for only two, and is the same when seen in a mirror along its diagonal. `transcript.gd` uses that mirror, so the recorded answers don't depend on who got which place. Keep it that way: put new things on the diagonal. The way there is then as long from both places, too. A third player in a scenario is refused with `MAP_FULL`.
+
+When a scenario changes, or the add-on moves on to a newer engine:
+
+1. For a newer engine, put its commit in `scripts/get_engine.sh` and in the add-on's [changelog](../addons/4x_client/CHANGELOG.md), and get it.
+2. `scripts/test_engine.sh ../pinned-engine --record` writes down what that engine answers. With `-gselect=test_items.gd` at the end, it plays and records only that subject.
+3. `scripts/test.sh` shows where the fake differs. Change the fake, not the file.
+
+GitHub Actions plays the scenarios on that same commit of the engine for every pull request. It gets the engine without signing in, so this works for as long as 4x-engine is public.

@@ -2,3 +2,4 @@
 /android/
 .env
 .DS_Store
+addons/gut/

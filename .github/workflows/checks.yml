@@ -43,3 +43,41 @@ jobs:
                       exit 1
                     fi
                   done
+
+            - uses: ./.github/actions/get-godot
+
+            - name: Check format and lint
+              run: |
+                  pipx install uv==0.12.17
+                  scripts/check.sh
+
+            - name: Run the tests
+              run: scripts/test.sh
+
+            - name: Check that Godot's own files are committed
+              run: |
+                  git status --short
+                  test -z "$(git status --porcelain)"
+
+    engine:
+        name: Play on the real engine
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+
+            - uses: ./.github/actions/get-godot
+
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: "24"
+
+            - name: Get the engine
+              run: |
+                  corepack enable
+                  scripts/get_engine.sh "$RUNNER_TEMP/4x-engine"
+
+            - name: Play the scenarios
+              run: scripts/test_engine.sh "$RUNNER_TEMP/4x-engine"

@@ -1,0 +1,11 @@
+# Rules that differ from gdlint's own. See https://github.com/Scony/godot-gdscript-toolkit
+disable:
+    # FourXClient is everything a game can ask and do, so it grows with the engine.
+    - max-public-methods
+# A signal only its own script uses starts with an underscore, like a private variable.
+signal-name: _?[a-z][a-z0-9]*(_[a-z0-9]+)*
+max-line-length: 100
+excluded_directories: !!set
+    .git: null
+    .godot: null
+    gut: null

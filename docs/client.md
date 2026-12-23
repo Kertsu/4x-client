@@ -1,0 +1,441 @@
+# Using the client in a game
+
+`FourXClient` is the one class a game talks to. This page shows how its parts fit together. Every method, signal and reason is described in Godot's own help: press F1 and search for `FourXClient`.
+
+[samples/base_screen](../samples/base_screen) is a whole screen made this way, [samples/map_screen](../samples/map_screen) a map to drag around, and [samples/profile_screen](../samples/profile_screen) two players who change their profiles.
+
+## Set it up
+
+Make the client an autoload, so that it lives as long as the game:
+
+```gdscript
+# client.gd, added as the autoload "Client"
+extends FourXClient
+
+
+func _init() -> void:
+	super(FourXHttpConnection.new("https://play.example.com"), FourXPackFolder.new("res://content"))
+```
+
+`res://content` is the content pack the server runs. The client needs it for costs and requirements.
+
+Sign in once when the game starts. A new player gets a new base, and a returning one gets theirs back:
+
+```gdscript
+func _ready() -> void:
+	var result := await Client.sign_in()
+	if result.ok:
+		show_base()
+	else:
+		show_try_again(result.reason)
+```
+
+Every player is a guest: the phone makes a secret the first time, keeps it, and signs in with it from then on. Nobody has to type anything, and there is no other way back to the base. So `sign_out()`, which forgets the secret, is only for starting over.
+
+Without a connection, let the player try again: call `sign_in()` again.
+
+`SESSION_UNREADABLE` and `NOT_FOUND` mean that the player from last time can't come back. The client never starts a new base in their place by itself. Ask the player, then call `sign_out()` and `sign_in()`.
+
+## When the player is signed out
+
+The server lets a player in on one phone at a time. When they continue on another one, `session_ended` comes here with the reason `signed-in-elsewhere`, and the client is signed out:
+
+```gdscript
+Client.session_ended.connect(func(reason: String) -> void: show_play_here_button(reason))
+```
+
+Call `sign_in()` when the player presses that button, and never by yourself. Two phones that both do it by themselves take the base from each other forever. The other reasons are in the help of `session_ended`.
+
+## Ask
+
+Every question is answered at once, without asking the server:
+
+```gdscript
+Client.amount_of("food")        # counts up, and stops when the store is full
+Client.level_of("barracks")     # 0 while it isn't built
+Client.research_level_of("archery")
+Client.time_left(build)         # of a job or a perk, right even if the phone's clock is wrong
+
+var cost := Client.cost_of_upgrade("barracks")
+for missing in Client.missing_for_upgrade("barracks"):
+	show_missing(missing)         # everything at once, not only the first thing
+```
+
+A requirement can ask for several buildings of one kind. Each entry of `missing.any_of` has a `count`: "2 farms at level 3" is `count` 2 and `level` 3.
+
+Nothing counts by itself. A screen asks again when it wants to show something newer, for example four times a second with a `Timer`. Don't do it in every frame: that costs battery and shows nothing new.
+
+## Several buildings of one kind
+
+A pack can let a base have three farms or two barracks, each with a level of its own. Each stands in a slot, and slots count from 0. A screen goes through them:
+
+```gdscript
+for slot in Client.slots_of("farm"):
+	show_farm(slot, Client.level_of("farm", slot))    # level 0 while it isn't built
+
+Client.cost_of_upgrade("farm", 2)
+Client.missing_for_upgrade("farm", 2)    # also what the slot itself still needs
+await Client.upgrade("farm", 2)          # from level 0, this builds it
+build.slot                               # which one a build is about, running or finished
+```
+
+- **Without a slot, the first one is meant,** everywhere. In a game with several farms, `upgrade("farm")` upgrades the first one and says nothing about the slot you forgot. So always name the slot of a building that `slots_of()` gives more than 1 for.
+- A slot can be locked at first: its level is 0 and `missing_for_upgrade()` has a `PREREQUISITE_NOT_MET`. That is one list of what the slot and level 1 require.
+- When a requirement asks for several buildings, they can be in any slots.
+- What they make, use, store and add to the queues adds up. So does what they train: one order may be as big as all of them together allow, but they share one queue.
+- Two slots can be upgraded at the same time, when a queue is free for each. Each is told with a `build_finished` of its own.
+
+When the pack loses slots in an update, a base can still have buildings in them. They count for everything above, but can't be upgraded any more: the reason is `UNKNOWN_SLOT`. `slots_of()` leaves them out, so a screen that goes through the slots doesn't show them, and a rate can be higher than its farms explain. A game that wants to show them asks `level_of()` for the slots from `slots_of()` on, as far as any older pack had slots. Don't stop at the first level 0, because a slot in between can be empty.
+
+## Do
+
+One call gives one order: `upgrade()`, `train()` or `research()`. It comes back when the server has decided:
+
+```gdscript
+var result := await Client.upgrade("barracks")
+if not result.ok:
+	show_message(result.reason)
+```
+
+- `reason` is the engine's code, such as `QUEUE_BUSY`. A newer engine can have codes the game doesn't know, so have a message for any other code too.
+- The client sends an order again when its answer gets lost, and waits when the server is busy. It still runs once.
+- After half a minute without an answer the reason is `NO_ANSWER`. The order may have run. The base shows it as soon as the connection is back. `SERVER_BUSY` can mean the same, when an answer got lost before the server was busy.
+- Free the client only when nothing waits for an order any more, because an `await` on a freed client never ends. An autoload is never freed while the game runs.
+- Every call is a new order. Disable the button while one is under way, or a double tap gives two.
+
+## Use items
+
+`item_ids()` gives every item of the pack, and `items_of()` how many the base has. `use_item()` opens crates of resources, starts [perks](#perks), unlocks pictures and frames for the [profile](#the-profile), and uses speed-ups on a job of `builds()`, `trainings()` or `researches()`:
+
+```gdscript
+await Client.use_item("food-crate", 3)
+await Client.use_item("speed-up", 1, build)
+
+Client.missing_for_item("speed-up", 1, build)    # empty when it can be used
+```
+
+A build, training or research that a speed-up ends comes with `build_finished`, `training_finished` or `research_finished`, like any other. When it ended just before the tap, the reason is `INVALID_TARGET` and nothing is spent.
+
+Every item that is used is spent, also when a store is full or fewer speed-ups would have done. `find_item()` says what one of them does, so a game can warn the player first:
+
+```gdscript
+var crate := Client.find_item("food-crate")
+var room := maxf(0.0, Client.storage_of("food") - Client.amount_of("food"))
+var lost := maxf(0.0, crate.resources["food"] * count - room)
+
+var speed_up := Client.find_item("speed-up")
+var fits := speed_up.works_on(build.queue())
+var enough := ceili(Client.time_left(build) / speed_up.seconds)
+```
+
+The engine has more kinds of items: VIP points and drops. The client can't use them yet. A pack that has them loads, the items are in `item_ids()` and counted, and orders can cost them. But `is_supported()` is false, and `use_item()` gives `ITEM_NOT_SUPPORTED` without asking the server, so nothing is spent.
+
+### Perks
+
+A perk is an item that works for a time, such as a second builder for two days. It is used like any other item, one at a time:
+
+```gdscript
+await Client.use_item("second-builder")
+
+for perk in Client.perks():                        # the running ones, oldest first
+	show_perk(perk.item_id, Client.time_left(perk))
+
+var item := Client.find_item("second-builder")
+item.seconds                                       # how long it works
+item.grants                                        # what it gives, such as {"buildQueues": 1}
+```
+
+What a perk grants counts from the moment it starts to the moment it ends, also without a connection. After a sleep, the first answer of the server brings the time up to date. Jobs that are running when a perk ends go on, but new ones have to wait until there is room again.
+
+**Perks of one group don't add up.** Using one while another of its group runs ends that one, and what it had left is lost. The same goes for using the same perk again: it starts anew and doesn't get longer. So show that before the player taps:
+
+```gdscript
+var running := Client.perk_replaced_by("second-builder")
+if running:
+	ask_first(running.item_id, Client.time_left(running))
+```
+
+`perk_ended` tells when a perk is over, also when something ended it before its time, as an attack on another base ends the player's own shield. It doesn't come for a perk that was replaced or used again.
+
+## Choose a role
+
+A role is a class that a player picks once, for good: the server can't change it later. So show what each one gives, and let the player confirm it:
+
+```gdscript
+for role_id in Client.role_ids():
+	show_role(role_id, Client.find_role(role_id).grants)    # such as {"buildQueues": 1}
+
+Client.role()                         # "" before they chose
+Client.missing_for_role("mason")      # empty when it can be chosen
+await Client.choose_role("mason")
+```
+
+`grants` are capacities, by the engine's names, and they add up. The client counts `buildQueues`, `trainingQueues`, `researchQueues`, `marches`, `marchSize` and `rename` in what it says about orders from the moment the role is chosen. Everything else a role gives works on the server and [isn't shown yet](#what-it-doesnt-do-yet).
+
+What a role is called and how it reads to a player is the game's own, by its id. A pack without roles gives no ids.
+
+## Listen
+
+```gdscript
+Client.build_finished.connect(func(build: FourXBuild) -> void: play_sparkles(build.building_id))
+Client.training_finished.connect(_on_training_finished)
+Client.research_finished.connect(_on_research_finished)
+Client.perk_ended.connect(_on_perk_ended)
+Client.base_changed.connect(redraw)
+Client.connection_lost.connect(show_offline_sign)
+Client.connection_restored.connect(hide_offline_sign)
+Client.session_ended.connect(show_play_here_button)
+```
+
+Each finished job and each perk that ended is told once, also when that was while the phone was asleep or offline. What ended while the game was closed isn't told. The base simply has it when the player comes back.
+
+## Beside the base
+
+What isn't about the base itself has a **part** of its own, behind a property of the client. The daily reward is one, and every part works the same way:
+
+```gdscript
+var daily := Client.daily_reward
+
+daily.changed.connect(redraw)     # it has read something new
+daily.is_known()                  # false until the server has answered once
+daily.is_waiting()                # today's reward can be claimed
+daily.streak()                    # days in a row
+daily.next_reward().resources     # today's before the claim, tomorrow's after it
+
+var claim := await daily.claim()
+if claim.ok:
+	show_gains(claim.reward)        # what the base really got
+else:
+	show_message(claim.reason)
+```
+
+- **Ask.** A part answers at once from what it knows. When it knows nothing yet, or that may be old, asking also makes it read again in the background, and `changed` tells when it has. So let a screen ask while it is shown, a few times a second like for the base. That sends one request, not one for every question, and a part nobody asks sends none.
+- **Do.** An order gives ok or a reason, like one on the base. When its result is there, the part and the base are both up to date. Only if the connection fails right after the order ran, the result comes half a minute later without that.
+- **Listen.** Connect to `changed` whenever you like, also before signing in. It lasts for as long as the client does, whoever is signed in.
+
+Before signing in and after signing out a part knows nothing: its answers are 0 or empty. Without a connection it keeps what it knows, and reads again once there is one.
+
+A **reward** is resources and items by their id. A **claim** is the result of an order that gives one. Its reward can be less than what was promised, because resources stop at the storage limit, and a debt after a refunded purchase is paid first: a full store gives `{"food": 0}`.
+
+## Quests
+
+Quests are a part too. They tell the player what to do next, and every step has a reward:
+
+```gdscript
+Client.quests.changed.connect(redraw)
+
+show_badge(Client.quests.waiting())     # rewards that can be claimed now
+
+for quest in Client.quests.all():       # locked ones too, in the pack's order
+	add_title(NAMES[quest.id])            # what it is called is yours
+	if quest.reset != FourXQuest.NEVER:
+		add_countdown(Client.quests.time_left(quest))
+	for step in quest.steps:
+		add_step(step.progress, step.goal, step.reward, step.is_waiting)
+
+var claim := await Client.quests.claim(quest.id, step.index)
+```
+
+- **Two kinds of steps.** Some count what the player does: 3 of 10 units. Others ask for levels: 1 of 2 things are there, such as the hall at level 2, and `missing` says what the other one is. Both have `progress` and `goal`, so a bar works for either. `progress` can go past the goal. Two farms at level 2 are one thing to have, not two: the step says 0 of 1 until both are there, and `count` in `missing` says how many it takes.
+- **Claims.** `is_waiting` is true when a reward can be claimed now. The steps of a quest can be claimed in any order.
+- **Locked quests.** `is_locked` says that nothing counts yet. `missing` has the levels that open it, and `waits_for` the quest whose rewards all have to be claimed first.
+- **Starting over.** Daily quests start over with the game's day and weekly ones with its week. What was reached and not claimed by then, the server pays by itself, and the base shows it without a word from the game. No signal says what it was.
+- **The server counts,** so quests are right a moment after an order, a job that ended, a march that arrived or the daily reward. Until that answer is in, they show what was true before.
+- **After an update** the server can have a quest that the game has no name for yet. It is in `all()` like any other, so have words for that case. When only the server's pack has quests that start over, the base shows what they paid with its next read.
+
+## The map
+
+`map` is the part for the map that the base stands on, with the bases of all players there, hostile armies and places to gather from. An area is a `Rect2i` in tiles, and the first tile is at (0, 0). Ask for what the camera shows:
+
+```gdscript
+func _draw() -> void:
+	var area := area_of_the_camera()
+	for base in Client.map.bases_in(area):
+		draw_base(base.tiles, base.name, base.avatar, base.is_own)
+	for spawn in Client.map.spawns_in(area):
+		draw_army(spawn.tile, spawn.encounter_id, spawn.level, spawn.is_there)
+	for node in Client.map.nodes_in(area):
+		draw_node(node.tile, node.resource_id, node.left, node.occupied_by)
+
+
+Client.map.changed.connect(queue_redraw)
+Client.map.size()                 # in tiles
+Client.map.home()                 # the tiles the player's own base stands on
+Client.map.is_known(area)         # false until all of the area was read once
+```
+
+- **Ask as often as you draw, and move the camera as you like.** The client reads the map in pieces of up to 40 × 40 tiles, one after the other: first what nobody has seen yet, and what is nearest to the middle of the area. What the camera has left behind isn't read any more. A screen that shows about 12 × 20 tiles needs one to four pieces.
+- **Keep asking while the map is on the screen,** at least twice a second. What other players do shows after about 10 seconds, when the client has read the piece again. A map that nobody asks for sends nothing.
+- **An area can reach over the edge of the map.** There is nothing, and nothing to wait for.
+- **What comes back by the clock isn't told.** A beaten army has `seconds_until_back` and an empty node `seconds_until_full`. When that time is over the next question has it back, also without a connection. So draw the map a few times a second even when nobody moves it.
+- **What you get is how it was when you asked.** The army of a spawn, its reward and what a full node holds are in it too. They come from the content pack, so only read them.
+
+`is_known()` without an area is about `home()`, so a loading screen can ask it like any other part.
+
+## The store
+
+The store is a part too. It sells the offers of the server's pack for resources and items:
+
+```gdscript
+Client.store.changed.connect(redraw)
+
+for offer in Client.store.offers():     # also what can't be bought now, in the pack's order
+	add_title(NAMES[offer.id])            # what it is called is yours
+	add_price(offer.cost, offer.reward)
+	if offer.limit != FourXOffer.UNLIMITED:
+		add_stock(offer.remaining, offer.limit)
+	if offer.reset != FourXOffer.NEVER:
+		add_countdown(Client.store.time_until(offer.resets_ms))
+	for missing in Client.store.missing_for(offer.id):
+		show_missing(missing)               # everything at once, the server's reason first
+
+var result := await Client.store.buy("crate-deal")
+```
+
+- **Times.** An offer has three moments: `begins_ms`, `ends_ms` and `resets_ms`, when its limit starts over. `time_until()` gives the seconds until each: 0 when it is over, `INF` when it never comes. `is_on_sale` says whether now is between the first two. Everything changes at its moment for a screen that keeps asking, also without a connection.
+- **Locked offers.** `locked_by` has the levels that are missing to open an offer, by what the base has now. A level that was just reached opens it at once. An entry without `any_of` asks for the VIP level `needed`. The client can't show the player's own yet, so there it goes by the last word of the server. While a level is missing too, the server doesn't say which of the two it is, so the player may have that VIP level already.
+- **One tap, one purchase.** While a purchase is under way, another `buy()` of the same offer buys nothing more and gives the same result. A call after the result is another purchase, and on a fast connection that can be a tenth of a second later. So keep the button off for a moment longer. To buy several, wait for each. After `NO_ANSWER` the purchase may have run, like any order. The store and the base show it once the connection is back, so let the player look before they try again.
+- **Refused at the last moment.** Right after an offer began, its limit started over or a level opened it, a server whose clock is a little behind can still refuse with `OFFER_UNAVAILABLE`, `PURCHASE_LIMIT_REACHED` or `OFFER_LOCKED`. Nothing is spent. The offer shows as closed again and opens a moment later.
+- **After an update** the server can sell something that the game has no name for yet, or at another price. The game's own `store.json` plays no part in it. `offers()` has the prices of the last read, and a screen that keeps asking reads again after 5 minutes at the latest. Until then a purchase costs what the server says now, because an order can't name the price the player saw.
+- **Only read what you get.** The part answers from the same offers, so work on a copy of `locked_by` or `reward`.
+
+The base gets only what its storage has room for, and the rest of the reward is lost. So warn the player before they buy:
+
+```gdscript
+var gain: int = offer.reward.resources.get("food", 0)
+var room := maxf(0.0, Client.storage_of("food") - Client.amount_of("food"))
+var lost := maxf(0.0, gain - room)
+```
+
+The answer to a purchase doesn't say what it really gave. The server files a report about it, and the client has no reports yet. So after one, show what was bought and what the base has now, such as "Harvest deal bought" and the new amount of food. Don't count `reward` up as a gain, and don't take the difference of two amounts for it: production and the price are in that too.
+
+## Marches
+
+`marches` is the part for the units that the base sends out. A march walks to a hostile army on the map, fights it, and walks home with what is left of it and the reward:
+
+```gdscript
+var army: Dictionary[String, int] = {"guard": 20, "archer": 5}    # leave out what has 0
+
+Client.marches.travel_seconds(spawn.tile)                 # one way
+Client.marches.missing_for_spawn(spawn.id, army)          # empty when it can leave
+await Client.marches.send_to_spawn(spawn.id, army)        # the units leave the base at once
+
+Client.marches.limit()                                    # how many may be out at once
+Client.marches.size_limit()                               # the most units in one, 0 without a limit
+```
+
+A map draws those that are out. Ask as often as you draw, because that sends nothing:
+
+```gdscript
+for march in Client.marches.all():                        # also the last few that came home
+	if march.phase != FourXMarch.HOME:
+		draw_march(Client.marches.position_of(march))       # in tiles, such as (3.5, 0.5)
+		draw_countdown(Client.marches.time_left(march))     # there first, and then back home
+
+await Client.marches.recall(march)                        # only until it arrives
+```
+
+And two signals tell what happened, each once for every march and in the order it happened:
+
+```gdscript
+Client.marches.arrived.connect(func(march: FourXMarch) -> void:
+	show_fight(march.outcome, march.losses))
+
+Client.marches.returned.connect(func(march: FourXMarch) -> void:
+	show_gains(march.reward))
+```
+
+- **`outcome`** is `WON`, `LOST`, `DRAW`, `NO_TARGET` when nobody was there any more, or `RECALLED`. Only the server knows it, because another player can get there first. So it is empty until the client has read it: a moment after the arrival, or once there is a connection.
+- **When `returned` comes, the base has everything:** the units that are left, the items, and the resources that the stores had room for. `reward` is what the content pack promises, so a full store can have taken less.
+- **When `losses` is all of `army`, nobody walks home,** although the march is there until its time is over. A game may want to draw nothing then.
+- **A march that was called back never arrives.** It takes as long to come home as it has walked, and only `returned` tells of it.
+- **A beaten army is gone for a while,** for every player. The map shows that right after `arrived`. A march can still be sent there, and fights if the army is back by the time it arrives.
+- **Some armies only a rally can fight.** `is_rally_only` of a `FourXMapSpawn` says so before the player picks units. The add-on has no rallies yet.
+- **What you get is how it was when you asked.** Only read it, as on the map.
+- **What makes units stronger counts from the moment they leave.** A research that ends while they walk doesn't help them any more.
+
+## Timed events
+
+An event runs for an hour or a week, and what the player does during it scores points. The operator of the game says when one runs. Events are a part too:
+
+```gdscript
+Client.events.changed.connect(redraw)
+
+for event in Client.events.all():            # the one that begins first at the front
+	add_title(NAMES[event.template_id])        # what it is called is yours
+	add_countdown(event.state, Client.events.time_left(event))
+	add_points(event.points)
+	for missing in event.missing:              # what to reach before anything scores
+		show_missing(missing)
+	for tier in event.tiers:
+		add_tier(tier.points, tier.reward, tier.is_reached)
+```
+
+- **States.** `state` is `FourXEvent.UPCOMING`, `ACTIVE` or `ENDED`. An event that has ended still pays for a while, and is gone from `all()` after that. One that leaves no time to claim is never `ENDED`: it is gone as soon as it ends, so don't wait for that state to show a result. `time_left()` is the time until the next of these changes. They come at the right moment for a screen that keeps asking, also without a connection. After a sleep, the first answer of the server brings the time up to date. No signal tells about them.
+- **How to score** is for the game to say, by `template_id`. The client doesn't know the rules of an event.
+- **The server counts,** so points are right a moment after an order, a job that ended or a march that arrived. Until that answer is in, they show what was true before.
+- **New events come without a word.** While a screen asks, the client reads them once a minute, so one that the operator has just added shows by then. Those of a schedule are there from a day before they begin.
+- **One template can run several times,** also at the same time. `id` tells the runs apart, so remember by it which one a player has open.
+- **After an update** the server can have an event that the game has no name for yet. The game's own `events.json` plays no part in it.
+- **Rewards.** The client can't claim them yet. What was reached and not claimed, the server pays by itself when the event is gone, and the base has it with its next read.
+
+## The profile
+
+`profile` is the part for how other players see this one: a name, a picture, a frame and a motto. The [map](#the-map) shows them.
+
+```gdscript
+var profile := Client.profile
+
+profile.changed.connect(redraw)
+profile.name()                              # a new player has one like "Base-1a2b3c4d"
+profile.avatar()                            # an id of the content pack; the art is yours
+profile.frame()                             # "" for none
+profile.motto()                             # "" for none
+
+for avatar_id in profile.avatar_ids():      # the locked ones too
+	add_picture(avatar_id, profile.is_avatar_unlocked(avatar_id))
+
+await profile.set_avatar("veteran")
+await profile.set_frame("")                 # takes it off
+await profile.set_motto("For the hall")
+```
+
+These are free. An item unlocks a picture or a frame for good, without putting it on: `find_item()` has it as `avatar` or `frame`. `missing_for_item()` has `ALREADY_UNLOCKED` when there is nothing left to unlock. The client reads that the first time somebody asks for such an item or for the profile. Until then it leaves that to the server, and nothing is spent when that refuses. So a screen with such items listens to `profile.changed` too, not only to `base_changed`.
+
+A new name costs something and needs the right to it, from the pack, a building, research, a role or a perk:
+
+```gdscript
+show_cost(profile.rename_cost())
+for missing in profile.missing_for_rename(name_field.text):
+	show_missing(missing)
+
+var result := await profile.rename(name_field.text)
+```
+
+- **A name that stays the same** is free and always allowed. Spaces at the ends don't count.
+- **Too short, too long or a character that can't be in a name** is all `INVALID_NAME`. `needed` and `available` say which.
+- **Whether a name is taken or banned** only the server knows: `NAME_TAKEN` and `NAME_NOT_ALLOWED`. A name counts once in its world, whatever its capital letters.
+- **The wait for the next name** is `RENAME_COOLDOWN`, with the seconds in `needed`. The server doesn't say when the player renamed last, so the client only knows it after a rename that it made itself since signing in, when it knew the name from before. Otherwise the server refuses with it.
+- **A VIP level** can give the right too, and the client doesn't know the player's level yet. When the pack has such a level, `RENAME_NOT_ALLOWED` is never among what is missing. The server refuses with it.
+
+When a change gives its result, the profile and the base are up to date, and the map is read again when somebody asks for it.
+
+## What it doesn't do yet
+
+- Everything else the engine has: gathering, attacks on other bases, rallies, reports and so on. An order the client doesn't know can't be given through it.
+- Send units to anything but a hostile army, or show the map of another world. A march of another kind, sent with something else than this client, takes up its place in `limit()` but isn't in `all()`. So do units that help an ally.
+- Tell how a fight would go before the units leave, how many the other side lost, or what a full store has turned away.
+- Tell what a rally gets for beating an army. The content pack has `rallyReward` for that.
+- Tell how a march went that the server forgot before the client could read it. The server keeps the last five that came home, and drops the oldest when a new one leaves. Both signals still come, with an empty `outcome`.
+- Items other than crates of resources, speed-ups, perks and what unlocks a picture or a frame. See [above](#use-items).
+- What research, roles and perks improve in fights and in an alliance. The server counts it, but the client doesn't show it. `grants` has the number for some of it, such as `shield`, and nothing for the rest: a role or perk that only makes units stronger, or lets allies help more, can be chosen or used, and its `grants` are empty.
+- Claim the rewards of a timed event, or show anything of an alliance in one, or a ranking.
+- Tell what the server paid for quests and events by itself. It files a report about it, and the client has no reports yet.
+- Tell what a purchase really gave. That is in a report too.
+- VIP points in a daily reward. The base gets them, but the client doesn't tell.
+- The player's VIP level. An offer that asks for one says that it is locked until the server says otherwise.
+- Buy with real money.
+- Keep the player's secret safe enough for a released game, or take the player along to a new phone. See [installing](installing.md#in-the-game).
+- Debt after a refunded purchase. The server pays it from what comes in, so until it is paid the client counts up too early. The next read of the base puts that right.
+- A perk that was used again or replaced by an order that ended with `NO_ANSWER` or `SERVER_BUSY`. Until the base is read again, the client goes by the old perk, and tells its end when that comes first. It also tells it when the new one is over by the time of that read.
+- A job or perk whose order ended with `NO_ANSWER` or `SERVER_BUSY` and that was over before the base was read again isn't told. The base has its result.

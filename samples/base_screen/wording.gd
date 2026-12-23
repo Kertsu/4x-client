@@ -1,0 +1,259 @@
+extends RefCounted
+## How this screen says things. The add-on has no text for players: it gives numbers and codes, and
+## every game finds its own words, icons and languages for them.
+
+const SECONDS_PER_MINUTE := 60
+const MINUTES_PER_HOUR := 60
+
+
+static func resource(client: FourXClient, resource_id: String) -> String:
+	var amount := client.amount_of(resource_id)
+	var storage := client.storage_of(resource_id)
+	var limit := "" if is_inf(storage) else " / %d" % storage
+	var full := ", full" if amount >= storage else ""
+
+	return (
+		"%s: %d%s, %+d per hour%s" % [resource_id, amount, limit, client.rate_of(resource_id), full]
+	)
+
+
+static func all_running(client: FourXClient) -> String:
+	var lines: PackedStringArray = []
+	for build: FourXBuild in client.builds():
+		lines.append("%s: %s" % [job(build), time(client.time_left(build))])
+	for training: FourXTraining in client.trainings():
+		lines.append("%s: %s" % [job(training), time(client.time_left(training))])
+	for research: FourXResearch in client.researches():
+		lines.append("%s: %s" % [job(research), time(client.time_left(research))])
+
+	for perk: FourXPerk in client.perks():
+		lines.append("%s works for %s" % [perk.item_id, time(client.time_left(perk))])
+
+	return "nothing" if lines.is_empty() else "\n".join(lines)
+
+
+static func job(running: FourXJob) -> String:
+	if running is FourXBuild:
+		var build: FourXBuild = running
+		return "%s to level %d" % [building(build.building_id, build.slot), build.level]
+	if running is FourXResearch:
+		var research: FourXResearch = running
+		return "%s to level %d" % [research.research_id, research.level]
+
+	var training: FourXTraining = running
+	return "%d × %s" % [training.count, training.unit_id]
+
+
+## Slots count from 0 and players from 1: the second farm is "farm 2". The first is just "farm".
+static func building(building_id: String, slot: int) -> String:
+	return "%s %d" % [building_id, slot + 1] if slot > 0 else building_id
+
+
+## What using `count` of an item does, and how much of that or of a running perk would be lost.
+static func effect(client: FourXClient, item: FourXItem, count: int, target: FourXJob) -> String:
+	if item.effect == FourXItem.SPEED_UP:
+		var seconds := item.seconds * count
+		var text := "Ends a job %s sooner" % time(seconds)
+		var wasted := seconds - client.time_left(target) if target else 0.0
+		return "%s, %s too much" % [text, time(wasted)] if wasted > 0 else text
+
+	if item.effect == FourXItem.PERK:
+		var perk := client.perk_replaced_by(item.id)
+		var end := ""
+		if perk:
+			end = ", and ends %s with %s left" % [perk.item_id, time(client.time_left(perk))]
+		return "Gives %s for %s%s" % [grants(item.grants), time(item.seconds), end]
+
+	return "Gives %s" % "; ".join(_gains(client, item.resources, count))
+
+
+## What a role or an item lets the base do more of, by the engine's names for it.
+static func grants(given: Dictionary[String, int]) -> String:
+	var names := {
+		"buildQueues": "builds at once",
+		"trainingQueues": "trainings at once",
+		"researchQueues": "researches at once",
+	}
+	var parts: PackedStringArray = []
+	for grant: String in given:
+		parts.append("%+d %s" % [given[grant], names.get(grant, grant)])
+
+	return "nothing this screen can show" if parts.is_empty() else ", ".join(parts)
+
+
+static func end_of_session(reason: String) -> String:
+	match reason:
+		"signed-in-elsewhere", "session-cap":
+			return "You went on playing on another phone. Try again to play here."
+		"ACCOUNT_BANNED":
+			return "You can't play here any more."
+		_:
+			return "You were signed out: %s" % reason
+
+
+static func cost(price: FourXCost) -> String:
+	var parts: PackedStringArray = []
+	for resource_id: String in price.resources:
+		parts.append("%d %s" % [price.resources[resource_id], resource_id])
+	for item_id: String in price.items:
+		parts.append("%d × %s" % [price.items[item_id], item_id])
+	if price.seconds > 0:
+		parts.append(time(price.seconds))
+
+	return "Costs %s" % ", ".join(parts)
+
+
+static func reward(content: FourXReward) -> String:
+	var parts: PackedStringArray = []
+	for resource_id: String in content.resources:
+		parts.append("%d %s" % [content.resources[resource_id], resource_id])
+	for item_id: String in content.items:
+		parts.append("%d × %s" % [content.items[item_id], item_id])
+
+	return "nothing" if parts.is_empty() else ", ".join(parts)
+
+
+## A game has a name for each of its quests. This screen makes do with the id.
+static func quest(content: FourXQuest, time_left: float) -> String:
+	var parts: PackedStringArray = [content.id]
+	if not is_inf(time_left):
+		parts.append("starts over in %s" % time(time_left))
+	if content.is_locked:
+		parts.append("locked")
+	if content.waits_for:
+		parts.append("first claim everything of %s" % content.waits_for)
+	if not content.missing.is_empty():
+		parts.append(missing(content.missing))
+
+	return ", ".join(parts)
+
+
+static func quest_step(step: FourXQuestStep) -> String:
+	var text := "%d of %d for %s" % [step.progress, step.goal, reward(step.reward)]
+	if step.is_claimed:
+		return text + ", claimed"
+	if not step.missing.is_empty():
+		return "%s. %s" % [text, missing(step.missing)]
+
+	return text
+
+
+static func all_events(client: FourXClient) -> String:
+	if not client.events.is_known():
+		return "Asking the server…"
+
+	var lines: PackedStringArray = []
+	for content: FourXEvent in client.events.all():
+		lines.append(event(content, client.events.time_left(content)))
+		for tier: FourXEventTier in content.tiers:
+			var reached := ", reached" if tier.is_reached else ""
+			lines.append("    %d points for %s%s" % [tier.points, reward(tier.reward), reached])
+
+	return "none" if lines.is_empty() else "\n".join(lines)
+
+
+## A game has a name for each of its events, by the template, and says how to score in it.
+static func event(content: FourXEvent, time_left: float) -> String:
+	var ends := {
+		FourXEvent.UPCOMING: "begins in %s",
+		FourXEvent.ACTIVE: "ends in %s",
+		FourXEvent.ENDED: "over, pays in %s",
+	}
+	var countdown: String = ends[content.state] % time(time_left)
+	var text := "%s, %s: %d points" % [content.template_id, countdown, content.points]
+	return text if content.missing.is_empty() else "%s. %s" % [text, missing(content.missing)]
+
+
+static func offer_title(client: FourXClient, content: FourXOffer) -> String:
+	var parts: PackedStringArray = [content.id]
+	if content.limit != FourXOffer.UNLIMITED:
+		parts.append("%d of %d left" % [content.remaining, content.limit])
+	if content.reset != FourXOffer.NEVER:
+		parts.append("starts over in %s" % time(client.store.time_until(content.resets_ms)))
+	if client.store.time_until(content.begins_ms) > 0:
+		parts.append("begins in %s" % time(client.store.time_until(content.begins_ms)))
+	elif not content.is_on_sale:
+		parts.append("over")
+	elif not is_inf(client.store.time_until(content.ends_ms)):
+		parts.append("ends in %s" % time(client.store.time_until(content.ends_ms)))
+
+	return ", ".join(parts)
+
+
+## What an offer gives, and how much of that would be lost.
+static func offer_reward(client: FourXClient, content: FourXOffer) -> String:
+	var parts := _gains(client, content.reward.resources, 1)
+	for item_id: String in content.reward.items:
+		parts.append("%d × %s" % [content.reward.items[item_id], item_id])
+
+	return "Gives %s" % "; ".join(parts)
+
+
+static func missing(entries: Array[FourXMissing]) -> String:
+	var parts: PackedStringArray = []
+	for entry: FourXMissing in entries:
+		match entry.reason:
+			"INSUFFICIENT_RESOURCES", "INSUFFICIENT_ITEMS":
+				parts.append("%d more %s" % [entry.needed - entry.available, entry.id])
+			"PREREQUISITE_NOT_MET":
+				parts.append(_requirement(entry))
+			"OFFER_LOCKED":
+				var vip := "VIP level %d" % entry.needed
+				parts.append(vip if entry.any_of.is_empty() else _requirement(entry))
+			"OFFER_UNAVAILABLE":
+				parts.append("it isn't on sale")
+			"PURCHASE_LIMIT_REACHED":
+				parts.append("sold out")
+			"TRAINING_CAPACITY_EXCEEDED":
+				parts.append("at most %d at once" % entry.available)
+			"BAD_REQUEST":
+				parts.append("1 to %d at once" % entry.available)
+			"MAX_LEVEL_REACHED":
+				parts.append("nothing above this level")
+			"ALREADY_QUEUED":
+				parts.append("already under way")
+			"QUEUE_BUSY", "TRAINING_BUSY", "RESEARCH_BUSY":
+				parts.append("a free queue")
+			"TRAINING_BUILDING_NOT_BUILT":
+				parts.append("a %s" % entry.id)
+			"INVALID_TARGET":
+				parts.append("a job to speed up")
+			"ROLE_ALREADY_CHOSEN":
+				parts.append("you have a role, and it is for good")
+			_:
+				parts.append(entry.reason)
+
+	return "Nothing missing" if parts.is_empty() else "Missing: %s" % ", ".join(parts)
+
+
+static func time(seconds: float) -> String:
+	var whole := ceili(seconds)
+	var minutes := whole / SECONDS_PER_MINUTE
+	if minutes < MINUTES_PER_HOUR:
+		return "%d:%02d" % [minutes, whole % SECONDS_PER_MINUTE]
+
+	return (
+		"%d:%02d:%02d"
+		% [minutes / MINUTES_PER_HOUR, minutes % MINUTES_PER_HOUR, whole % SECONDS_PER_MINUTE]
+	)
+
+
+## Amounts of resources, and what of each the stores have no room for.
+static func _gains(client: FourXClient, amounts: Dictionary, count: int) -> PackedStringArray:
+	var parts: PackedStringArray = []
+	for resource_id: String in amounts:
+		var each: float = amounts[resource_id]
+		var amount := each * count
+		var room := maxf(0.0, client.storage_of(resource_id) - client.amount_of(resource_id))
+		var lost := ", no room for %d" % ceili(amount - room) if amount > room else ""
+		parts.append("%d %s%s" % [amount, resource_id, lost])
+	return parts
+
+
+static func _requirement(entry: FourXMissing) -> String:
+	var options: PackedStringArray = []
+	for option: FourXLevelRequirement in entry.any_of:
+		var number := "%d × " % option.count if option.count > 1 else ""
+		options.append("%s%s level %d" % [number, option.id, option.level])
+
+	return " or ".join(options)

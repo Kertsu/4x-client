@@ -1,0 +1,151 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://samples/map_screen/map_screen.gd" id="1_screen"]
+[ext_resource type="Script" path="res://samples/map_screen/map_view.gd" id="2_view"]
+
+[node name="MapScreen" type="Panel"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_screen")
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 16
+
+[node name="Page" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Choice" type="HBoxContainer" parent="Margin/Page"]
+layout_mode = 2
+
+[node name="Server" type="OptionButton" parent="Margin/Page/Choice"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+item_count = 2
+popup/item_0/text = "Fake server"
+popup/item_0/id = 0
+popup/item_1/text = "Real engine"
+popup/item_1/id = 1
+
+[node name="NewPlayer" type="Button" parent="Margin/Page/Choice"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Forget this player and start a new base"
+text = "New player"
+
+[node name="Engine" type="HBoxContainer" parent="Margin/Page"]
+unique_name_in_owner = true
+layout_mode = 2
+visible = false
+
+[node name="Address" type="LineEdit" parent="Margin/Page/Engine"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "http://localhost:3000"
+
+[node name="Connect" type="Button" parent="Margin/Page/Engine"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Connect"
+
+[node name="States" type="HFlowContainer" parent="Margin/Page"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="NoConnection" type="CheckBox" parent="Margin/Page/States"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "No connection"
+
+[node name="AddPlayer" type="Button" parent="Margin/Page/States"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Add a player"
+
+[node name="BeatArmy" type="Button" parent="Margin/Page/States"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Beat an army"
+
+[node name="Gather" type="Button" parent="Margin/Page/States"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Let somebody gather"
+
+[node name="EmptyPlace" type="Button" parent="Margin/Page/States"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Empty a place"
+
+[node name="Line" type="HBoxContainer" parent="Margin/Page"]
+layout_mode = 2
+
+[node name="Status" type="Label" parent="Margin/Page/Line"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Home" type="Button" parent="Margin/Page/Line"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Home"
+
+[node name="Map" type="Control" parent="Margin/Page"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+script = ExtResource("2_view")
+
+[node name="Details" type="Label" parent="Margin/Page"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 52)
+autowrap_mode = 3
+
+[node name="Army" type="HBoxContainer" parent="Margin/Page"]
+layout_mode = 2
+
+[node name="Guards" type="SpinBox" parent="Margin/Page/Army"]
+unique_name_in_owner = true
+layout_mode = 2
+min_value = 1.0
+max_value = 10000.0
+value = 5.0
+
+[node name="Send" type="Button" parent="Margin/Page/Army"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Send guards"
+
+[node name="Train" type="Button" parent="Margin/Page/Army"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Train guards"
+
+[node name="Missing" type="Label" parent="Margin/Page"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="Marches" type="VBoxContainer" parent="Margin/Page"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="News" type="Label" parent="Margin/Page"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3

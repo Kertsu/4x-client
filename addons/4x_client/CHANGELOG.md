@@ -1,0 +1,24 @@
+# Changelog
+
+The top entry is the version in this folder.
+
+## 0.1.0
+
+The first version. Played through against 4x-engine at commit `3e162cd`.
+
+- Sign in as a guest, continue the same base after a restart, and hear when the player continues on another phone. The secret that signs the player in is stored as plain text, so this version is for development only.
+- Ask for resources, building levels, units, research levels, running jobs and time left, and for the cost of an upgrade, a training order or a research and everything that is missing for it.
+- Upgrade a building, train units and start research.
+- Have several buildings of one kind: ask for, build and upgrade each in its own slot, and hear which one is finished.
+- Ask for the items of the pack, what they do, how many the base has and what is missing for using one. Open crates of resources, and end builds, training and research sooner with speed-ups.
+- Ask for the daily reward and the days in a row, and claim it with `client.daily_reward`.
+- Ask for the quests, how far the player is and how many rewards wait, and claim them with `client.quests`. The base also has what the server pays by itself at the end of a day or a week.
+- Ask for the map around the base with `client.map`: other players' bases, hostile armies with their reward, and places to gather from, for any area a camera shows.
+- Ask for the roles of the pack, what they give and which one the player has, and choose one.
+- Use perks, one at a time: ask which ones are running and for how long, what they give, and which one the next would end. The queues they give count until the moment they end.
+- Ask for the offers of the store, what they cost and give, how many are left, when they begin, end and start over and what is missing for them, and buy them with `client.store`.
+- Send units against the hostile armies on the map with `client.marches`, see where they are, call them back, and hear how the fight went and when they are home. The map says which armies only a rally can fight.
+- Ask for the timed events with `client.events`: which ones come, run or are over and still pay, for how long, the player's points, what they have to reach first, and the tiers with their rewards.
+- Ask for the player's name, picture, frame and motto with `client.profile`, what of it is unlocked and what a new name still needs, and change them. Items unlock more pictures and frames.
+- Listen for finished jobs, perks that ended, a changed base, and the connection going away and coming back.
+- Run on a fake server inside the game, in any state you want to see, with one player or several side by side who see each other on the map.

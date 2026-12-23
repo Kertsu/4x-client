@@ -1,0 +1,65 @@
+class_name FourXMissing
+extends RefCounted
+## One thing that stands in the way of an order.
+##
+## [member reason] is the engine's code, the same the server would refuse the order with. What the
+## other fields hold depends on it:
+## [br]- [code]INSUFFICIENT_RESOURCES[/code], [code]INSUFFICIENT_ITEMS[/code]: [member id] is the
+## resource or item, [member needed] what the order costs and [member available] what the base has.
+## [br]- [code]PREREQUISITE_NOT_MET[/code]: one of [member any_of] is enough.
+## [br]- [code]OFFER_LOCKED[/code]: one of [member any_of] is enough. When that is empty, the offer
+## asks for the VIP level [member needed].
+## [br]- [code]OFFER_UNAVAILABLE[/code], [code]PURCHASE_LIMIT_REACHED[/code],
+## [code]UNKNOWN_OFFER[/code]: [member id] is the offer.
+## [br]- [code]TRAINING_CAPACITY_EXCEEDED[/code]: [member id] is the building, [member needed] the
+## units asked for and [member available] the most that all of them train in one order together.
+## [br]- [code]BAD_REQUEST[/code]: [member id] is the unit or item, [member needed] how many were
+## asked for and [member available] the most the server takes in one order. It takes no fewer
+## than 1. For a slot below 0, [member id] is the building and [member needed] the slot.
+## [br]- [code]INVALID_COUNT[/code]: [member id] is the item, [member needed] how many were asked
+## for and [member available] is 1, because a perk, or what unlocks something, is used one at a
+## time. For a march, [member id] is the unit of which fewer than 1 should go, or empty when nobody
+## is in the army.
+## [br]- [code]UNKNOWN_SLOT[/code]: [member id] is the building, [member needed] the slot asked for
+## and [member available] how many the pack has. The first one is 0.
+## [br]- [code]QUEUE_BUSY[/code], [code]TRAINING_BUSY[/code], [code]RESEARCH_BUSY[/code]:
+## [member needed] is the jobs that are running and [member available] how many may run at once. For
+## training, [member id] is the building.
+## [br]- [code]ALREADY_QUEUED[/code], [code]MAX_LEVEL_REACHED[/code],
+## [code]TRAINING_BUILDING_NOT_BUILT[/code], [code]UNKNOWN_BUILDING[/code],
+## [code]UNKNOWN_UNIT[/code], [code]UNKNOWN_RESEARCH[/code]: [member id] is the building, unit or
+## research.
+## [br]- [code]INVALID_TARGET[/code], [code]UNKNOWN_ITEM[/code], [code]ALREADY_UNLOCKED[/code],
+## [constant FourXResult.ITEM_NOT_SUPPORTED]: [member id] is the item.
+## [br]- [code]INSUFFICIENT_UNITS[/code]: [member id] is the unit, [member needed] how many should
+## go and [member available] how many are at home.
+## [br]- [code]MARCH_LIMIT_REACHED[/code]: [member needed] is the marches that are out and
+## [member available] how many may be out at once.
+## [br]- [code]MARCH_SIZE_EXCEEDED[/code]: [member needed] is all units of the army and
+## [member available] the most that one march may have.
+## [br]- [code]UNIT_CANNOT_FIGHT[/code]: [member id] is the unit.
+## [br]- [code]UNKNOWN_SPAWN[/code], [code]RALLY_REQUIRED[/code]: [member id] is the place of the
+## hostile army.
+## [br]- [code]UNKNOWN_ROLE[/code], [code]ROLE_ALREADY_CHOSEN[/code]: [member id] is the role asked
+## for.
+## [br]- [code]RENAME_NOT_ALLOWED[/code]: nothing the base has gives the right to another name.
+## [br]- [code]INVALID_NAME[/code]: [member id] is the name without the spaces at its ends. When it
+## is too short or too long, [member needed] is how many characters it has, and [member available]
+## the fewest or the most a name can have. Both are 0 when it has a character that no name can have.
+## [br]- [code]RENAME_COOLDOWN[/code]: [member needed] is how many seconds the player still has to
+## wait for another name.
+
+var reason: String
+var id: String
+var needed: int
+var available: int
+var any_of: Array[FourXLevelRequirement] = []
+
+
+func _init(
+	code: String, of_id: String = "", needed_count: int = 0, available_count: int = 0
+) -> void:
+	reason = code
+	id = of_id
+	needed = needed_count
+	available = available_count

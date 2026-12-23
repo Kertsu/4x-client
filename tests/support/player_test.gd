@@ -1,0 +1,108 @@
+@abstract
+extends GutTest
+## A client on some server, with a clock and a line in between that a test can move and disturb.
+
+const HandClock := preload("hand_clock.gd")
+const Line := preload("line.gd")
+const OtherPlayer := preload("other_player.gd")
+const SessionMemory := preload("res://addons/4x_client/session/session_memory.gd")
+
+const PACK_FOLDER := "res://tests/content"
+
+var clock: HandClock
+var line: Line
+var sessions: SessionMemory
+var client: FourXClient
+## What the client told, in order: "changed", "lost", "restored", and jobs like "hall 2",
+## "3 guard", or "farm #1 2" for a building that isn't in the first slot. For a perk, "builder is
+## over". For a march to the den, "den won" when it has arrived and "den home".
+var news: Array[String]
+## Why the server ended a session, once for every time.
+var ended: Array[String]
+
+
+func before_each() -> void:
+	clock = HandClock.new()
+	line = Line.new(start_server(), clock)
+	sessions = SessionMemory.new()
+	news = []
+	ended = []
+	client = make_client()
+
+
+## A server that nobody has played on yet. It lives by `clock`.
+@abstract func start_server() -> FourXConnection
+
+
+## A client like after a restart of the game: it has only what was stored.
+func make_client() -> FourXClient:
+	return _make_client(line, sessions, news, ended)
+
+
+## Another player, on `connection` to the same server.
+func add_player(connection: FourXConnection) -> OtherPlayer:
+	var other := OtherPlayer.new(Line.new(connection, clock))
+	other.client = _make_client(other.line, other.sessions, other.news, other.ended)
+	return other
+
+
+## Closes the game and opens it again.
+func restart() -> void:
+	client.free()
+	client = make_client()
+
+
+func restart_other(other: OtherPlayer) -> void:
+	other.client.free()
+	other.client = _make_client(other.line, other.sessions, other.news, other.ended)
+
+
+## The jobs that were told to be finished, the perks that were told to be over, and what
+## marches did.
+func finished(told: Array[String] = news) -> Array[String]:
+	return told.filter(
+		func(entry: String) -> bool: return entry not in ["changed", "lost", "restored"]
+	)
+
+
+func reasons(missing: Array[FourXMissing]) -> Array[String]:
+	var found: Array[String] = []
+	for entry: FourXMissing in missing:
+		found.append(entry.reason)
+	return found
+
+
+## What the client tells goes into `told`, and why its session ended into `reasons_told`.
+func _make_client(
+	own_line: Line, stored: SessionMemory, told: Array[String], reasons_told: Array[String]
+) -> FourXClient:
+	var made := FourXClient.new(own_line, FourXPackFolder.new(PACK_FOLDER), stored, clock)
+	add_child_autofree(made)
+	made.base_changed.connect(_note.bind("changed", told))
+	made.connection_lost.connect(_note.bind("lost", told))
+	made.connection_restored.connect(_note.bind("restored", told))
+	made.session_ended.connect(func(reason: String) -> void: reasons_told.append(reason))
+	made.build_finished.connect(
+		func(build: FourXBuild) -> void:
+			var place := " #%d" % build.slot if build.slot > 0 else ""
+			_note("%s%s %d" % [build.building_id, place, build.level], told)
+	)
+	made.training_finished.connect(
+		func(training: FourXTraining) -> void:
+			_note("%d %s" % [training.count, training.unit_id], told)
+	)
+	made.research_finished.connect(
+		func(job: FourXResearch) -> void: _note("%s %d" % [job.research_id, job.level], told)
+	)
+	made.perk_ended.connect(func(perk: FourXPerk) -> void: _note("%s is over" % perk.item_id, told))
+	made.marches.arrived.connect(
+		func(march: FourXMarch) -> void: _note("%s %s" % [march.spawn_id, march.outcome], told)
+	)
+	made.marches.returned.connect(
+		func(march: FourXMarch) -> void: _note("%s home" % march.spawn_id, told)
+	)
+	return made
+
+
+func _note(entry: String, told: Array[String] = news) -> void:
+	told.append(entry)

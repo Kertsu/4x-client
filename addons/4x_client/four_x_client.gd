@@ -1,0 +1,597 @@
+class_name FourXClient
+extends Node
+## One player's base on a server that runs 4x-engine: ask about it, do something with it, and listen
+## for what happens to it.
+##
+## Make one, add it to the tree and sign in:
+## [codeblock]
+## var client := FourXClient.new(
+##     FourXHttpConnection.new("https://play.example.com"), FourXPackFolder.new("res://content")
+## )
+##
+## func _ready() -> void:
+##     add_child(client)
+##     client.build_finished.connect(_on_build_finished)
+##     var result := await client.sign_in()
+## [/codeblock]
+## Questions are answered at once, from what the client knows and what follows from that by the
+## clock. Nothing counts by itself, so ask again whenever the screen should show something newer.
+## Before [method sign_in] every answer about the base is 0 or empty.
+##
+## An order gives a [FourXResult] once the server has decided. The client sends it again when the
+## connection fails and waits for a busy server, and the order runs only once.
+##
+## What isn't about the base itself has a [FourXPart] of its own, such as
+## [member daily_reward], [member quests], [member map], [member store], [member marches],
+## [member events] and [member profile].
+
+## There is news about the base: from an order, a job that ended, a march that moved, or a read. Ask
+## again for what the screen shows.
+signal base_changed
+## A building reached its next level. It comes once for every build, after [signal base_changed],
+## also when the build ended while the phone was asleep or offline. What ended while the game was
+## closed isn't told.
+signal build_finished(build: FourXBuild)
+## Units joined the base. It comes like [signal build_finished].
+signal training_finished(training: FourXTraining)
+## A research reached its next level. It comes like [signal build_finished].
+signal research_finished(research: FourXResearch)
+## A perk doesn't work any more. It comes like [signal build_finished], also when something ended
+## the perk before its time. It doesn't come when the player used it again or used another one of
+## its group, because then the new one works in its place. So while the server decides about such an
+## order, the end of the old one waits. It may come all the same when that order gave
+## [constant FourXResult.NO_ANSWER] or [code]SERVER_BUSY[/code].
+signal perk_ended(perk: FourXPerk)
+## The server can't be reached. The client keeps trying for as long as it is signed in.
+signal connection_lost
+signal connection_restored
+## The server doesn't let the player go on, so the client is signed out: [method is_signed_in] is
+## false, and questions about the base give 0 or nothing. [param reason] is the engine's:
+## [br]- [code]signed-in-elsewhere[/code]: the player continued on another phone. Call
+## [method sign_in] only when the player asks for it, because it ends the session there. Two phones
+## that do it by themselves take the base from each other forever.
+## [br]- [code]ACCOUNT_BANNED[/code]: an operator keeps the player out.
+## [br]- Any other reason an engine has, such as [code]sign-out-everywhere[/code].
+signal session_ended(reason: String)
+
+signal _sign_in_ended(result: FourXResult)
+
+const Answer := preload("connection/answer.gd")
+const BaseKeeper := preload("base/base_keeper.gd")
+const BaseState := preload("base/base_state.gd")
+const Clock := preload("time/clock.gd")
+const Courier := preload("connection/courier.gd")
+const ItemRules := preload("item/item_rules.gd")
+const Pack := preload("pack/pack.gd")
+const PackSource := preload("pack/pack_source.gd")
+const PartKeeper := preload("part/part_keeper.gd")
+const QuestResets := preload("quest/quest_resets.gd")
+const ResearchRules := preload("research/research_rules.gd")
+const RoleRules := preload("role/role_rules.gd")
+const SessionFiles := preload("session/session_files.gd")
+const SessionMemory := preload("session/session_memory.gd")
+const SessionStore := preload("session/session_store.gd")
+const SignIn := preload("session/sign_in.gd")
+const SystemClock := preload("time/system_clock.gd")
+const TrainingRules := preload("training/training_rules.gd")
+const UpgradeRules := preload("building/upgrade_rules.gd")
+const Wardrobe := preload("profile/wardrobe.gd")
+
+const MS_PER_SECOND := 1000.0
+
+## The reward for coming back every day.
+var daily_reward: FourXDailyReward
+## What the player can do next, and the rewards for it.
+var quests: FourXQuests
+## The map around the base, with the other players.
+var map: FourXMap
+## What the player can buy for resources and items.
+var store: FourXStore
+## What the base has sent out: marches against the hostile armies on the map.
+var marches: FourXMarches
+## The timed events: those that come, those that run, and those that are over but still pay.
+var events: FourXEvents
+## How other players see this one: a name, a picture, a frame and a motto.
+var profile: FourXProfile
+
+var _connection: FourXConnection
+var _pack: Pack
+var _sessions: SessionStore
+var _clock: Clock
+var _courier: Courier
+## What the player has unlocked, for the profile and for the items that unlock something.
+var _wardrobe: Wardrobe
+
+## Null until signed in.
+var _keeper: BaseKeeper
+var _is_signing_in := false
+## One for every part. They begin and end with `_keeper`.
+var _part_keepers: Array[PartKeeper] = []
+
+
+## [param pack] is the content pack that the server runs. [param sessions] and [param clock] are for
+## tests.
+func _init(
+	connection: FourXConnection,
+	pack: PackSource,
+	sessions: SessionStore = null,
+	clock: Clock = null
+) -> void:
+	_connection = connection
+	_pack = Pack.new(pack)
+	_clock = clock if clock else SystemClock.new()
+	if sessions:
+		_sessions = sessions
+	elif connection.address():
+		_sessions = SessionFiles.new()
+	else:
+		_sessions = SessionMemory.new()
+
+	_courier = Courier.new(connection, _clock)
+	_courier.connection_lost.connect(connection_lost.emit)
+	_courier.connection_restored.connect(connection_restored.emit)
+	_courier.access_lost.connect(_end_session)
+	_connection.doorbell_rang.connect(_bring_up_to_date)
+
+	daily_reward = FourXDailyReward.new(_new_part_keeper(), _pack)
+	quests = FourXQuests.new(_new_part_keeper())
+	var map_keeper := _new_part_keeper()
+	map = FourXMap.new(map_keeper, _pack, _clock)
+	var profile_keeper := _new_part_keeper()
+	_wardrobe = Wardrobe.new(profile_keeper, _pack)
+	profile = FourXProfile.new(profile_keeper, _pack, _wardrobe)
+	# The map shows the player's own name and picture too.
+	profile_keeper.ordered.connect(map_keeper.outdate)
+	store = FourXStore.new(_new_part_keeper(), _pack)
+	marches = FourXMarches.new(_new_part_keeper(), _pack)
+	events = FourXEvents.new(_new_part_keeper())
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_RESUMED:
+		_bring_up_to_date()
+	elif what == NOTIFICATION_PREDELETE:
+		# A game can still hold a part, and that would go on reading.
+		for part_keeper: PartKeeper in _part_keepers:
+			part_keeper.stop()
+		_courier.forget_everything()
+
+
+## Brings the player into their base: the one from last time, or a new one. Call it once the client
+## is in the tree. When it is refused you can call it again. If the player is playing on another
+## phone, this ends the session there.
+##
+## Refusals:
+## [br]- [constant FourXResult.PACK_UNREADABLE]: the game's content pack can't be read.
+## [br]- [constant FourXResult.NO_ANSWER]: there is no connection.
+## [br]- [code]SERVER_BUSY[/code]: the server was busy for half a minute.
+## [br]- [code]RATE_LIMITED[/code]: too many sign-ins from this network. Try again later.
+## [br]- [code]ACCOUNT_BANNED[/code]: an operator keeps the player out.
+## [br]- [code]NOT_FOUND[/code]: the server doesn't know the player from last time any more. After
+## [method sign_out] this starts a new base.
+## [br]- [constant FourXResult.SESSION_UNREADABLE]: what this phone stored about the player is
+## damaged. After [method sign_out] this starts a new base.
+## [br]- [code]MAP_FULL[/code]: the server has no room for another base.
+func sign_in() -> FourXResult:
+	if is_signed_in():
+		return FourXResult.success()
+	if _is_signing_in:
+		return await _sign_in_ended
+
+	_is_signing_in = true
+	var result := await _enter_base()
+	_is_signing_in = false
+	_sign_in_ended.emit(result)
+	return result
+
+
+## Forgets the player on this phone. The base stays on the server, but a guest has no way back to
+## it. Orders that are still on their way end with [constant FourXResult.NO_ANSWER].
+func sign_out() -> void:
+	_sessions.forget_session(_connection.address())
+	_leave_base(Answer.none())
+
+
+func is_signed_in() -> bool:
+	return _keeper != null
+
+
+## Whether the server answered the last time it was asked something.
+func is_online() -> bool:
+	return _courier.is_online
+
+
+## Every resource of the pack, in the pack's order.
+func resource_ids() -> Array[String]:
+	return _ids_of(_pack.resources)
+
+
+## Every building of the pack, in the pack's order, built or not.
+func building_ids() -> Array[String]:
+	return _ids_of(_pack.buildings)
+
+
+## Every unit of the pack, in the pack's order.
+func unit_ids() -> Array[String]:
+	return _ids_of(_pack.units)
+
+
+## Every research of the pack, in the pack's order. Empty for a game without research.
+func research_ids() -> Array[String]:
+	return _ids_of(_pack.research)
+
+
+## Every item of the pack, in the pack's order, also one the base has none of. A pack without items
+## gives none.
+func item_ids() -> Array[String]:
+	return _ids_of(_pack.items)
+
+
+## Every role of the pack, in the pack's order. Empty for a game without roles.
+func role_ids() -> Array[String]:
+	return _ids_of(_pack.roles)
+
+
+## What an item does, to show it and to say what of it would be lost. Null for one the pack doesn't
+## have.
+func find_item(item_id: String) -> FourXItem:
+	return _pack.items.get(item_id)
+
+
+## What a role gives, to show it before the player picks one. Null for one the pack doesn't have.
+func find_role(role_id: String) -> FourXRole:
+	return _pack.roles.get(role_id)
+
+
+## What the base has now. It goes up to the storage limit and down to zero. The server rounds its
+## amounts down, so this can be one less than the server counts with, but not more. When a job ends
+## without a connection, the rates from before it count on until the base can be read again.
+func amount_of(resource_id: String) -> int:
+	return floori(_base().amount_at(resource_id, _now_ms()))
+
+
+## The most that production fills up to, or [constant @GDScript.INF] for a resource without a limit.
+func storage_of(resource_id: String) -> float:
+	return _base().storage_of(resource_id)
+
+
+## What comes in per hour, less what the buildings use. Below zero when they use more.
+func rate_of(resource_id: String) -> float:
+	return _base().rate_of(resource_id)
+
+
+## How many buildings of this kind a base may have. 1 when the pack names no slots, and 0 for a
+## building it doesn't have. Whatever takes a slot counts them from 0, and means the first one when
+## you leave it out.
+func slots_of(building_id: String) -> int:
+	return _pack.buildings[building_id].slots.size() if building_id in _pack.buildings else 0
+
+
+## 0 for a building that isn't built yet.
+func level_of(building_id: String, slot: int = 0) -> int:
+	return _base().level_at(building_id, slot, _now_ms())
+
+
+## The units that are in the base.
+func units_of(unit_id: String) -> int:
+	return _base().units_at(unit_id, _now_ms())
+
+
+## The finished level of a research. 0 for one that was never finished.
+func research_level_of(research_id: String) -> int:
+	return _base().research_level_at(research_id, _now_ms())
+
+
+## How many of an item the base has.
+func items_of(item_id: String) -> int:
+	return _base().items_of(item_id)
+
+
+## The player's role. Empty before they chose one.
+func role() -> String:
+	return _base().role
+
+
+## The running builds, oldest first.
+func builds() -> Array[FourXBuild]:
+	return _base().builds_at(_now_ms())
+
+
+## The running training jobs, oldest first.
+func trainings() -> Array[FourXTraining]:
+	return _base().trainings_at(_now_ms())
+
+
+## The running research, oldest first.
+func researches() -> Array[FourXResearch]:
+	return _base().researches_at(_now_ms())
+
+
+## The running perks, oldest first.
+func perks() -> Array[FourXPerk]:
+	return _base().perks_at(_now_ms())
+
+
+## The running perk that using this item would end, or null. That can also be the same perk, which
+## then starts over. What it still had left is lost, because perks don't add up: show it before the
+## player taps.
+func perk_replaced_by(item_id: String) -> FourXPerk:
+	return ItemRules.perk_replaced_by(_pack, _base(), item_id, _now_ms())
+
+
+## Seconds until a job or a perk ends, or 0 when it has. It doesn't depend on the phone's clock. It
+## follows a speed-up also for a job that you asked for before it, and the same for a perk that was
+## used again.
+func time_left(timed: FourXTimed) -> float:
+	var current := _base().find_current(timed)
+	if not current:
+		return 0.0
+
+	return maxi(0, current.ends_ms - _now_ms()) / MS_PER_SECOND
+
+
+## The price of the building's next level. Empty at its last one.
+func cost_of_upgrade(building_id: String, slot: int = 0) -> FourXCost:
+	return UpgradeRules.cost(_pack, _base(), building_id, slot, _now_ms())
+
+
+## Everything the next level still needs, so that a screen can show it at once. Empty when the
+## upgrade can start. The first entry has the reason the server would give. For a slot that is still
+## empty, what the slot itself requires is in it too.
+func missing_for_upgrade(building_id: String, slot: int = 0) -> Array[FourXMissing]:
+	if not is_signed_in():
+		return [FourXMissing.new(FourXResult.NOT_SIGNED_IN)]
+
+	return UpgradeRules.missing(_pack, _base(), building_id, slot, _now_ms())
+
+
+## The price of [param count] units, trained in one order.
+func cost_of_training(unit_id: String, count: int) -> FourXCost:
+	return TrainingRules.cost(_pack, unit_id, count)
+
+
+## Everything that training [param count] units still needs. Empty when it can start. The first
+## entry has the reason the server would give. The server takes 1 to 10,000 units in one order.
+func missing_for_training(unit_id: String, count: int) -> Array[FourXMissing]:
+	if not is_signed_in():
+		return [FourXMissing.new(FourXResult.NOT_SIGNED_IN)]
+
+	return TrainingRules.missing(_pack, _base(), unit_id, count, _now_ms())
+
+
+## The price of the research's next level. Empty at its last one.
+func cost_of_research(research_id: String) -> FourXCost:
+	return ResearchRules.cost(_pack, _base(), research_id, _now_ms())
+
+
+## Everything the next level of a research still needs. Empty when it can start. The first entry has
+## the reason the server would give.
+func missing_for_research(research_id: String) -> Array[FourXMissing]:
+	if not is_signed_in():
+		return [FourXMissing.new(FourXResult.NOT_SIGNED_IN)]
+
+	return ResearchRules.missing(_pack, _base(), research_id, _now_ms())
+
+
+## Everything that using [param count] of an item still needs. Empty when it can be used. The first
+## entry has the reason the server would give. The server takes 1 to 10,000 items at once.
+## Only one perk at a time, and only one item that unlocks something. [param job] is the running job
+## that a speed-up is for, and no other item needs one.
+##
+## That a player has unlocked something already isn't known until the server has said it. This
+## question makes the client read it, and [signal FourXPart.changed] of [member profile] tells when
+## it has. The same signal comes after an item has unlocked something.
+func missing_for_item(item_id: String, count: int = 1, job: FourXJob = null) -> Array[FourXMissing]:
+	if not is_signed_in():
+		return [FourXMissing.new(FourXResult.NOT_SIGNED_IN)]
+
+	var item := find_item(item_id)
+	var is_unlocked := item != null and _wardrobe.has_all_of(item)
+	return ItemRules.missing(_pack, _base(), item_id, count, job, _now_ms(), is_unlocked)
+
+
+## Everything that stands in the way of choosing a role. Empty when it can be chosen. The first
+## entry has the reason the server would give.
+func missing_for_role(role_id: String) -> Array[FourXMissing]:
+	if not is_signed_in():
+		return [FourXMissing.new(FourXResult.NOT_SIGNED_IN)]
+
+	return RoleRules.missing(_pack, _base(), role_id)
+
+
+## Starts the next level of a building. For a [param slot] that is still empty, that is building it.
+##
+## Refusals, besides those of every order:
+## [br]- [code]BAD_REQUEST[/code]: [param slot] is below 0.
+## [br]- [code]UNKNOWN_BUILDING[/code]: the server's pack has no such building.
+## [br]- [code]UNKNOWN_SLOT[/code]: the server's pack has fewer slots for it.
+## [br]- [code]QUEUE_BUSY[/code]: as many builds are running as may run at once.
+## [br]- [code]ALREADY_QUEUED[/code]: the building in this slot is being upgraded.
+## [br]- [code]MAX_LEVEL_REACHED[/code]: there is no next level.
+## [br]- [code]PREREQUISITE_NOT_MET[/code]: other buildings or a research come first.
+## [br]- [code]INSUFFICIENT_RESOURCES[/code], [code]INSUFFICIENT_ITEMS[/code]: the base can't pay.
+##
+## Refusals of every order:
+## [br]- [constant FourXResult.NOT_SIGNED_IN]: call [method sign_in] first.
+## [br]- [constant FourXResult.NO_ANSWER]: no connection for half a minute. It may have run.
+## [br]- [code]SERVER_BUSY[/code]: the server was busy for half a minute. It may have run, when an
+## answer got lost before that.
+## [br]- [code]SESSION_REVOKED[/code], [code]ACCOUNT_BANNED[/code]: the server lets the player in no
+## more. [signal session_ended] says why.
+## [br]- [code]NOT_FOUND[/code]: the server doesn't know the base any more.
+## [br]- Any other code a newer engine has.
+func upgrade(building_id: String, slot: int = 0) -> FourXResult:
+	var build := FourXBuild.new("", 0, building_id, slot, level_of(building_id, slot) + 1)
+	return await _give_order("builds", {"buildingId": building_id, "slot": slot}, build)
+
+
+## Starts training [param count] units.
+##
+## Refusals, besides those of every order (see [method upgrade]):
+## [br]- [code]BAD_REQUEST[/code]: the server takes 1 to 10,000 units in one order.
+## [br]- [code]UNKNOWN_UNIT[/code]: the server's pack has no such unit.
+## [br]- [code]TRAINING_BUSY[/code]: the building that trains it has no free queue.
+## [br]- [code]TRAINING_BUILDING_NOT_BUILT[/code]: no building that trains it is there yet.
+## [br]- [code]TRAINING_CAPACITY_EXCEEDED[/code]: more than all buildings of this kind train in one
+## order together.
+## [br]- [code]PREREQUISITE_NOT_MET[/code]: other buildings or a research come first.
+## [br]- [code]INSUFFICIENT_RESOURCES[/code], [code]INSUFFICIENT_ITEMS[/code]: the base can't pay.
+func train(unit_id: String, count: int) -> FourXResult:
+	var training := FourXTraining.new("", 0, unit_id, count)
+	return await _give_order("training", {"unitId": unit_id, "count": count}, training)
+
+
+## Starts the next level of a research.
+##
+## Refusals, besides those of every order (see [method upgrade]):
+## [br]- [code]UNKNOWN_RESEARCH[/code]: the server's pack has no such research.
+## [br]- [code]RESEARCH_BUSY[/code]: as much research is running as may run at once.
+## [br]- [code]ALREADY_QUEUED[/code]: this research is running.
+## [br]- [code]MAX_LEVEL_REACHED[/code]: there is no next level.
+## [br]- [code]PREREQUISITE_NOT_MET[/code]: buildings or another research come first.
+## [br]- [code]INSUFFICIENT_RESOURCES[/code], [code]INSUFFICIENT_ITEMS[/code]: the base can't pay.
+func research(research_id: String) -> FourXResult:
+	var job := FourXResearch.new("", 0, research_id, research_level_of(research_id) + 1)
+	return await _give_order("research", {"researchId": research_id}, job)
+
+
+## Uses [param count] of an item: opens crates of resources, ends [param job] sooner with
+## speed-ups, lets a perk work for its time, or unlocks a picture or a frame of [member profile] for
+## good. All of them are spent, also when a store has no room for what they give or fewer would have
+## ended the job. A job that ends by it is told like any other, before this gives its result. A perk
+## ends the one of its group, see [method perk_replaced_by].
+##
+## Refusals, besides those of every order (see [method upgrade]). After
+## [constant FourXResult.NO_ANSWER] or [code]SERVER_BUSY[/code] the items may be gone. Nothing is
+## spent for these:
+## [br]- [code]BAD_REQUEST[/code]: the server takes 1 to 10,000 items at once.
+## [br]- [code]UNKNOWN_ITEM[/code]: the server's pack has no such item.
+## [br]- [constant FourXResult.ITEM_NOT_SUPPORTED]: the add-on can't use this kind of item yet.
+## [br]- [code]INVALID_COUNT[/code]: a perk, or what unlocks something, is used one at a time.
+## [br]- [code]ALREADY_UNLOCKED[/code]: the player has what it unlocks.
+## [br]- [code]INSUFFICIENT_ITEMS[/code]: the base has fewer.
+## [br]- [code]INVALID_TARGET[/code]: a speed-up needs a running job of the kind it is for. This one
+## may just have ended.
+func use_item(item_id: String, count: int = 1, job: FourXJob = null) -> FourXResult:
+	var item := find_item(item_id)
+	if is_signed_in() and item and not item.is_supported():
+		return FourXResult.refusal(FourXResult.ITEM_NOT_SUPPORTED, "its effect is %s" % item.effect)
+
+	var body := {"count": count}
+	# A job without an id was over before the server could say anything about it.
+	if job and job.id:
+		body["target"] = {"queue": job.queue(), "jobId": job.id}
+	var is_perk := item != null and item.effect == FourXItem.PERK
+	var perk := FourXPerk.new(item_id, 0, 0) if is_perk else null
+	var base_id := _base().id
+	var result := await _give_order("items/%s/use" % item_id.uri_encode(), body, perk)
+	# A game that hears of the change can have signed the player out by now.
+	if item and item.effect == FourXItem.UNLOCK and _base().id == base_id:
+		_wardrobe.note_use(item, result)
+	return result
+
+
+## Makes a role the player's. It is for good: the server has no way to change it later. So let the
+## player confirm it.
+##
+## Refusals, besides those of every order (see [method upgrade]):
+## [br]- [code]UNKNOWN_ROLE[/code]: the server's pack has no such role.
+## [br]- [code]ROLE_ALREADY_CHOSEN[/code]: the player has one, also when it is this one.
+func choose_role(role_id: String) -> FourXResult:
+	return await _give_order("role", {"roleId": role_id})
+
+
+## An order is a path under the base, its body, and the job or perk it starts, if any. Resending,
+## refusals and the new state of the base are the same for all of them.
+func _give_order(path: String, body: Dictionary, started: FourXTimed = null) -> FourXResult:
+	if not is_signed_in():
+		return FourXResult.refusal(FourXResult.NOT_SIGNED_IN)
+
+	return await _keeper.give_order(path, body, started)
+
+
+func _enter_base() -> FourXResult:
+	if not _pack.problems.is_empty():
+		return FourXResult.refusal(FourXResult.PACK_UNREADABLE, "\n".join(_pack.problems))
+
+	# Made first, so that it notices when the phone sleeps while the base is on its way.
+	var keeper := BaseKeeper.new(
+		_courier, _clock, QuestResets.next_ms.bind(_pack), _pack.perk_group_of
+	)
+	var entry := SignIn.new(_courier, _sessions, _connection.address())
+	var result := await entry.run()
+	if not result.ok:
+		return result
+
+	var problem := keeper.adopt(entry.base)
+	if problem:
+		return FourXResult.refusal(FourXResult.ANSWER_UNREADABLE, problem)
+
+	_keeper = keeper
+	keeper.changed.connect(base_changed.emit)
+	keeper.job_finished.connect(_tell_finished)
+	keeper.perk_ended.connect(perk_ended.emit)
+	for part_keeper: PartKeeper in _part_keepers:
+		part_keeper.start(keeper)
+	keeper.changed.emit()
+	return result
+
+
+## Orders that are still on their way end with `answer`.
+func _leave_base(answer: Answer) -> void:
+	# Held until the end, because its orders still have to give their results.
+	var keeper := _keeper
+	_keeper = null
+	if keeper:
+		keeper.stop()
+	for part_keeper: PartKeeper in _part_keepers:
+		part_keeper.stop()
+	_courier.access = null
+	_courier.drop_everything(answer)
+
+
+## The stored session stays, so that the player can come back.
+func _end_session(refusal: Answer) -> void:
+	var was_signed_in := is_signed_in()
+	_leave_base(refusal)
+	if was_signed_in:
+		var reason := str(refusal.body.get("reason", refusal.code()))
+		session_ended.emit(reason)
+
+
+func _new_part_keeper() -> PartKeeper:
+	var part_keeper := PartKeeper.new(_courier, _clock)
+	_part_keepers.append(part_keeper)
+	return part_keeper
+
+
+func _bring_up_to_date() -> void:
+	for part_keeper: PartKeeper in _part_keepers:
+		part_keeper.outdate()
+	if _keeper:
+		_keeper.read_again()
+	else:
+		_courier.hurry()
+
+
+func _tell_finished(job: FourXJob) -> void:
+	if job is FourXBuild:
+		build_finished.emit(job)
+	elif job is FourXTraining:
+		training_finished.emit(job)
+	elif job is FourXResearch:
+		research_finished.emit(job)
+
+
+func _base() -> BaseState:
+	return _keeper.state if _keeper else BaseState.new()
+
+
+func _now_ms() -> int:
+	return _keeper.now_ms() if _keeper else 0
+
+
+func _ids_of(definitions: Dictionary) -> Array[String]:
+	var ids: Array[String] = []
+	ids.assign(definitions.keys())
+	return ids
