@@ -1,6 +1,7 @@
 extends RefCounted
 ## One level of a building: what it costs to reach, and what it gives once built.
 
+const CombatModifier := preload("combat_modifier.gd")
 const Grants := preload("grants.gd")
 const JsonRecord := preload("../shared/json_record.gd")
 const Requirement := preload("requirement.gd")
@@ -19,6 +20,8 @@ var storage: Dictionary[String, float]
 var train_capacity: int
 ## What this level lets the base do more of, by the engine's names.
 var grants: Dictionary[String, int]
+## How much stronger it makes the units of the base in fights.
+var modifiers: Array[CombatModifier]
 
 
 func _init(entry: JsonRecord) -> void:
@@ -33,3 +36,4 @@ func _init(entry: JsonRecord) -> void:
 	train_capacity = entry.whole_number("trainCapacity", NO_LIMIT)
 
 	grants = Grants.of(entry)
+	modifiers = CombatModifier.all_of(entry)

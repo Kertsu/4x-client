@@ -5,10 +5,11 @@ extends RefCounted
 ## full. All of it follows from the clock, so an alarm is set for the next such moment, and then the
 ## base is read again.
 
-## There is a newer base, or a job or perk has ended in the one there is.
+## There is a newer base, or in the one there is a job or perk has ended or a march has moved.
 signal changed
-## An order has been decided, or a job has ended. What the server counts by that and keeps apart
-## from the base, such as the progress of quests, may be old now. It comes before the news about it.
+## An order has been decided, a job has ended, or a march has arrived or come home. What the server
+## counts by that and keeps apart from the base, such as the progress of quests, may be old now. It
+## comes before the news about it.
 ## The server doesn't count a perk that has run out.
 signal moved_on
 ## Told once for every job, also when it ended while the phone was asleep or offline.
@@ -16,6 +17,10 @@ signal job_finished(job: FourXJob)
 ## The same for every perk, but not when it was used again or another one of its group took its
 ## place.
 signal perk_ended(perk: FourXPerk)
+## The same for every march that has reached its target, and for every one that is home. These wait
+## until the base in `state` has what came of it, because only the server knows that.
+signal march_arrived(march: FourXMarch)
+signal march_returned(march: FourXMarch)
 
 const Answer := preload("../connection/answer.gd")
 const Backoff := preload("../time/backoff.gd")
@@ -23,6 +28,7 @@ const BaseState := preload("base_state.gd")
 const Clock := preload("../time/clock.gd")
 const Courier := preload("../connection/courier.gd")
 const JsonRecord := preload("../shared/json_record.gd")
+const MarchMoves := preload("march_moves.gd")
 const Reader := preload("../connection/reader.gd")
 const Request := preload("../connection/request.gd")
 const ServerClock := preload("../time/server_clock.gd")
@@ -37,8 +43,8 @@ const LONGEST_WAIT_SECONDS := 5.0
 ## next. It keeps a base that goes back and forth from asking all the time.
 const LONGEST_LIMIT_DELAY_SECONDS := 60.0
 
-## A server whose clock is a little behind doesn't count a job yet that has ended here. So things
-## move on once more after each of these times.
+## A server whose clock is a little behind doesn't count a job yet that has ended here, or a march
+## that has arrived. So things move on once more after each of these times.
 const RECOUNTS_MS: Array[int] = [5_000, 60_000]
 
 var state := BaseState.new()
@@ -60,13 +66,16 @@ var _checked_ms := 0
 var _told: Array[String] = []
 ## Perks whose order isn't decided yet. The end of one that they may replace waits for that.
 var _ordered_perks: Array[FourXPerk] = []
+var _march_moves := MarchMoves.new()
+## What marches did up to `state` and wasn't told yet.
+var _moves: Array[MarchMoves.Move] = []
 
 ## When to read again because a store is full or empty, and the earliest that may be.
 var _limit_read_ms := BaseState.NEVER_MS
 var _earliest_limit_read_ms := 0
 var _limit_backoff := Backoff.new(LONGEST_LIMIT_DELAY_SECONDS)
 
-## When things move on once more because of a job that ended.
+## When things move on once more because of a job that ended or a march that moved.
 var _recounts_ms: Array[int] = []
 
 ## When the server may pay something into the base by itself, such as at the end of a day:
@@ -74,6 +83,17 @@ var _recounts_ms: Array[int] = []
 var _next_payment: Callable
 ## The first such moment that the base in `state` doesn't have yet.
 var _payment_ms := BaseState.NEVER_MS
+
+
+## Something to tell, and when it happened.
+class News:
+	extends RefCounted
+	var at_ms: int
+	var tell: Callable
+
+	func _init(happened_ms: int, telling: Callable) -> void:
+		at_ms = happened_ms
+		tell = telling
 
 
 ## Without `perk_group_of`, every perk is a group of its own.
@@ -110,7 +130,7 @@ func adopt(answer: Answer, ordered: FourXTimed = null) -> String:
 
 
 ## The first half of `adopt`, which tells nothing yet. What isn't in the base any more is added to
-## `ended`.
+## `ended`, and what marches did waits in `_moves`.
 func _learn(answer: Answer, ordered: FourXTimed, ended: Array[FourXTimed]) -> String:
 	var problems: Array[String] = []
 	var newer := BaseState.of(JsonRecord.of(answer.body, "", problems))
@@ -123,6 +143,7 @@ func _learn(answer: Answer, ordered: FourXTimed, ended: Array[FourXTimed]) -> St
 		over.ends_ms = newer.as_of_ms
 		_correct_level(over, newer)
 		ended.append(over)
+	_moves.append_array(_march_moves.between(state, newer))
 
 	_server_clock.learn(newer.as_of_ms, answer.sent_ticks_ms, answer.received_ticks_ms)
 	state = newer
@@ -252,33 +273,51 @@ func _correct_level(ordered: FourXTimed, newer: BaseState) -> void:
 		research.level = newer.research_level_at(research.research_id, newer.as_of_ms)
 
 
-## Tells what is new: the base, then `ended` and what in the base has ended by now, in the order it
-## ended.
+## Tells what is new: the base, then `ended`, what in the base has ended by now and what marches
+## did, in the order in which it happened.
 func _tell(ended: Array[FourXTimed]) -> void:
+	# Taken out first, because whoever hears of something can bring in the next base.
+	var moves := _moves
+	_moves = []
 	ended.append_array(_find_ended())
-	ended.sort_custom(
-		func(left: FourXTimed, right: FourXTimed) -> bool: return left.ends_ms < right.ends_ms
-	)
-
 	var listed := _ids_of(state.timed())
 	_told.append_array(_ids_of(ended))
 	_told = _told.filter(func(id: String) -> bool: return id in listed)
+
+	var news := _to_news(ended, moves)
 	var has_job := ended.any(func(each: FourXTimed) -> bool: return each is FourXJob)
-	if has_job:
+	var does_count := has_job or not moves.is_empty()
+	if does_count:
 		_plan_recounts()
 	_set_alarm()
 
-	if not _is_stopped and has_job:
+	if not _is_stopped and does_count:
 		moved_on.emit()
 	if not _is_stopped:
 		changed.emit()
+	for each: News in news:
+		if not _is_stopped:
+			each.tell.call()
+
+
+func _to_news(ended: Array[FourXTimed], moves: Array[MarchMoves.Move]) -> Array[News]:
+	var news: Array[News] = []
 	for each: FourXTimed in ended:
-		if _is_stopped:
-			return
-		if each is FourXPerk:
-			perk_ended.emit(each)
-		else:
-			job_finished.emit(each)
+		var told := perk_ended if each is FourXPerk else job_finished
+		news.append(News.new(each.ends_ms, told.emit.bind(each)))
+	for move: MarchMoves.Move in moves:
+		var told := march_returned if move.is_home else march_arrived
+		news.append(News.new(move.at_ms, told.emit.bind(move.march)))
+
+	# What happened at the same moment stays in this order.
+	var listed := news.duplicate()
+	news.sort_custom(
+		func(left: News, right: News) -> bool:
+			if left.at_ms == right.at_ms:
+				return listed.find(left) < listed.find(right)
+			return left.at_ms < right.at_ms
+	)
+	return news
 
 
 ## What in the base has ended by now and wasn't told.
@@ -301,6 +340,7 @@ func _set_alarm() -> void:
 		return
 
 	var next_ms := mini(state.next_end_after(_checked_ms), mini(_limit_read_ms, _payment_ms))
+	next_ms = mini(next_ms, state.next_move_after(_checked_ms))
 	for recount_ms: int in _recounts_ms:
 		next_ms = mini(next_ms, recount_ms)
 	var seconds := (next_ms - now_ms()) / MS_PER_SECOND
@@ -311,7 +351,8 @@ func _set_alarm() -> void:
 func _on_alarm() -> void:
 	var now := now_ms()
 	var has_job_ended := state.next_job_end_after(_checked_ms) <= now
-	var has_ended := state.next_end_after(_checked_ms) <= now
+	var has_march_moved := state.next_move_after(_checked_ms) <= now
+	var has_ended := state.next_end_after(_checked_ms) <= now or has_march_moved
 	var has_reached_limit := _limit_read_ms <= now
 	var is_paid := _payment_ms <= now
 	var has_recount := _recounts_ms.any(func(moment_ms: int) -> bool: return moment_ms <= now)
@@ -329,7 +370,7 @@ func _on_alarm() -> void:
 	if has_slept:
 		_awake = Stopwatch.new(_clock)
 
-	if has_job_ended:
+	if has_job_ended or has_march_moved:
 		moved_on.emit()
 	if has_ended:
 		_forget_limit_reads()
@@ -340,7 +381,7 @@ func _on_alarm() -> void:
 		read_again()
 
 
-## Only for the last job that ended: a server that counts it by then also counts those before it.
+## Only for the last of them: a server that counts it by then also counts those before it.
 func _plan_recounts() -> void:
 	_recounts_ms = []
 	for delay_ms: int in RECOUNTS_MS:

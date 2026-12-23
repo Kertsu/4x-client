@@ -20,12 +20,15 @@ const Fact := preload("fact.gd")
 const FakeBase := preload("fake_base.gd")
 const FakeMap := preload("fake_map.gd")
 const FakeMapView := preload("fake_map_view.gd")
+const FakeMarch := preload("fake_march.gd")
 const FakePlayer := preload("fake_player.gd")
 const FakeSessions := preload("fake_sessions.gd")
+const FakeSpawns := preload("fake_spawns.gd")
 const FakeStore := preload("fake_store.gd")
 const FakeStreak := preload("fake_streak.gd")
 const GameDay := preload("../time/game_day.gd")
 const ItemRules := preload("../item/item_rules.gd")
+const MarchRules := preload("../march/march_rules.gd")
 const Pack := preload("../pack/pack.gd")
 const PackSource := preload("../pack/pack_source.gd")
 const ResearchRules := preload("../research/research_rules.gd")
@@ -73,6 +76,8 @@ var _ahead_of_ticks_ms: int
 
 var _map: FakeMap
 var _map_view: FakeMapView
+## The hostile armies, which belong to nobody.
+var _spawns: FakeSpawns
 var _sessions := FakeSessions.new()
 ## Everybody who has signed in, by their secret.
 var _players: Dictionary[String, FakePlayer] = {}
@@ -93,7 +98,8 @@ func _init(pack: PackSource, clock: Clock = null) -> void:
 	_clock = clock if clock else SystemClock.new()
 	_ahead_of_ticks_ms = _clock.wall_ms() - _clock.ticks_ms()
 	_map = FakeMap.new(_pack.map)
-	_map_view = FakeMapView.new(_pack, _map)
+	_spawns = FakeSpawns.new(_pack)
+	_map_view = FakeMapView.new(_pack, _map, _spawns)
 	_last_player = FakePlayer.new(_pack)
 
 
@@ -148,8 +154,8 @@ func set_items(item_id: String, count: int) -> void:
 	_change(func(base: FakeBase) -> void: base.items[item_id] = count)
 
 
-## Meets what an order needs, and adds the queues this level gives. What else the research improves
-## isn't part of the fake server.
+## Meets what an order needs, and adds the queues and marches this level gives and what it makes
+## units stronger by. What else the research improves isn't part of the fake server.
 func set_research(research_id: String, level: int) -> void:
 	_change(func(base: FakeBase) -> void: base.research[research_id] = level)
 
@@ -262,7 +268,7 @@ func set_profile(
 
 ## Lets a hostile army on the map be beaten, and be back in [param seconds].
 func beat_spawn(spawn_id: String, seconds: float) -> void:
-	_map_view.beat_spawn(spawn_id, _ms_in(seconds))
+	_map_view.beat_spawn(spawn_id, _ms_in(seconds), _now_ms())
 	doorbell_rang.emit()
 
 
@@ -396,7 +402,7 @@ func _found_base(player: FakePlayer, request: Request) -> Answer:
 		return _refuse(CONFLICT, "BASE_LIMIT_REACHED", "this account already has a base")
 
 	player.is_founded = true
-	player.base = player.base.founded_at(_now_ms(), _map.world_id, _map.take_any())
+	player.base = player.base.founded_at(_now_ms(), _map.world_id, _map.take_any(), _spawns)
 	_map_view.add_base(player.base.id, player.base.tile)
 	player.done_keys.append(request.key)
 	return _show_base(CREATED, player.base)
@@ -410,7 +416,8 @@ func _list_bases(player: FakePlayer) -> Answer:
 ## `steps` is the path under the base.
 func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray) -> Answer:
 	var order := steps[0]
-	var done := FOUND if order in ["items", "role", "store"] else CREATED
+	var is_recall := order == "marches" and steps.size() > 1
+	var done := FOUND if order in ["items", "role", "store"] or is_recall else CREATED
 	if request.key in player.results:
 		return _give(player.results[request.key])
 	if request.key in player.done_keys:
@@ -435,6 +442,13 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 		"research":
 			var research_id: String = body.researchId
 			refusal = _start_research(settled, research_id)
+		"marches":
+			if is_recall:
+				refusal = _recall(settled, steps[1])
+			else:
+				var spawn_id: String = body.spawnId
+				var army: Dictionary = body.army
+				refusal = _send(settled, spawn_id, army)
 		"items":
 			refusal = _use_item(settled, steps[1], body)
 		"role":
@@ -503,6 +517,32 @@ func _start_research(base: FakeBase, research_id: String) -> Answer:
 	base.researches.append(
 		FourXResearch.new(Uuid.random(), _ms_in(next.research_seconds), research_id, level)
 	)
+	return null
+
+
+## Null when it has left.
+func _send(base: FakeBase, spawn_id: String, units: Dictionary) -> Answer:
+	var army: Dictionary[String, int] = {}
+	army.assign(units)
+	var state := base.to_state()
+	var missing := MarchRules.missing(_pack, state, spawn_id, army, _now_ms())
+	if not missing.is_empty():
+		return _refuse_for(missing[0])
+
+	var spawn := _pack.map.spawns[spawn_id]
+	base.send(FakeMarch.new(spawn, army), MarchRules.travel_seconds(_pack, state.place, spawn.tile))
+	return null
+
+
+## Null when it has turned around.
+func _recall(base: FakeBase, march_id: String) -> Answer:
+	var march := base.find_march(march_id)
+	if not march:
+		return _refuse(NOT_FOUND, "NOT_FOUND", "march not found")
+	if march.outcome:
+		return _refuse(CONFLICT, "MARCH_NOT_RECALLABLE", "the march has arrived")
+
+	base.recall(march)
 	return null
 
 
@@ -609,6 +649,8 @@ func _refuse_for(missing: FourXMissing) -> Answer:
 			"UNKNOWN_RESEARCH",
 			"UNKNOWN_ITEM",
 			"UNKNOWN_ROLE",
+			"UNKNOWN_SPAWN",
+			"UNIT_CANNOT_FIGHT",
 			"BAD_REQUEST",
 			"INVALID_TARGET",
 			"INVALID_COUNT",

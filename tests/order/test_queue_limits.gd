@@ -3,6 +3,7 @@ extends GutTest
 const BaseState := preload("res://addons/4x_client/base/base_state.gd")
 const BaseViews := preload("res://tests/support/base_views.gd")
 const Pack := preload("res://addons/4x_client/pack/pack.gd")
+const PackInMemory := preload("res://tests/support/pack_in_memory.gd")
 const QueueLimits := preload("res://addons/4x_client/order/queue_limits.gd")
 
 var pack: Pack
@@ -36,6 +37,23 @@ func test_a_perk_that_the_pack_does_not_have_grants_nothing() -> void:
 	var perks := [BaseViews.perk("gone from the pack", -10, 50)]
 
 	assert_eq(_limits(_base_with(perks), 60_000), [5, 3, 3])
+
+
+## After a perk that was the only one to set a limit, any number of units can go again.
+func test_a_perk_lets_more_marches_leave_and_makes_them_bigger() -> void:
+	var details := {"type": "perk", "seconds": 9, "grants": {"marches": 2, "marchSize": 50}}
+	var items := [{"id": "horn", "effect": details}]
+	pack = Pack.new(PackInMemory.new({"resources": [], "buildings": [], "items": items}))
+	var cases := {80: 30, 50: BaseState.NO_LIMIT}
+	for size: int in cases:
+		var fields := {"perks": [BaseViews.perk("horn", -4, 5)], "marchLimit": 3, "marchSize": size}
+		var base := BaseViews.state(fields)
+		var before_ms := BaseViews.AS_OF_MS + 4_999
+		assert_eq(QueueLimits.marches(pack, base, before_ms), 3)
+		assert_eq(QueueLimits.march_size(pack, base, before_ms), size)
+		var expected: int = cases[size]
+		assert_eq(QueueLimits.marches(pack, base, before_ms + 1), 1)
+		assert_eq(QueueLimits.march_size(pack, base, before_ms + 1), expected)
 
 
 func _base_with(perks: Array) -> BaseState:

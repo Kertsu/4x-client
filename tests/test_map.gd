@@ -6,7 +6,7 @@ const RequestScript := preload("res://addons/4x_client/connection/request.gd")
 
 const ALL := Rect2i(0, 0, 5, 5)
 const SIDE := 40
-const BIG := {"width": 1000, "height": 1000}
+const BIG := {"width": 1000, "height": 1000, "secondsPerTile": 1}
 ## What a phone held upright shows, in tiles.
 const SCREEN := Vector2i(12, 20)
 
@@ -87,7 +87,21 @@ func test_shows_what_the_server_and_the_pack_know() -> void:
 	assert_eq([quarry.occupied_by, quarry.seconds_until_full], ["", 0.0])
 
 	assert_eq(client.map.nodes_in(Rect2i(0, 0, 1, 5)).size(), 0, "only what is in the area")
-	assert_eq(client.map.spawns_in(Rect2i(1, 0, 2, 5)).size(), 0)
+	assert_eq(client.map.spawns_in(Rect2i(1, 0, 1, 5)).size(), 0)
+
+
+func test_shows_which_army_only_a_rally_can_fight() -> void:
+	await client.sign_in()
+	_look_at(ALL, 1)
+	for spawn: FourXMapSpawn in client.map.spawns_in(ALL):
+		assert_eq(spawn.is_rally_only, spawn.id == "lair", spawn.id)
+
+	server.beat_spawn("lair", 60)
+	client.notification(NOTIFICATION_APPLICATION_RESUMED)
+	_look_at(ALL, 1)
+	var lair := client.map.spawns_in(Rect2i(2, 2, 1, 1))[0]
+	assert_false(lair.is_there)
+	assert_true(lair.is_rally_only, "also while it is gone")
 
 
 func test_a_question_neither_sends_nor_tells() -> void:
@@ -121,7 +135,7 @@ func test_all_questions_of_a_frame_are_one_screen() -> void:
 
 ## The worst place for a screen is where four pieces meet.
 func test_a_phone_causes_few_requests() -> void:
-	await _play_on({"width": 20, "height": 20, "maxViewportArea": 1600})
+	await _play_on({"width": 20, "height": 20, "secondsPerTile": 1, "maxViewportArea": 1600})
 	_look_at(Rect2i(Vector2i(3, 2), SCREEN), 5)
 	assert_eq(_columns_and_rows_sent().size(), 1)
 
@@ -336,7 +350,7 @@ func test_there_is_nothing_outside_of_the_map() -> void:
 	var beyond := Rect2i(-100, -100, 1000, 1000)
 	_look_at(beyond, 1)
 	assert_true(client.map.is_known(beyond))
-	assert_eq(client.map.spawns_in(beyond).size(), 2)
+	assert_eq(client.map.spawns_in(beyond).size(), 3)
 	assert_eq(_columns_and_rows_sent().size(), 4)
 	for request: FourXConnection.Request in line.sent:
 		assert_false(request.path.contains("=-"), "asks for nothing outside")
@@ -344,7 +358,7 @@ func test_there_is_nothing_outside_of_the_map() -> void:
 
 ## The pieces of this map meet in the middle of the base.
 func test_a_base_belongs_to_every_area_it_sticks_into() -> void:
-	_open({"width": 7, "height": 4, "maxViewportArea": 9})
+	_open({"width": 7, "height": 4, "secondsPerTile": 1, "maxViewportArea": 9})
 	var other := server.add_player("Neighbour", Vector2i(2, 2))
 	await client.sign_in()
 	_look_at(Rect2i(0, 0, 7, 4), 2)

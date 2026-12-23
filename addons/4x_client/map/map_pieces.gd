@@ -6,6 +6,7 @@ extends RefCounted
 ## the one that is under way.
 
 const Answer := preload("../connection/answer.gd")
+const BaseState := preload("../base/base_state.gd")
 const Clock := preload("../time/clock.gd")
 const KeptAnswer := preload("../part/kept_answer.gd")
 const MapBases := preload("map_bases.gd")
@@ -59,6 +60,9 @@ var _distances: Dictionary[Vector2i, float] = {}
 ## The middle of the last question, in tiles.
 var _middle := Vector2.ZERO
 
+## The marches of the player that have arrived and were dealt with, by their id.
+var _arrived: Array[String] = []
+
 ## The piece that was read last. Its read may still be under way.
 var _last_read: KeptAnswer
 ## The next read leaves at this moment or later, in ticks.
@@ -90,6 +94,7 @@ func ask(area: Rect2i) -> Array[Vector2i]:
 	if pieces.is_empty():
 		return pieces
 
+	_outdate_targets(base)
 	_middle = Vector2(area.position) + Vector2(area.size) / 2.0
 	var now_ms := _clock.ticks_ms()
 	_newest_ms = now_ms
@@ -108,6 +113,20 @@ func ask(area: Rect2i) -> Array[Vector2i]:
 ## Null for a piece that nobody has read yet.
 func find(piece: Vector2i) -> MapPiece:
 	return _kept[piece].find_state() if piece in _kept else null
+
+
+## A march of the player that arrived has changed what is there. Everything else is still true. It
+## goes by what the server says, because one that is a little behind would still show the old army.
+func _outdate_targets(base: BaseState) -> void:
+	for march: FourXMarch in base.marches():
+		if not march.has_arrived() or march.id in _arrived:
+			continue
+		_arrived = _arrived.filter(func(id: String) -> bool: return base.find_march(id) != null)
+		_arrived.append(march.id)
+
+		var piece := march.tile / _grid.side
+		if piece in _kept:
+			_kept[piece].outdate()
 
 
 func _is_due(piece: Vector2i) -> bool:

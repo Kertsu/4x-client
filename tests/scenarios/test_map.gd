@@ -22,7 +22,7 @@ func test_sees_what_is_on_the_map() -> void:
 	assert_eq(bases[0].tiles, client.map.home())
 	assert_string_starts_with(bases[0].name, "Base-")
 	assert_eq(bases[0].avatar, "first")
-	assert_eq(_ids_of(client.map.spawns_in(area)), ["cave", "den"])
+	assert_eq(_ids_of(client.map.spawns_in(area)), ["cave", "den", "lair"])
 	assert_eq(client.map.spawns_in(Rect2i(0, 0, 1, 1))[0].army, {"guard": 1})
 	assert_eq(_ids_of(client.map.nodes_in(area)), ["meadow", "quarry"])
 	assert_eq(client.map.nodes_in(Rect2i(4, 4, 1, 1))[0].left, 500)

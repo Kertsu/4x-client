@@ -11,7 +11,7 @@ const ScriptedConnection := preload("res://tests/support/scripted_connection.gd"
 var clock: HandClock
 var connection: ScriptedConnection
 var keeper: BaseKeeper
-## The jobs it told, by id, and the perks, by their item.
+## The jobs it told, by id, the perks, by their item, and for marches "m1 won" and "m1 home".
 var told: Array[String]
 
 
@@ -22,6 +22,7 @@ func before_each() -> void:
 	told = []
 	keeper.job_finished.connect(_note)
 	keeper.perk_ended.connect(func(perk: FourXPerk) -> void: told.append(perk.item_id))
+	_listen_to_marches()
 
 
 ## Both orders are for three guards. The first still trains, so the second one is what has ended.
@@ -324,6 +325,160 @@ func test_reads_once_more_when_the_answer_is_from_before_the_payment() -> void:
 	assert_eq(connection.sent.size(), 1)
 	clock.advance(0.1)
 	assert_eq(connection.sent.size(), 2)
+
+
+## The first base is how the player finds things. Later everything is news.
+func test_tells_what_marches_do_from_the_first_base_on() -> void:
+	var before := [
+		BaseViews.march("home", "den", -9, -3, "attacker"),
+		BaseViews.march("back", "den", -3, 3, "defender"),
+		BaseViews.march("out", "den", 3, 9),
+	]
+	keeper.adopt(_answer({"marches": before}))
+	assert_eq(told, [])
+
+	(
+		keeper
+		. adopt(
+			_answer(
+				{
+					"marches":
+					[
+						before[0],
+						BaseViews.march("back", "den", -3, -2, "defender"),
+						BaseViews.march("out", "den", -1, 3, "draw"),
+						BaseViews.march("new", "den", -8, -4, "no-target"),
+					]
+				}
+			)
+		)
+	)
+	assert_eq(told, ["new no-target", "new home", "back home", "out draw"])
+
+
+func test_tells_marches_and_jobs_in_the_order_it_happened() -> void:
+	var build := BaseViews.build("build", "hall", 2, 5)
+	var training := BaseViews.training("training", "guard", 1, 9)
+	keeper.adopt(
+		_answer(
+			{
+				"buildQueue": [build],
+				"trainingQueue": [training],
+				"marches": [BaseViews.march("m1", "den", 4, 9), BaseViews.march("m2", "den", 6, 9)]
+			}
+		)
+	)
+	(
+		keeper
+		. adopt(
+			_answer(
+				{
+					"asOf": "2027-01-15T08:00:10.000Z",
+					"marches":
+					[
+						_over(BaseViews.march("m1", "den", 4, 9, "attacker")),
+						_over(BaseViews.march("m2", "den", 6, 9, "attacker")),
+					]
+				}
+			)
+		)
+	)
+	assert_eq(told, ["m1 won", "build", "m2 won", "training", "m1 home", "m2 home"])
+
+
+## Another server can be a little behind, and say again that the march is still on its way.
+func test_tells_nothing_twice_when_a_server_is_behind() -> void:
+	keeper.adopt(_answer({"marches": [BaseViews.march("m1", "den", 1, 9)]}))
+	keeper.adopt(_answer({"marches": [BaseViews.march("m1", "den", 0, 9, "attacker")]}))
+	keeper.adopt(_answer({"marches": [BaseViews.march("m1", "den", 1, 9)]}))
+	keeper.adopt(_answer({"marches": [BaseViews.march("m1", "den", 0, 9, "attacker")]}))
+	keeper.adopt(_answer({"marches": [BaseViews.march("m1", "den", -9, 0, "attacker")]}))
+	keeper.adopt(_answer({"marches": [BaseViews.march("m1", "den", -9, 1, "attacker")]}))
+	keeper.adopt(_answer({"marches": [BaseViews.march("m1", "den", -9, 0, "attacker")]}))
+	assert_eq(told, ["m1 won", "m1 home"])
+
+
+func test_a_march_that_was_called_back_only_comes_home() -> void:
+	keeper.adopt(_answer({"marches": [BaseViews.march("m1", "den", 1, 9)]}))
+	keeper.adopt(_answer({"marches": [BaseViews.march("m1", "den", 0, 1, "recalled")]}))
+	assert_eq(told, [])
+	keeper.adopt(_answer({"marches": [BaseViews.march("m1", "den", -1, 0, "recalled")]}))
+	assert_eq(told, ["m1 home"])
+
+
+## The server keeps only a few of those that came home.
+func test_tells_that_a_march_is_home_when_the_server_forgot_it() -> void:
+	(
+		keeper
+		. adopt(
+			_answer(
+				{
+					"marches":
+					[
+						BaseViews.march("out", "den", 1, 9),
+						BaseViews.march("back", "den", -1, 9, "attacker"),
+						BaseViews.march("recalled", "den", -1, 9, "recalled"),
+						BaseViews.march("home", "den", -9, -1, "attacker"),
+					]
+				}
+			)
+		)
+	)
+	keeper.march_returned.connect(
+		func(march: FourXMarch) -> void: assert_eq(march.phase, FourXMarch.HOME, march.id)
+	)
+	keeper.adopt(_answer({}))
+	keeper.adopt(_answer({}))
+	assert_eq(told, ["out ", "out home", "back home", "recalled home"], "how it went is lost")
+
+
+## Nobody knows how it went before the server says so.
+func test_waits_for_the_server_to_tell_how_a_march_went() -> void:
+	keeper.adopt(_answer({"marches": [BaseViews.march("m1", "den", 3, 6)]}))
+	var changes: Array[int] = []
+	keeper.changed.connect(func() -> void: changes.append(1))
+	clock.advance(3)
+	assert_eq(connection.pending_count(), 1, "it asks right then")
+	assert_eq(changes.size(), 1, "it turned around")
+	assert_eq(told, [])
+
+
+## The server counts a beaten army at the arrival, and what it says about the march can come later.
+func test_things_move_on_when_a_march_arrives_and_when_it_is_told() -> void:
+	keeper.adopt(_answer({"marches": [BaseViews.march("m1", "den", 3, 600)]}))
+	keeper.moved_on.connect(func() -> void: told.append("moved on"))
+	clock.advance(3)
+	assert_eq(told, ["moved on"])
+
+	connection.answer(200, _view_with([BaseViews.march("m1", "den", 0, 597, "attacker")]))
+	assert_eq(told, ["moved on", "moved on", "m1 won"])
+	clock.advance(60)
+	assert_eq(told.count("moved on"), 4, "and twice more for servers that are behind")
+
+
+## A server that knows of it already, at the very moment, isn't asked again and again.
+func test_asks_only_once_for_every_move() -> void:
+	keeper.adopt(_answer({"marches": [BaseViews.march("m1", "den", 0, 600, "attacker")]}))
+	clock.advance(4.9)
+	assert_eq(connection.sent.size(), 0)
+
+
+func _listen_to_marches() -> void:
+	keeper.march_arrived.connect(
+		func(march: FourXMarch) -> void: told.append("%s %s" % [march.id, march.outcome])
+	)
+	keeper.march_returned.connect(
+		func(march: FourXMarch) -> void: told.append("%s home" % march.id)
+	)
+
+
+func _view_with(marches: Array) -> Dictionary:
+	return BaseViews.EMPTY.merged({"marches": marches}, true)
+
+
+## As it is when it has come home since.
+func _over(march: Dictionary) -> Dictionary:
+	return march.merged({"phase": "done"}, true)
 
 
 func _group_of(item_id: String) -> String:

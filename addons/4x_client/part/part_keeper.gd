@@ -6,6 +6,9 @@ extends RefCounted
 signal changed
 ## The player has left, and nothing about them is known any more.
 signal stopped
+## News of the base, for a part with `shows_base`.
+signal march_arrived(march: FourXMarch)
+signal march_returned(march: FourXMarch)
 
 const Answer := preload("../connection/answer.gd")
 const BaseKeeper := preload("../base/base_keeper.gd")
@@ -21,9 +24,12 @@ const Stopwatch := preload("../time/stopwatch.gd")
 const NEVER_MS := 9_223_372_036_854_775_807
 const MS_PER_SECOND := 1000.0
 
-## Whether orders on the base and jobs that end there make the part old, because the server counts
-## them for it.
+## Whether orders on the base, jobs that end there and what marches do make the part old, because
+## the server counts them for it.
 var follows_base := false
+
+## Whether the base itself has what the part shows. Then its news is the part's.
+var shows_base := false
 
 var _courier: Courier
 var _clock: Clock
@@ -70,6 +76,10 @@ func start(base: BaseKeeper) -> void:
 	_base = base
 	if follows_base:
 		base.moved_on.connect(outdate)
+	if shows_base:
+		base.changed.connect(changed.emit)
+		base.march_arrived.connect(march_arrived.emit)
+		base.march_returned.connect(march_returned.emit)
 	for answer: KeptAnswer in _answers:
 		answer.start(base)
 
@@ -145,6 +155,14 @@ func claim(path: String, body: Variant = null) -> FourXClaim:
 		claimed.reason = FourXResult.ANSWER_UNREADABLE
 		claimed.message = problems[0]
 	return claimed
+
+
+## Gives an order whose answer is the base: a POST to `path` under it.
+func give_order_on_base(path: String, body: Dictionary = {}) -> FourXResult:
+	if not _base:
+		return FourXResult.refusal(FourXResult.NOT_SIGNED_IN)
+
+	return await _base.give_order(path, body)
 
 
 ## Waits until all of `readers` have read, but no longer than for an answer.

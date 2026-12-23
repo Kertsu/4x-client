@@ -2,7 +2,15 @@
     {
         "id": "barracks",
         "levels": [
-            { "cost": { "wood": 60 }, "buildSeconds": 15, "trainCapacity": 10 },
+            {
+                "cost": { "wood": 60 },
+                "buildSeconds": 15,
+                "trainCapacity": 10,
+                "modifiers": [
+                    { "stat": "atk", "percent": 25, "when": "attacking" },
+                    { "stat": "hp", "percent": -50, "when": "defending" }
+                ]
+            },
             {
                 "cost": { "wood": 80 },
                 "buildSeconds": 25,

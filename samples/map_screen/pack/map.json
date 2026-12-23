@@ -70,7 +70,7 @@
         { "id": "camp-63", "encounterId": "bandits", "level": 2, "x": 29, "y": 50, "respawnSeconds": 300 },
         { "id": "camp-64", "encounterId": "bandits", "level": 2, "x": 37, "y": 50, "respawnSeconds": 300 },
         { "id": "camp-65", "encounterId": "bandits", "level": 3, "x": 47, "y": 59, "respawnSeconds": 300 },
-        { "id": "camp-66", "encounterId": "bandits", "level": 3, "x": 57, "y": 57, "respawnSeconds": 300 },
+        { "id": "camp-66", "encounterId": "bandits", "level": 4, "x": 57, "y": 57, "respawnSeconds": 300 },
         { "id": "camp-67", "encounterId": "bandits", "level": 3, "x": 61, "y": 52, "respawnSeconds": 300 },
         { "id": "camp-68", "encounterId": "bandits", "level": 3, "x": 77, "y": 55, "respawnSeconds": 300 },
         { "id": "camp-69", "encounterId": "bandits", "level": 2, "x": 88, "y": 51, "respawnSeconds": 300 },

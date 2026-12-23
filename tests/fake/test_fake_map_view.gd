@@ -99,6 +99,34 @@ func test_somebody_leaves_and_an_army_is_beaten_again() -> void:
 	assert_false(shown.records("spawns")[0].flag("up"))
 
 
+## Nobody has read a base since the march arrived.
+func test_whoever_looks_at_the_map_first_sees_who_was_there() -> void:
+	server.set_units("guard", 4)
+	await client.marches.send_to_spawn("den", {"guard": 4})
+	server.skip(3)
+	assert_false(await _is_there("den"))
+
+
+## The march had beaten the army before, so it won all the same.
+func test_a_call_comes_after_what_has_happened_by_then() -> void:
+	server.set_units("guard", 4)
+	await client.marches.send_to_spawn("den", {"guard": 4})
+	server.skip(3)
+	server.beat_spawn("den", 1)
+	server.skip(1)
+	assert_true(await _is_there("den"))
+	client.notification(NOTIFICATION_APPLICATION_RESUMED)
+	assert_eq(finished(), ["den won"])
+
+
+func _is_there(spawn_id: String) -> bool:
+	for spawn: JsonRecord in JsonRecord.of((await _show(AREA)).body, "", []).records("spawns"):
+		if spawn.text("id") == spawn_id:
+			return spawn.flag("up")
+
+	return false
+
+
 func _show(area: String, world_id: String = server._map.world_id) -> FourXConnection.Answer:
 	var request := RequestScript.read("/map?worldId=%s&%s" % [world_id.uri_encode(), area])
 	request.token = line.sent[-1].token

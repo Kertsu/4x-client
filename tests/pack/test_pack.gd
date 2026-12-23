@@ -135,7 +135,8 @@ func test_finds_the_levels_of_research() -> void:
 
 func test_has_one_queue_of_each_kind_unless_it_says_otherwise() -> void:
 	var pack := Pack.new(PackInMemory.new(GOOD))
-	assert_eq(pack.grants, {"buildQueues": 1, "trainingQueues": 1, "researchQueues": 1})
+	var defaults := {"marches": 1, "buildQueues": 1, "trainingQueues": 1, "researchQueues": 1}
+	assert_eq(pack.grants, defaults)
 
 	var kinds := GOOD.merged({"base": {"grants": {"buildQueues": 3, "researchQueues": 2}}})
 	pack = Pack.new(PackInMemory.new(kinds))
@@ -214,18 +215,20 @@ func test_has_the_map_of_the_engine_unless_it_brings_one() -> void:
 
 func test_knows_what_is_on_the_map() -> void:
 	var spawn := {"id": "den", "encounterId": "wolves", "level": 2, "x": 3, "y": 4}
+	spawn["respawnSeconds"] = 90
 	var node := {"id": "meadow", "resource": "food", "amount": 7.5, "x": 5, "y": 6}
 	var layout := {
 		"width": 20,
 		"height": 30,
 		"baseSize": 3,
+		"secondsPerTile": 2.5,
 		"maxViewportArea": 400,
 		"spawns": [spawn],
 		"nodes": [node, node.merged({"id": "field", "level": 4}, true)],
 	}
 	var levels := [
 		{"army": {"guard": 1}},
-		{"army": {"guard": 5}, "reward": {"food": 2.5}, "items": {"key": 1}},
+		{"army": {"guard": 5}, "reward": {"food": 2.5}, "items": {"key": 1}, "rallyOnly": true},
 	]
 	var kinds := GOOD.merged({"map": layout, "encounters": [{"id": "wolves", "levels": levels}]})
 	var pack := Pack.new(PackInMemory.new(kinds))
@@ -233,8 +236,10 @@ func test_knows_what_is_on_the_map() -> void:
 	assert_eq(pack.problems, [])
 	assert_eq(pack.map.size, Vector2i(20, 30))
 	assert_eq(pack.map.base_size, 3)
+	assert_eq(pack.map.seconds_per_tile, 2.5)
 	assert_eq(pack.map.most_tiles_at_once, 400)
 	assert_eq(pack.map.spawns["den"].tile, Vector2i(3, 4))
+	assert_eq(pack.map.spawns["den"].respawn_seconds, 90)
 	assert_eq(pack.map.nodes["meadow"].tile, Vector2i(5, 6))
 	assert_eq(pack.map.nodes["meadow"].amount, 7.5)
 	assert_eq(pack.map.nodes["meadow"].level, 1)
@@ -245,12 +250,19 @@ func test_knows_what_is_on_the_map() -> void:
 	assert_eq(wolves.find_level(2).army, {"guard": 5})
 	assert_eq(wolves.find_level(2).reward.resources, {"food": 2})
 	assert_eq(wolves.find_level(2).reward.items, {"key": 1})
+	assert_eq(wolves.find_level(2).exact_amounts, {"food": 2.5})
+	assert_false(wolves.find_level(1).is_rally_only)
+	assert_true(wolves.find_level(2).is_rally_only)
+	assert_eq(pack.find_army_at("den"), wolves.find_level(2))
+	assert_null(pack.find_army_at("nowhere"))
 	assert_null(wolves.find_level(0))
 	assert_null(wolves.find_level(3))
 
 
 func test_says_what_is_wrong_with_a_map() -> void:
-	var problems := Pack.new(PackInMemory.new(GOOD.merged({"map": {"width": 9}}))).problems
+	var problems := (
+		Pack.new(PackInMemory.new(GOOD.merged({"map": {"width": 9, "secondsPerTile": 1}}))).problems
+	)
 	assert_eq(problems, ["map.height should be a number"])
 
 
@@ -318,6 +330,7 @@ func test_has_items_it_can_not_use() -> void:
 		"face": {"type": "unlock", "avatar": "first"},
 		"chest": {"type": "drop", "drop": "common"},
 		"wand": {"type": "magic", "seconds": "forever", "amounts": 3, "queue": null},
+		"throne": {"type": "leader", "modifiers": {"atk": 5}},
 	}
 	var items := _items_with(effects)
 
@@ -331,7 +344,7 @@ func test_has_items_it_can_not_use() -> void:
 func test_knows_what_a_perk_gives_and_for_how_long() -> void:
 	var grants := {"buildQueues": 1, "marches": 2}
 	var kinds := {
-		"banner": {"type": "perk", "seconds": 60, "modifiers": [{"stat": "attack"}]},
+		"banner": {"type": "perk", "seconds": 60, "modifiers": [{"stat": "attack", "percent": 5}]},
 		"builder": {"type": "perk", "seconds": 5, "group": "builders", "grants": grants},
 		"crate": {"type": "resources", "amounts": {"food": 5}},
 	}

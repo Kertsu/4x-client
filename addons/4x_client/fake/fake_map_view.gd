@@ -4,6 +4,7 @@ extends RefCounted
 
 const Answer := preload("../connection/answer.gd")
 const FakeMap := preload("fake_map.gd")
+const FakeSpawns := preload("fake_spawns.gd")
 const IsoTime := preload("../shared/iso_time.gd")
 const NodeDefinition := preload("../pack/node_definition.gd")
 const Pack := preload("../pack/pack.gd")
@@ -22,10 +23,9 @@ const AREA_FIELDS: Dictionary[String, int] = {"x": 0, "y": 0, "width": 1, "heigh
 
 var _pack: Pack
 var _map: FakeMap
+var _spawns: FakeSpawns
 ## By base id, with the fields of the engine's answer.
 var _bases: Dictionary[String, Dictionary] = {}
-## When the beaten armies are back, by the id of their spawn.
-var _back_ms: Dictionary[String, int] = {}
 var _nodes: Dictionary[String, NodeStatus] = {}
 
 
@@ -38,9 +38,10 @@ class NodeStatus:
 	var full_ms := 0
 
 
-func _init(pack: Pack, map: FakeMap) -> void:
+func _init(pack: Pack, map: FakeMap, spawns: FakeSpawns) -> void:
 	_pack = pack
 	_map = map
+	_spawns = spawns
 
 
 ## `name` is the engine's own when it is empty.
@@ -68,9 +69,10 @@ func set_profile(
 	profile["allianceTag"] = _or_null(alliance_tag)
 
 
-func beat_spawn(spawn_id: String, back_ms: int) -> void:
+func beat_spawn(spawn_id: String, back_ms: int, now_ms: int) -> void:
 	if _knows(spawn_id, _pack.map.spawns):
-		_back_ms[spawn_id] = back_ms
+		_spawns.settle_to(now_ms)
+		_spawns.beat(spawn_id, back_ms)
 
 
 func set_node(node_id: String, left: float, occupied_by: String) -> void:
@@ -116,6 +118,7 @@ func answer(query: String, now_ms: int) -> Answer:
 	if fields.get("worldId") != _map.world_id:
 		return _refuse(NOT_FOUND, "UNKNOWN_WORLD")
 
+	_spawns.settle_to(now_ms)
 	return Answer.of(FOUND, JSON.stringify(_to_view(area, now_ms)))
 
 
@@ -157,7 +160,7 @@ func _tiles_of(base: Dictionary) -> Rect2i:
 
 
 func _spawn_to_view(spawn: SpawnDefinition, now_ms: int) -> Dictionary:
-	var back_ms: int = _back_ms.get(spawn.id, 0)
+	var back_ms := _spawns.back_ms_of(spawn.id)
 	return {
 		"id": spawn.id,
 		"encounterId": spawn.encounter_id,
