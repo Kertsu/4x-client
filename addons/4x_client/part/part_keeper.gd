@@ -109,6 +109,13 @@ func outdate() -> void:
 		answer.outdate()
 
 
+## The same for an order of another part, which leaves alone what no order changes.
+func outdate_for_order() -> void:
+	for answer: KeptAnswer in _answers:
+		if answer.follows_orders:
+			answer.outdate()
+
+
 ## Whether the player is in and the server has given every answer the part needs. It asks for those.
 func is_known() -> bool:
 	var unknown := _answers.filter(func(answer: KeptAnswer) -> bool: return answer.ask() == null)
@@ -123,11 +130,22 @@ func seconds_until(moment_ms: int) -> float:
 	return maxi(0, moment_ms - _base.now_ms()) / MS_PER_SECOND if _base else 0.0
 
 
-## Gives an order: a POST to `path`, or a PATCH to change what is there. `path` is under the base,
-## or a whole address when it starts with a `/`. `key` is empty for an order that the engine takes
-## without one. When the server has decided, the part and the base are read again before this gives
-## the server's answer. If the connection fails right then, it gives the answer after half a minute
-## without them.
+## Reads something once that isn't kept, for somebody who waits for it. `address` is a whole one, so
+## it starts with a `/`.
+func look_up(address: String) -> Answer:
+	if not _base:
+		return Answer.refusal(FourXResult.NOT_SIGNED_IN)
+
+	var request := Request.read(address)
+	request.is_awaited = true
+	return await _courier.deliver(request)
+
+
+## Gives an order: a POST to `path`, a PATCH to change what is there, or a DELETE to take it back.
+## `path` is under the base, or a whole address when it starts with a `/`. `key` is empty for an
+## order that the engine takes without one. When the server has decided, the part and the base are
+## read again before this gives the server's answer. If the connection fails right then, it gives
+## the answer after half a minute without them.
 func give_order(
 	path: String, body: Variant = null, method: String = Request.POST, key: String = Uuid.random()
 ) -> Answer:
@@ -144,8 +162,9 @@ func give_order(
 
 	var readers: Array[Reader] = []
 	for kept: KeptAnswer in _answers:
-		kept.read_again()
-		readers.append(kept.reader)
+		if kept.follows_orders:
+			kept.read_again()
+			readers.append(kept.reader)
 	base.read_again()
 	readers.append(base.reader)
 	if answer.is_final():

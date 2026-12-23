@@ -136,6 +136,64 @@ func test_says_what_it_can_not_do() -> void:
 	assert_null(server._alliances.find_of(bob))
 
 
+func test_a_request_goes_with_joining_and_with_the_alliance() -> void:
+	_play_with({})
+	var hall := alliances.found("a", "The Hall", "", NOW_MS)
+	var other := alliances.found("b", "Other", "", NOW_MS)
+	alliances.ask("c", hall.id, NOW_MS)
+	alliances.join(other, "c", NOW_MS)
+	assert_eq(alliances.requests_to_view(hall), {"requests": []})
+
+	alliances.leave("c", NOW_MS)
+	alliances.ask("c", hall.id, NOW_MS)
+	alliances.leave("a", NOW_MS)
+	assert_eq(alliances.to_view("c"), {"alliance": null, "request": null})
+
+
+## The engine keeps ids as ids and not as texts.
+func test_capital_letters_make_no_difference_in_an_id() -> void:
+	var ada := server.add_player("Ada")
+	await client.sign_in()
+	await client.alliance.found("The Hall", "HALL")
+	var hall := client.alliance.mine().id
+	assert_true((await client.alliance.look_up(hall.to_upper())).ok)
+	server._alliances.ask(ada, hall.to_upper(), 0)
+	assert_true((await client.alliance.approve(ada.to_upper())).ok)
+
+	assert_eq([client.alliance.mine().id, client.alliance.is_ally(ada)], [hall, true])
+
+
+func test_lists_requests_of_one_moment_by_their_id() -> void:
+	_play_with({})
+	var hall := alliances.found("a", "The Hall", "", NOW_MS)
+	alliances.ask("c", hall.id, NOW_MS)
+	alliances.ask("b", hall.id, NOW_MS)
+	var entries: Array = alliances.requests_to_view(hall)["requests"]
+
+	assert_eq(entries.map(func(entry: Dictionary) -> String: return entry["baseId"]), ["b", "c"])
+
+
+func test_lets_somebody_ask() -> void:
+	var ada := server.add_player("Ada")
+	await client.sign_in()
+	await client.alliance.found("The Hall", "HALL")
+	client.alliance.requests()
+	clock.advance(0)
+	line.has_doorbell = true
+	server.add_join_request(ada, client.alliance.mine().id)
+	client.alliance.requests()
+	clock.advance(0)
+	assert_eq(client.alliance.requests().size(), 1, "it hears at once")
+
+	server.add_join_request("nobody", client.alliance.mine().id)
+	assert_push_error("The fake server has no base nobody.")
+	server.add_join_request(ada, "nowhere")
+	assert_push_error("The fake server has no alliance nowhere.")
+	server.set_alliance(ada, client.alliance.mine().id)
+	server.add_join_request(ada, client.alliance.mine().id)
+	assert_push_error("The base %s is in an alliance." % ada)
+
+
 func _play_with(settings: Dictionary, banned: Array[String] = []) -> void:
 	var pack := Pack.new(_pack_with(settings, banned))
 	assert_eq(pack.problems, [])

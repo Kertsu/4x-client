@@ -1,9 +1,11 @@
 extends RefCounted
-## The alliances on the fake server, by the engine's rules. There are no ranks and no requests yet.
+## The alliances on the fake server, by the engine's rules. There are no ranks yet.
 
 const FakeAlliance := preload("fake_alliance.gd")
+const FakeJoinRequests := preload("fake_join_requests.gd")
 const FakeProfiles := preload("fake_profiles.gd")
 const FoundingRules := preload("../alliance/founding_rules.gd")
+const JoiningRules := preload("../alliance/joining_rules.gd")
 const Pack := preload("../pack/pack.gd")
 const RenameRules := preload("../rename/rename_rules.gd")
 
@@ -12,6 +14,7 @@ const MS_PER_SECOND := 1000
 var _pack: Pack
 var _profiles: FakeProfiles
 var _alliances: Array[FakeAlliance] = []
+var _requests := FakeJoinRequests.new()
 ## When each base left an alliance last, by its id.
 var _left_ms: Dictionary[String, int] = {}
 
@@ -29,10 +32,10 @@ func find_of(base_id: String) -> FakeAlliance:
 	return null
 
 
-## Null when there is none with this id.
+## Null when there is none with this id. Capital letters make no difference.
 func find(alliance_id: String) -> FakeAlliance:
 	for alliance: FakeAlliance in _alliances:
-		if alliance.id == alliance_id:
+		if alliance.id == alliance_id.to_lower():
 			return alliance
 	return null
 
@@ -41,9 +44,7 @@ func find(alliance_id: String) -> FakeAlliance:
 ## none.
 func problem(base_id: String, name: String, tag: String, now_ms: int) -> String:
 	var is_member := find_of(base_id) != null
-	var wait_ends_ms := FoundingRules.NO_WAIT_MS
-	if base_id in _left_ms:
-		wait_ends_ms = _left_ms[base_id] + _pack.alliance.wait_seconds * MS_PER_SECOND
+	var wait_ends_ms := _wait_ends_ms(base_id)
 	return _first_problem(
 		FoundingRules.missing(_pack, is_member, wait_ends_ms, name, tag, now_ms), name, tag
 	)
@@ -68,11 +69,62 @@ func found(base_id: String, name: String, tag: String, now_ms: int) -> FakeAllia
 
 
 func is_full(alliance: FakeAlliance) -> bool:
-	var most := _pack.alliance.most_members
-	return most != _pack.alliance.NO_LIMIT and alliance.joined_ms.size() >= most
+	return not JoiningRules.missing_for_approving(_pack, alliance.joined_ms.size()).is_empty()
+
+
+## The code that the base is refused with when it asks to join, or empty. There is one world here,
+## so nobody asks in the wrong one.
+func problem_with_asking(base_id: String, alliance_id: String, now_ms: int) -> String:
+	if not FakeJoinRequests.is_id(alliance_id):
+		return "BAD_REQUEST"
+	if not find(alliance_id):
+		return "UNKNOWN_ALLIANCE"
+	var missing := JoiningRules.missing(find_of(base_id) != null, _wait_ends_ms(base_id), now_ms)
+	return missing[0].reason if not missing.is_empty() else ""
+
+
+## Gives the engine's answer.
+func ask(base_id: String, alliance_id: String, now_ms: int) -> Dictionary:
+	_requests.add(base_id, find(alliance_id).id, now_ms)
+	return _requests.to_view(base_id)
+
+
+## Whether there was a request to take back.
+func take_back(base_id: String) -> bool:
+	return _requests.remove(base_id)
+
+
+## The code that the base is refused with when it lets `asking_id` in or turns them away, or empty.
+func problem_with_deciding(base_id: String, asking_id: String, is_approved: bool) -> String:
+	if not FakeJoinRequests.is_id(asking_id):
+		return "BAD_REQUEST"
+	var alliance := find_of(base_id)
+	if not alliance:
+		return "NOT_IN_ALLIANCE"
+	if alliance.leader_id != base_id:
+		return "NOT_PERMITTED"
+	if not _requests.has(asking_id.to_lower(), alliance.id):
+		return "UNKNOWN_REQUEST"
+	return "ALLIANCE_FULL" if is_approved and is_full(alliance) else ""
+
+
+## Lets `asking_id` in, or turns them away. Gives the engine's answer.
+func decide(base_id: String, asking_id: String, is_approved: bool, now_ms: int) -> Dictionary:
+	var alliance := find_of(base_id)
+	if is_approved:
+		join(alliance, asking_id.to_lower(), now_ms)
+		return alliance_to_view(alliance)
+
+	_requests.remove(asking_id.to_lower())
+	return requests_to_view(alliance)
+
+
+func requests_to_view(alliance: FakeAlliance) -> Dictionary:
+	return _requests.list_to_view(alliance.id)
 
 
 func join(alliance: FakeAlliance, base_id: String, now_ms: int) -> void:
+	_requests.remove(base_id)
 	alliance.joined_ms[base_id] = now_ms
 	_profiles.set_alliance(base_id, alliance)
 
@@ -87,6 +139,7 @@ func leave(base_id: String, now_ms: int) -> void:
 
 	if alliance.joined_ms.is_empty():
 		_alliances.erase(alliance)
+		_requests.remove_all_to(alliance.id)
 	elif alliance.leader_id == base_id:
 		alliance.leader_id = alliance.joined_ms.keys()[0]
 
@@ -94,7 +147,7 @@ func leave(base_id: String, now_ms: int) -> void:
 ## The engine's answer about a base, with the fields it has.
 func to_view(base_id: String) -> Dictionary:
 	var alliance := find_of(base_id)
-	var view := {"alliance": null, "request": null}
+	var view := {"alliance": null, "request": _requests.to_view(base_id)}
 	if alliance:
 		view["alliance"] = alliance_to_view(alliance)
 	return view
@@ -102,6 +155,12 @@ func to_view(base_id: String) -> Dictionary:
 
 func alliance_to_view(alliance: FakeAlliance) -> Dictionary:
 	return alliance.to_view(_profiles.to_view)
+
+
+func _wait_ends_ms(base_id: String) -> int:
+	if base_id not in _left_ms:
+		return FoundingRules.NO_WAIT_MS
+	return _left_ms[base_id] + _pack.alliance.wait_seconds * MS_PER_SECOND
 
 
 ## In the engine's order: what is wrong with a text, whether it is banned, and at the end whether

@@ -57,6 +57,16 @@ func test_takes_something_back_and_hears_that_it_is_done() -> void:
 	assert_true(answer.is_final())
 
 
+func test_takes_something_back_only_once() -> void:
+	server.set_answer("200 OK", "{}")
+	await connection.send(Request.action("/bases/b/thing", null, "a key", Request.DELETE))
+
+	assert_string_starts_with(server.received[0], "DELETE /bases/b/thing HTTP/1.1\r\n")
+	assert_string_contains(server.received[0], "\r\nIdempotency-Key: a key\r\n")
+	assert_false(server.received[0].contains("Content-Type"))
+	assert_string_ends_with(server.received[0], "\r\n\r\n")
+
+
 func test_sends_a_read_without_key_or_body() -> void:
 	server.set_answer("200 OK", "{}")
 	await connection.send(Request.read("/bases/b"))

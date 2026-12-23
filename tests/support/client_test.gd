@@ -5,7 +5,7 @@ var server: FourXFakeServer
 
 
 func start_server() -> FourXConnection:
-	server = FourXFakeServer.new(FourXPackFolder.new(PACK_FOLDER), clock)
+	server = FourXFakeServer.new(FourXPackFolder.new(pack_folder()), clock)
 	return server
 
 

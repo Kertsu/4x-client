@@ -35,6 +35,11 @@ func before_each() -> void:
 @abstract func start_server() -> FourXConnection
 
 
+## The content pack that everybody plays with.
+func pack_folder() -> String:
+	return PACK_FOLDER
+
+
 ## A client like after a restart of the game: it has only what was stored.
 func make_client() -> FourXClient:
 	return _make_client(line, sessions, news, ended)
@@ -77,7 +82,7 @@ func reasons(missing: Array[FourXMissing]) -> Array[String]:
 func _make_client(
 	own_line: Line, stored: SessionMemory, told: Array[String], reasons_told: Array[String]
 ) -> FourXClient:
-	var made := FourXClient.new(own_line, FourXPackFolder.new(PACK_FOLDER), stored, clock)
+	var made := FourXClient.new(own_line, FourXPackFolder.new(pack_folder()), stored, clock)
 	add_child_autofree(made)
 	made.base_changed.connect(_note.bind("changed", told))
 	made.connection_lost.connect(_note.bind("lost", told))

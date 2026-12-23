@@ -8,10 +8,15 @@ const Membership := preload("membership.gd")
 ## every member, so it isn't read as often as the map.
 const LIFE_MS := 30_000
 
+## The same while the player waits to be let in. They look out for that, and the answer is short.
+const LIFE_WHILE_WAITING_MS := 10_000
+
 ## Null for a player in none.
 var alliance: FourXAlliance
 ## The bases of the other members, to find one at once.
 var ally_ids: Dictionary[String, bool] = {}
+## The alliance the player has asked to join. Empty for none.
+var asked_id := ""
 
 
 ## `at_ms` is when the server said so. `own_id` is the player's base.
@@ -23,4 +28,17 @@ static func of(answer: JsonRecord, at_ms: int, own_id: String) -> Membership:
 		for member: FourXAllianceMember in membership.alliance.members:
 			if not member.is_own:
 				membership.ally_ids[member.base_id] = true
+	elif answer.has("request"):
+		membership.asked_id = answer.record("request").text("allianceId")
+		membership.old_from_ms = at_ms + LIFE_WHILE_WAITING_MS
 	return membership
+
+
+## Empty for a player in none.
+func alliance_id() -> String:
+	return alliance.id if alliance else ""
+
+
+## Whether the player has the same alliance and the same allies in `other`.
+func has_same_people_as(other: Membership) -> bool:
+	return alliance_id() == other.alliance_id() and ally_ids == other.ally_ids

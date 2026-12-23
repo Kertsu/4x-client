@@ -27,6 +27,9 @@ const LONGEST_RETRY_DELAY_SECONDS := 60.0
 ## Null until the first sign-in.
 var reader: Reader
 
+## Whether orders change it. Then it is read again before one of them gives its result.
+var follows_orders := true
+
 var _courier: Courier
 var _clock: Clock
 var _path: String

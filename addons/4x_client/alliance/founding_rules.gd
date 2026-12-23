@@ -1,10 +1,9 @@
 extends RefCounted
 ## When a player can found an alliance, as the engine's `createAlliance` decides it.
 
+const JoiningRules := preload("joining_rules.gd")
 const Pack := preload("../pack/pack.gd")
 const RenameRules := preload("../rename/rename_rules.gd")
-
-const MS_PER_SECOND := 1000.0
 
 ## For a player who doesn't have to wait.
 const NO_WAIT_MS := 0
@@ -30,12 +29,7 @@ static func missing(
 		if text.length() > LONGEST_TEXT:
 			entries.append(FourXMissing.new("BAD_REQUEST", text, text.length(), LONGEST_TEXT))
 
-	if is_member:
-		entries.append(FourXMissing.new("ALREADY_IN_ALLIANCE"))
-	elif wait_ends_ms > now_ms:
-		var seconds := ceili((wait_ends_ms - now_ms) / MS_PER_SECOND)
-		entries.append(FourXMissing.new("ALLIANCE_COOLDOWN", "", seconds))
-
+	entries.append_array(JoiningRules.missing(is_member, wait_ends_ms, now_ms))
 	if not RenameRules.trimmed(name):
 		entries.append(FourXMissing.new("INVALID_NAME", "", 0, 1))
 	entries.append_array(_faults_of_tag(pack, tag))

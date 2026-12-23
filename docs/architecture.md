@@ -24,7 +24,7 @@
 | `event/`                              | The timed events, a part                                | `shared`, `pack`, `base`, `part`, `order`    |
 | `report/`                             | The inbox: what happened to the base, a part            | `shared`, `base`, `part`                     |
 | `profile/`                            | How others see the player, a part                       | `rename`, `order`, `vip`, and all that `map` uses |
-| `alliance/`                           | The rules for founding, and the alliance, a part        | `shared`, `connection`, `pack`, `part`, `order`, `rename` |
+| `alliance/`                           | The rules for founding and joining, and the alliance, a part | `shared`, `time`, `connection`, `pack`, `part`, `order`, `rename`, `profile` |
 | `account/`                            | The account and deleting it, a part                     | `shared`, `connection`, `part`               |
 | `session/`                            | Signing in, and remembering the player                  | `shared`, `connection`                       |
 | `fake/`                               | The fake server                                         | all of the above but `session` and the parts |
@@ -57,6 +57,8 @@ These choices carry the rest, and each is easy to undo by accident:
 - **What an item unlocks is known without a read.** The item names it, and it is for good. `profile/wardrobe.gd` adds it to what the server said before. So `use_item()` gives its result with it, and other orders on the base don't make the profile old.
 - **A change of the profile makes the whole map old.** The map shows the player's own name too. Its pieces hold for 10 seconds, which is long for somebody who has just changed it. Only what is on the screen is read again.
 - **A new name or picture makes the alliance old,** and founding or leaving one makes the map old. Each shows something that the other order changes.
+- **Who asks to join is read only for a screen that shows it.** Its list has ids alone, so `alliance/join_requests.gd` also reads the profile of each, one at a time, and keeps it for as long as they are on the list. What the map or the members say of a base isn't used: most of those who ask stand where nobody has looked.
+- **The alliance looks for who came and went.** Being let in or put out is no order of the player's, so it compares every answer with the one before, and makes the map old when they differ.
 - **Amounts arrive rounded down.** So a store counts as full, or empty, up to one unit late rather than early, when the server surely agrees.
 
 ## What can be replaced
@@ -146,4 +148,4 @@ A part that keeps no answer because the base says it all, such as the marches, s
 
 A part can keep an answer that something in the base makes old, but not all of its answers. The map does that for the piece a march of the player has reached: it looks at the marches when somebody asks, and once the server says that one has arrived, it calls `outdate()` on that one answer.
 
-What no part has needed yet isn't there: reading only some answers after an order. Today it is all of the part's.
+An order reads all answers of its part again. One that no order changes sets `follows_orders` to false, like the profiles of those who ask to join an alliance. For an order of another part, `outdate_for_order()` leaves the same ones alone. Something to show once, such as an alliance by its id, isn't kept: `look_up()` on the keeper asks for it and gives the answer.

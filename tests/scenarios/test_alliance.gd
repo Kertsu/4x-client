@@ -143,7 +143,7 @@ func test_the_next_member_leads_when_the_leader_leaves() -> void:
 	await other.client.sign_in()
 	await client.alliance.found("The Hall", "HALL")
 	await pass_time(5)
-	await let_into_alliance(other, client, line)
+	await let_into_alliance(other, client)
 	await pass_time(30)
 	await _look()
 	var founder := client.alliance.mine().members[0]

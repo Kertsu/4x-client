@@ -1,0 +1,1 @@
+{ "allianceTag": { "minLength": 2, "maxLength": 4 }, "allianceSize": 2, "allianceCooldownSeconds": 20 }

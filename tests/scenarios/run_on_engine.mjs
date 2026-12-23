@@ -10,8 +10,9 @@
 //   - POST /state { nowMs, isBusy }: the engine lives at the moment `nowMs` from then on. While
 //     `isBusy`, its database is locked, so that it runs into its own limit and answers that it is
 //     busy.
-//   - POST /world: opens a new world. Every base that is founded from then on is in it. No event
-//     from before is left, because events are the same in every world.
+//   - POST /world { packFolder }: opens a new world that plays with the content pack in this folder.
+//     Every base that is founded from then on is in it. No event from before is left, because events
+//     are the same in every world.
 //   - POST /maintenance: runs the maintenance of the engine, which deletes the accounts whose day has
 //     come.
 //   - POST /event { templateId, startsAt, endsAt }: lets an event of the pack run. Without `endsAt`
@@ -41,25 +42,66 @@ const { createApp } = await import(pathToFileURL(join(engine, "modules/bootstrap
 const { Client } = createRequire(join(engine, "modules/persistence/package.json"))("pg");
 
 let now = new Date();
-const app = await createApp({
-    databaseUrl,
-    contentPackDir: PACK_FOLDER,
-    authSecret: "only for tests",
-    adminToken: ADMIN_TOKEN,
-    maintenanceToken: MAINTENANCE_TOKEN,
-    clock: { now: () => now },
-    databaseLimits: { lockMs: LOCK_MS },
-    // Every scenario is a new player from the same address, and time stands still between requests.
-    authRequestsPerMinutePerIp: 0,
-    authNewAccountsPerHourPerIp: 0,
-    rateLimitWritesPerSecond: 0,
-    rateLimitReadsPerSecond: 0,
-});
-const engineUrl = await app.listen({ host: LOCALHOST, port: 0 });
-
-const locker = new Client({ connectionString: databaseUrl });
-await locker.connect();
 let isLocked = false;
+
+// The databases, by the folder of the pack that is played there. An engine takes no other pack for
+// the same one.
+const databases = new Map();
+// The engine that runs, and a connection to its database.
+let packFolder = PACK_FOLDER;
+let { app, locker } = await startEngine(0);
+const engineUrl = `http://${LOCALHOST}:${app.server.address().port}`;
+
+// With the pack in `packFolder`, at `port` or at any free one for 0.
+async function startEngine(port) {
+    if (!databases.has(packFolder)) {
+        databases.set(packFolder, await createDatabase(`pack_${databases.size}`));
+    }
+    const url = databases.get(packFolder);
+    const app = await createApp({
+        databaseUrl: url,
+        contentPackDir: packFolder,
+        authSecret: "only for tests",
+        adminToken: ADMIN_TOKEN,
+        maintenanceToken: MAINTENANCE_TOKEN,
+        clock: { now: () => now },
+        databaseLimits: { lockMs: LOCK_MS },
+        // Every scenario is a new player from the same address, and time stands still between
+        // requests.
+        authRequestsPerMinutePerIp: 0,
+        authNewAccountsPerHourPerIp: 0,
+        rateLimitWritesPerSecond: 0,
+        rateLimitReadsPerSecond: 0,
+    });
+    await app.listen({ host: LOCALHOST, port });
+    const locker = new Client({ connectionString: url });
+    await locker.connect();
+    return { app, locker };
+}
+
+async function createDatabase(name) {
+    const client = new Client({ connectionString: databaseUrl });
+    await client.connect();
+    await client.query(`create database ${name}`);
+    await client.end();
+
+    const url = new URL(databaseUrl);
+    url.pathname = name;
+    return url.href;
+}
+
+async function changePack(folder) {
+    if (folder === packFolder) {
+        return;
+    }
+
+    const { port } = app.server.address();
+    await locker.end();
+    await app.close();
+    packFolder = folder;
+    isLocked = false;
+    ({ app, locker } = await startEngine(port));
+}
 
 async function setState({ nowMs, isBusy }) {
     now = new Date(nowMs);
@@ -115,6 +157,7 @@ let isPlayed = false;
 
 const control = createServer(async (request, response) => {
     if (request.url === "/world") {
+        await changePack((await json(request)).packFolder);
         await openWorld();
         isPlayed = true;
     } else if (request.url === "/maintenance") {

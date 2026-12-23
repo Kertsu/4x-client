@@ -1,39 +1,65 @@
 class_name FourXAlliances
 extends FourXPart
-## The alliance the player is in, founding one and leaving it. It is [member FourXClient.alliance].
+## The alliance the player is in, founding, joining and leaving one, and letting others in. It is
+## [member FourXClient.alliance].
 ##
 ## The members of an alliance don't fight each other. Every player is in one at most.
 ##
 ## Other players come, go and change how they look, and nobody tells the client. So while somebody
 ## asks, it reads the alliance again every half a minute, and [signal FourXPart.changed] tells when
-## it has.
+## it has. While the player waits to be let in, that is every ten seconds, and so it is for
+## [method requests].
 ##
 ## After every order here, this part and the base are up to date when the result comes, and the map
 ## is read again as soon as somebody asks for it. Only if the connection fails right after the order
 ## ran, its result comes half a minute later without that.
 
 const Answer := preload("../connection/answer.gd")
+const Clock := preload("../time/clock.gd")
 const FoundingRules := preload("founding_rules.gd")
+const JoiningRules := preload("joining_rules.gd")
+const JoinRequests := preload("join_requests.gd")
 const JsonRecord := preload("../shared/json_record.gd")
 const KeptAnswer := preload("../part/kept_answer.gd")
 const Membership := preload("membership.gd")
 const Pack := preload("../pack/pack.gd")
+const Request := preload("../connection/request.gd")
 
 const PATH := "alliance"
+## Under no base, because every player can see it.
+const LOOKUP_PATH := "/alliances/%s"
+## The most characters that the engine takes in place of an id in an address. For more it has
+## another refusal than for everything else that is no id.
+const LONGEST_ID_IN_PATH := 100
 
 const MS_PER_SECOND := 1000
 
 var _pack: Pack
 var _kept: KeptAnswer
+var _requests: JoinRequests
+## What the server said before the last time. Null until then.
+var _before: Membership
+## To call when somebody has come or gone, because the map shows who is in which alliance.
+var _outdate_map: Callable
 ## When the player can be in another alliance, as far as the client knows.
 var _wait_ends_ms := FoundingRules.NO_WAIT_MS
 
 
-func _init(keeper: PartKeeper, pack: Pack) -> void:
+func _init(keeper: PartKeeper, pack: Pack, clock: Clock, outdate_map: Callable) -> void:
 	super(keeper)
 	_pack = pack
+	_outdate_map = outdate_map
 	_kept = keeper.keep(PATH, _to_membership)
-	keeper.stopped.connect(_forget_wait)
+	_kept.taken.connect(_on_taken)
+	_requests = JoinRequests.new(keeper, clock)
+	_requests.found_nobody_in.connect(_kept.outdate)
+	keeper.stopped.connect(_forget_player)
+
+
+## False until the server has answered once since [method FourXClient.sign_in]. It isn't about
+## [method requests], which are read only when somebody asks for them.
+func is_known() -> bool:
+	return _kept.ask() != null
 
 
 ## The player's alliance. Null for a player in none, and until [method FourXPart.is_known].
@@ -116,8 +142,143 @@ func leave() -> FourXResult:
 	return _result_of(answer)
 
 
-func _forget_wait() -> void:
+## Shows any alliance of the server, by its id. A player gets that from somebody who is in it, from
+## [member FourXAlliance.id]. The answer is from this moment and isn't kept, so call this once and
+## not for every frame.
+##
+## Refusals, besides [constant FourXResult.NO_ANSWER], [constant FourXResult.NOT_SIGNED_IN] and
+## [code]SERVER_BUSY[/code]:
+## [br]- [code]UNKNOWN_ALLIANCE[/code]: there is none with this id, or not any more.
+## [br]- [code]BAD_REQUEST[/code]: this isn't an id, for example because a part is missing or there
+## is a space at an end.
+func look_up(alliance_id: String) -> FourXAllianceLookup:
+	var base := _keeper.find_base()
+	var id := alliance_id.uri_encode()
+	var answer := Answer.refusal("BAD_REQUEST")
+	if not base or id.length() <= LONGEST_ID_IN_PATH:
+		answer = await _keeper.look_up(LOOKUP_PATH % id)
+	var lookup := FourXAllianceLookup.new()
+	if not answer.is_ok():
+		lookup.reason = answer.code()
+		lookup.message = answer.message()
+		return lookup
+
+	var problems: Array[String] = []
+	var alliance := FourXAlliance.of(JsonRecord.of(answer.body, "", problems), base.id)
+	if not problems.is_empty():
+		lookup.reason = FourXResult.ANSWER_UNREADABLE
+		lookup.message = problems[0]
+		return lookup
+
+	lookup.ok = true
+	lookup.alliance = alliance
+	return lookup
+
+
+## The id of the alliance that the player has asked to join and that hasn't decided yet. Empty for
+## none, and until [method FourXPart.is_known].
+##
+## When it is empty all of a sudden, [method mine] says why: it is there for a player who was let
+## in. Otherwise they were turned away, or the alliance is gone, which [method look_up] can tell.
+func asked() -> String:
+	return _membership().asked_id
+
+
+## What stands in the way of asking to join an alliance, as far as the client can tell. Empty when
+## it sees nothing. It is [code]ALREADY_IN_ALLIANCE[/code] or [code]ALLIANCE_COOLDOWN[/code], and
+## the client knows about the wait what it knows in [method missing_for_founding].
+func missing_for_asking() -> Array[FourXMissing]:
+	if not _keeper.find_base():
+		return [FourXMissing.new(FourXResult.NOT_SIGNED_IN)]
+
+	return JoiningRules.missing(mine() != null, _wait_ends_ms, _keeper.now_ms())
+
+
+## Asks to join an alliance. The player is in as soon as somebody there approves. A player waits for
+## one alliance at most, so this takes back what they asked before. Asking the same one again puts
+## them at the end of its list.
+##
+## Refusals, besides those of every order (see [method FourXClient.upgrade]). What the player asked
+## before stays then:
+## [br]- [code]BAD_REQUEST[/code], [code]UNKNOWN_ALLIANCE[/code]: as in [method look_up].
+## [br]- [code]ALREADY_IN_ALLIANCE[/code]: the player has to leave theirs first.
+## [br]- [code]WRONG_WORLD[/code]: the alliance is in another world.
+## [br]- [code]ALLIANCE_COOLDOWN[/code]: the player was in one too short a time ago.
+func ask_to_join(alliance_id: String) -> FourXResult:
+	return _result_of(await _keeper.give_order(PATH + "/request", {"allianceId": alliance_id}))
+
+
+## Takes back what the player asked with [method ask_to_join].
+##
+## Refusals, besides those of every order (see [method FourXClient.upgrade]):
+## [br]- [code]UNKNOWN_REQUEST[/code]: there is nothing to take back. The player can have been let
+## in or turned away a moment before.
+func cancel_request() -> FourXResult:
+	return _result_of(await _keeper.give_order(PATH + "/request", null, Request.DELETE))
+
+
+## Everybody who asks to join the player's alliance, oldest first. Every member can see them. Empty
+## for a player in none, and until [method are_requests_known]. The names come a moment later, see
+## [member FourXJoinRequest.name].
+##
+## They are read only while somebody asks for them here, so ask while the player looks at them.
+func requests() -> Array[FourXJoinRequest]:
+	return _requests.ask() if mine() else ([] as Array[FourXJoinRequest])
+
+
+## Whether the server has told who asks to join. While it is false, an empty [method requests]
+## doesn't mean that nobody does. It is false for a player in no alliance. Asking this also makes
+## the client read them.
+func are_requests_known() -> bool:
+	return mine() != null and _requests.is_known()
+
+
+## What stands in the way of letting somebody in, as far as the client can tell. Empty when it sees
+## nothing. It is [code]NOT_IN_ALLIANCE[/code] or [code]ALLIANCE_FULL[/code]. Whether the player may
+## decide it, only the server knows, unless they lead the alliance.
+func missing_for_approving() -> Array[FourXMissing]:
+	if not _keeper.find_base():
+		return [FourXMissing.new(FourXResult.NOT_SIGNED_IN)]
+	var alliance := mine()
+	if not alliance:
+		return [FourXMissing.new("NOT_IN_ALLIANCE")]
+
+	return JoiningRules.missing_for_approving(_pack, alliance.members.size())
+
+
+## Lets somebody in who has asked, by [member FourXJoinRequest.base_id]. The leader can do that, and
+## in some games members of a high rank.
+##
+## Refusals, besides those of every order (see [method FourXClient.upgrade]). None of them ends a
+## request:
+## [br]- [code]NOT_IN_ALLIANCE[/code]: the player is in none any more.
+## [br]- [code]NOT_PERMITTED[/code]: the player may not decide this.
+## [br]- [code]UNKNOWN_REQUEST[/code]: it is gone. They took it back, asked another alliance or are
+## in one, or somebody else has decided.
+## [br]- [code]ALLIANCE_FULL[/code]: it has as many members as the game allows.
+## [br]- [code]RANK_FULL[/code]: the rank that new members get has no room.
+func approve(base_id: String) -> FourXResult:
+	return _result_of(await _keeper.give_order(PATH + "/approve", {"baseId": base_id}))
+
+
+## Turns somebody away who has asked. They can ask again. The refusals are those of
+## [method approve], but it doesn't matter whether there is room.
+func reject(base_id: String) -> FourXResult:
+	return _result_of(await _keeper.give_order(PATH + "/reject", {"baseId": base_id}))
+
+
+func _forget_player() -> void:
 	_wait_ends_ms = FoundingRules.NO_WAIT_MS
+	_before = null
+
+
+## The player can have been let in or put out without an order of their own.
+func _on_taken(membership: Membership) -> void:
+	if _before and _before.alliance_id() != membership.alliance_id():
+		_requests.forget()
+	if _before and not _before.has_same_people_as(membership):
+		_outdate_map.call()
+	_before = membership
 
 
 func _to_membership(answer: JsonRecord, at_ms: int) -> Membership:

@@ -66,7 +66,11 @@ func test_founds_an_alliance_and_shows_its_members() -> void:
 
 	assert_string_contains(cards[0]._alliance._shown.text, "(you), recruit, leads it")
 
-	screen._add_member.pressed.emit()
+	await _until(_shows.bind(cards[0], "Nobody asks to join"))
+	screen._add_request.pressed.emit()
+	await _until(_shows.bind(cards[0], "Base-"))
+	await _until(_shows.bind(cards[0], "Let in"))
+	_press(cards[0], "Let in")
 	await _until(func() -> bool: return cards[0]._alliance._shown.text.contains("is a member"))
 	await _until(func() -> bool: return cards[0]._others.text.contains("(ally)"))
 	assert_false(cards[1]._others.text.contains("(ally)"))
@@ -79,6 +83,45 @@ func test_founds_an_alliance_and_shows_its_members() -> void:
 	_press(cards[0], "Leave the alliance")
 	await _until(_shows.bind(cards[0], "In no alliance"))
 	await _until(func() -> bool: return cards[0]._alliance._missing.text.contains("of patience"))
+
+
+func test_the_other_player_asks_and_is_let_in() -> void:
+	_type(cards[0]._alliance._name, "The Hall")
+	_type(cards[0]._alliance._tag, "HALL")
+	_press(cards[0], "Found")
+	await _until(_shows.bind(cards[0], "[HALL] The Hall\nBase-"))
+
+	screen._share_ids.pressed.emit()
+	_press(cards[1], "Look it up")
+	await _until(_shows.bind(cards[1], "[HALL] The Hall\nBase-"))
+	_press(cards[1], "Ask to join")
+	await _until(_shows.bind(cards[1], "Waiting to be let in"))
+	# Each of them would hear of the other within 10 seconds. This is faster.
+	screen._skip.pressed.emit()
+	var is_seen := func() -> bool:
+		return cards[0]._alliance._shown_requests.size() == 1 and _asks(cards[0], ", recruit asks")
+	await _until(is_seen)
+	_press(cards[0], "Turn away")
+	await _until(_shows.bind(cards[0], "Done"))
+	screen._skip.pressed.emit()
+	await _until(_shows.bind(cards[1], "In no alliance"))
+
+	_press(cards[1], "Ask to join")
+	await _until(_shows.bind(cards[1], "Waiting to be let in"))
+	screen._skip.pressed.emit()
+	await _until(is_seen)
+	_press(cards[0], "Let in")
+	await _until(func() -> bool: return cards[0]._alliance._shown.text.contains("is a member"))
+	screen._skip.pressed.emit()
+	await _until(
+		func() -> bool:
+			return cards[1]._alliance._shown.text.contains("(you), recruit, is a member")
+	)
+	await _until(func() -> bool: return cards[1]._others.text.contains("(ally)"))
+
+
+func _asks(card: PlayerCard, text: String) -> bool:
+	return card._alliance._shown_requests[0].contains(text)
 
 
 func _until(is_so: Callable) -> void:

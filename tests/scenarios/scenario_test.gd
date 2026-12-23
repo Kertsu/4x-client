@@ -45,13 +45,13 @@ func before_each() -> void:
 	results = []
 	if _engine:
 		# No scenario sees the players of another one.
-		await _engine.open_world()
+		await _engine.open_world(pack_folder())
 
 
 func after_each() -> void:
 	await until_answered()
 	var scenario: String = gut.get_current_test_object().name
-	var answers := Transcript.lines_of(transcripts)
+	var answers := Transcript.lines_of(transcripts, pack_folder() == PACK_FOLDER)
 	assert_false(answers.is_empty(), "a scenario asks the server something")
 	if _is_recording:
 		_recorded[scenario] = answers
@@ -79,7 +79,7 @@ func start_server() -> FourXConnection:
 		_engine = EngineServer.new(clock)
 		server = _engine
 	else:
-		_fake = FourXFakeServer.new(FourXPackFolder.new(PACK_FOLDER), clock)
+		_fake = FourXFakeServer.new(FourXPackFolder.new(pack_folder()), clock)
 		server = _fake
 	return _new_transcript()
 
@@ -113,26 +113,11 @@ func run_maintenance() -> void:
 		await _engine.run_maintenance()
 
 
-## Lets `joining` into the alliance that `leader` leads. The client can't ask for that yet, so on
-## the engine this sends what it needs past the transcripts.
-func let_into_alliance(joining: OtherPlayer, leader: FourXClient, leader_line: Line) -> void:
-	var alliance_id := leader.alliance.mine().id
+## Lets `joining` into the alliance that `leader` leads.
+func let_into_alliance(joining: OtherPlayer, leader: FourXClient) -> void:
 	var base_id := joining.sessions.find_session("line").base_id
-	if _fake:
-		_fake.set_alliance(base_id, alliance_id)
-		return
-
-	var asking := RequestScript.action(
-		"/bases/%s/alliance/request" % base_id, {"allianceId": alliance_id}
-	)
-	asking.token = joining.line.sent[-1].token
-	assert_true((await _engine.send(asking)).is_ok())
-	var leader_id := leader.alliance.mine().leader_id
-	var approval := RequestScript.action(
-		"/bases/%s/alliance/approve" % leader_id, {"baseId": base_id}
-	)
-	approval.token = leader_line.sent[-1].token
-	assert_true((await _engine.send(approval)).is_ok())
+	assert_true((await joining.client.alliance.ask_to_join(leader.alliance.mine().id)).ok)
+	assert_true((await leader.alliance.approve(base_id)).ok)
 
 
 ## Another player on the same server. Every player has a transcript of their own.

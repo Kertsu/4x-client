@@ -53,6 +53,9 @@ extends RefCounted
 ## [br]- [code]ALREADY_IN_ALLIANCE[/code]: the player has to leave their alliance first.
 ## [br]- [code]ALLIANCE_COOLDOWN[/code]: [member needed] is how many seconds the player still has to
 ## wait for another alliance.
+## [br]- [code]NOT_IN_ALLIANCE[/code]: the player is in none.
+## [br]- [code]ALLIANCE_FULL[/code]: [member needed] is how many members the alliance has and
+## [member available] the most it can have.
 ## [br]- [code]INVALID_TAG[/code]: [member id] is the tag. The numbers are like those of
 ## [code]INVALID_NAME[/code]. In a game without tags, [member available] is 0 and
 ## [member needed] isn't.

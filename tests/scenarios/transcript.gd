@@ -8,6 +8,9 @@ extends FourXConnection
 ## mirror along its diagonal it is the same map. So it is written down as if the first base always
 ## had the place at the top right, by looking in that mirror when it has the other one.
 ##
+## On another map three and more can play. Nobody can say who gets which place there, so those are
+## left out.
+##
 ## It listens to one player. They send one request at a time, so their lines have an order that
 ## every server keeps. Requests of two players can be under way at once, and then nobody can say
 ## whose answer comes first.
@@ -23,6 +26,7 @@ const Pack := preload("res://addons/4x_client/pack/pack.gd")
 const OfferList := preload("res://addons/4x_client/store/offer_list.gd")
 const QuestBoard := preload("res://addons/4x_client/quest/quest_board.gd")
 const ReportList := preload("res://addons/4x_client/report/report_list.gd")
+const RequestList := preload("res://addons/4x_client/alliance/request_list.gd")
 const ShownProfile := preload("res://addons/4x_client/profile/shown_profile.gd")
 const Transcript := preload("transcript.gd")
 const Unlocks := preload("res://addons/4x_client/profile/unlocks.gd")
@@ -31,6 +35,8 @@ const VipStatus := preload("res://addons/4x_client/vip/vip_status.gd")
 const UUID_PATTERN := "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
 const WORLD_PATTERN := '(?:"map_world_id":"|worldId=)([^"&]+)'
 const AREA_PATTERN := "x=(\\d+)&y=(\\d+)&width=(\\d+)&height=(\\d+)"
+## Where a base stands, as `_fields_of` writes it down.
+const PLACE_PATTERN := '"place":\\[[\\d,]+\\]'
 ## The name of a base has the start of its id in it.
 const NAME_PATTERN := "Base-([0-9a-f]+)"
 const SECRET_PATTERN := '"(?:credential|refreshToken)":"([^"]+)"'
@@ -54,15 +60,18 @@ func _init(server: FourXConnection) -> void:
 
 
 ## Everything that `players` were answered: first all of one player, then all of the next. The same
-## id has the same number everywhere.
-static func lines_of(players: Array[Transcript]) -> Array[String]:
+## id has the same number everywhere. `has_places` is true on the map with room for two.
+static func lines_of(players: Array[Transcript], has_places: bool = true) -> Array[String]:
 	var lines: Array[String] = []
 	var ids: Array[String] = []
-	var is_mirrored := _is_mirrored(players)
+	var is_mirrored := has_places and _is_mirrored(players)
 	for index: int in players.size():
 		var speaker := "" if index == 0 else "player %d: " % (index + 1)
 		for exchange: Exchange in players[index]._exchanges:
-			lines.append(speaker + _number_ids(_line_of(exchange, is_mirrored), ids))
+			var line := _line_of(exchange, is_mirrored)
+			if not has_places:
+				line = RegEx.create_from_string(PLACE_PATTERN).sub(line, '"place":"any"', true)
+			lines.append(speaker + _number_ids(line, ids))
 	return lines
 
 
@@ -160,11 +169,18 @@ static func _take(request: Request, content: JsonRecord) -> Object:
 	if request.path.ends_with("/profile/unlocks"):
 		return Unlocks.of(content, 0)
 
-	if request.path.ends_with("/alliance") and request.is_action():
+	if (
+		request.path.begins_with("/alliances/")
+		or request.path.ends_with("/alliance/approve")
+		or (request.path.ends_with("/alliance") and request.is_action())
+	):
 		return FourXAlliance.of(content, "")
 
 	if request.path.ends_with("/alliance") or request.path.ends_with("/alliance/leave"):
 		return Membership.of(content, 0, "")
+
+	if request.path.ends_with("/alliance/requests") or request.path.ends_with("/alliance/reject"):
+		return RequestList.of(content, 0)
 
 	if request.path.begins_with("/map?"):
 		return MapPiece.of(content, content.moment_ms("asOf"), _pack, "")

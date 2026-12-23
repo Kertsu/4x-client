@@ -95,6 +95,11 @@ func find_alliance() -> FourXAlliance:
 	return _client.alliance.mine()
 
 
+## Somebody tells the player the id of an alliance, as in a chat.
+func take_alliance_id(alliance_id: String) -> void:
+	_alliance.take_id(alliance_id)
+
+
 func tell(text: String) -> void:
 	_news.text = text
 
@@ -112,7 +117,9 @@ func _give_motto() -> FourXResult:
 func _order(button: Button, order: Callable) -> void:
 	button.disabled = true
 	var result: FourXResult = await order.call()
-	button.disabled = false
+	# The button of a request goes with it.
+	if is_instance_valid(button):
+		button.disabled = false
 	tell("Done" if result.ok else "Refused: %s" % result.reason)
 	redraw()
 
