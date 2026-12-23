@@ -1,7 +1,8 @@
 class_name FourXAlliances
 extends FourXPart
 ## The alliance the player is in, founding, joining and leaving one, letting others in, leading it,
-## its ranks and titles, and writing to everybody in it. It is [member FourXClient.alliance].
+## its ranks and titles and what they pay, and writing to everybody in it. It is
+## [member FourXClient.alliance].
 ##
 ## The members of an alliance don't fight each other. Every player is in one at most.
 ##
@@ -29,6 +30,7 @@ const Membership := preload("membership.gd")
 const Pack := preload("../pack/pack.gd")
 const RankRules := preload("rank_rules.gd")
 const Request := preload("../connection/request.gd")
+const Rewards := preload("rewards.gd")
 
 const PATH := "alliance"
 ## Under no base, because every player can see it.
@@ -43,6 +45,7 @@ var _pack: Pack
 var _kept: KeptAnswer
 var _requests: JoinRequests
 var _announcements: Announcements
+var _rewards: Rewards
 ## What the server said before the last time. Null until then.
 var _before: Membership
 ## To call when somebody has come or gone, because the map shows who is in which alliance.
@@ -62,11 +65,13 @@ func _init(keeper: PartKeeper, pack: Pack, clock: Clock, outdate_map: Callable) 
 	_announcements = Announcements.new(keeper, clock)
 	_announcements.found_elsewhere.connect(_kept.outdate)
 	_announcements.changed.connect(changed.emit)
+	_rewards = Rewards.new(keeper)
 	keeper.stopped.connect(_forget_player)
 
 
 ## False until the server has answered once since [method FourXClient.sign_in]. It isn't about
-## [method requests] and [method announcements], which are read only when somebody asks for them.
+## [method requests], [method announcements] and [method rewards], which are read only when somebody
+## asks for them.
 func is_known() -> bool:
 	return _kept.ask() != null
 
@@ -432,6 +437,50 @@ func set_title(base_id: String, title_id: String) -> FourXResult:
 	if title_id:
 		body["titleId"] = title_id
 	return _result_of(await _keeper.give_order(PATH + "/title", body))
+
+
+## What the player's ranks and titles have paid and nobody has claimed yet. What runs out first
+## comes first. Empty when nothing waits, and until [method are_rewards_known].
+##
+## A rank or a title pays once for every whole [member FourXAllianceRank.reward_interval_seconds]
+## that the player has it. With another one, that time starts anew. [b]What was earned stays when
+## the player leaves the alliance,[/b] is sent away or the alliance ends. So unlike the members, the
+## requests and the announcements, this isn't empty for a player in no alliance.
+##
+## The server keeps each one for a time that the content pack sets, and then it is lost. It is gone
+## from here at that moment, also without a connection. [signal FourXPart.changed] doesn't tell of
+## that, so ask again while the player looks at them.
+##
+## They are read only while somebody asks for them here, and then every half a minute. So a new one
+## can take that long to show. The server doesn't say when the next one comes. There are 50 here at
+## most, so with 50 there can be more. When one of them runs out, there are fewer until the client
+## has read the next. [method claim_rewards] takes them all.
+func rewards() -> Array[FourXAllianceReward]:
+	return _rewards.ask()
+
+
+## Whether the server has told what waits. While it is false, an empty [method rewards] doesn't mean
+## that nothing does. Asking this also makes the client read them. It has nothing to do with being
+## in an alliance.
+func are_rewards_known() -> bool:
+	return _rewards.is_known()
+
+
+## Seconds until one of [method rewards] is gone. 0 once it is.
+func time_to_claim(payout: FourXAllianceReward) -> float:
+	return _keeper.seconds_until(payout.expires_ms)
+
+
+## Claims all that the player's ranks and titles have paid, also what isn't in [method rewards] yet.
+## The player doesn't have to be in an alliance. When nothing waits, it is ok and the reward is
+## empty.
+##
+## [member FourXClaim.reward] is what the base really got. A full store takes less, and the rest is
+## lost, so show the player what there is room for before they claim.
+##
+## There are no refusals besides those of every order (see [method FourXClient.upgrade]).
+func claim_rewards() -> FourXClaim:
+	return await _rewards.claim()
 
 
 ## What members have written to everybody in the player's alliance, newest first. Every member can

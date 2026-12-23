@@ -16,6 +16,7 @@ extends FourXConnection
 
 const Clock := preload("../time/clock.gd")
 const FakeAllianceOrders := preload("fake_alliance_orders.gd")
+const FakeAllianceViews := preload("fake_alliance_views.gd")
 const FakeAlliances := preload("fake_alliances.gd")
 const FakeBase := preload("fake_base.gd")
 const FakeContent := preload("fake_content.gd")
@@ -25,7 +26,6 @@ const FakeEvents := preload("fake_events.gd")
 const FakeHealing := preload("fake_healing.gd")
 const FakeItems := preload("fake_items.gd")
 const FakeJobs := preload("fake_jobs.gd")
-const FakeJoinRequests := preload("fake_join_requests.gd")
 const FakeMap := preload("fake_map.gd")
 const FakeMapView := preload("fake_map_view.gd")
 const FakeNodes := preload("fake_nodes.gd")
@@ -92,6 +92,7 @@ var _map: FakeMap
 var _profiles: FakeProfiles
 var _alliances: FakeAlliances
 var _alliance_orders: FakeAllianceOrders
+var _alliance_views: FakeAllianceViews
 var _map_view: FakeMapView
 ## The hostile armies and the places to gather from, which belong to nobody.
 var _spawns: FakeSpawns
@@ -119,6 +120,7 @@ func _init(pack: PackSource, clock: Clock = null) -> void:
 	_alliances = FakeAlliances.new(_pack, _profiles)
 	_nodes = FakeNodes.new(_pack, _alliances.are_allied, _profiles.to_report)
 	_alliance_orders = FakeAllianceOrders.new(_alliances)
+	_alliance_views = FakeAllianceViews.new(_alliances)
 	_map_view = FakeMapView.new(_pack, _map, _spawns, _nodes, _profiles)
 	_last_player = FakePlayer.new(_pack, _events)
 
@@ -413,7 +415,7 @@ func set_alliance(base_id: String, alliance_id: String) -> void:
 ## What is left out, they don't have, and an empty [param rank_id] is for a member from before the
 ## game had ranks. If the server would refuse the leader, nothing happens.
 func set_alliance_rank(base_id: String, rank_id: String, title_id: String = "") -> void:
-	var problem := _alliances.put_at_rank(base_id, rank_id, title_id)
+	var problem := _alliances.put_at_rank(base_id, rank_id, title_id, _now_ms())
 	if problem:
 		push_error("The fake server refuses %s the rank %s: %s." % [base_id, rank_id, problem])
 		return
@@ -599,7 +601,7 @@ func _show_to_everybody(request: Request) -> Answer:
 	if request.path.begins_with("/drops/"):
 		return _drops.answer(request.path.trim_prefix("/drops/").uri_decode())
 	if request.path.begins_with("/alliances/"):
-		return _show_alliance(request.path.trim_prefix("/alliances/").uri_decode())
+		return _alliance_views.look_up(request.path.trim_prefix("/alliances/").uri_decode())
 	if request.path.begins_with("/bases/") and request.path.ends_with("/profile"):
 		return _show_profile(request.path.get_slice("/", 2))
 	return null
@@ -627,16 +629,6 @@ func _handle_player(player: FakePlayer, request: Request) -> Answer:
 	return _take_order(player, request, steps.slice(2))
 
 
-func _show_alliance(alliance_id: String) -> Answer:
-	if not FakeJoinRequests.is_id(alliance_id):
-		return _refuse(BAD_REQUEST, "BAD_REQUEST", "not an id")
-	var alliance := _alliances.find(alliance_id)
-	if not alliance:
-		return _refuse(NOT_FOUND, "UNKNOWN_ALLIANCE", "there is no such alliance")
-
-	return _give(_alliances.alliance_to_view(alliance))
-
-
 func _show_profile(base_id: String) -> Answer:
 	if not _profiles.has(base_id):
 		return _refuse(NOT_FOUND, "NOT_FOUND", "base not found")
@@ -647,28 +639,19 @@ func _show_profile(base_id: String) -> Answer:
 ## `steps` is the path under the base, empty for the base itself.
 func _show_part(player: FakePlayer, steps: PackedStringArray) -> Answer:
 	var base := player.base.settled_to(_now_ms())
-	var part: Dictionary
 	var where := "/".join(steps)
-	match where.get_slice("?", 0):
+	var about_alliance := _alliance_views.answer(base.id, where, _now_ms())
+	if about_alliance:
+		return about_alliance
+
+	var part: Dictionary
+	match where:
 		"sign-in":
 			part = FakeStreak.to_view(_pack, base, _now_ms())
 		"profile/unlocks":
 			part = _profiles.unlocks_to_view(base.id)
-		"alliance":
-			part = _alliances.to_view(base.id)
 		"vip":
 			part = FakeVip.to_view(_pack, base, _now_ms())
-		"alliance/requests":
-			var alliance := _alliances.find_of(base.id)
-			if not alliance:
-				return FakeAllianceOrders.refuse("NOT_IN_ALLIANCE")
-			part = _alliances.requests_to_view(alliance)
-		"alliance/announcements":
-			var cursor := where.get_slice("?after=", 1).uri_decode() if "?" in where else ""
-			var problem := _alliances.problem_with_reading(base.id, cursor)
-			if problem:
-				return FakeAllianceOrders.refuse(problem)
-			part = _alliances.announcements_to_view(base.id, cursor)
 		"quests":
 			# After this question the engine saves the base. Amounts are added up in other pieces
 			# from there on, which can show in the last digit.

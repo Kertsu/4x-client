@@ -3,6 +3,8 @@ extends VBoxContainer
 ## and titles, handing it over and ending it. The buttons are there for every member, so you can see
 ## how the server refuses them.
 
+const RewardBox := preload("reward_box.gd")
+
 var _alliance: FourXAlliances
 
 var _description := TextEdit.new()
@@ -153,12 +155,22 @@ func _describe_seats() -> String:
 		var rank := _alliance.find_rank(rank_id)
 		var most := ", at most %d" % rank.cap if rank.cap != rank.NO_CAP else ""
 		var allowed := ", may %s" % ", ".join(rank.permissions) if rank.permissions else ""
-		lines.append("Rank %s%s%s" % [rank_id, most, allowed])
+		var pay := _describe_pay(rank.reward, rank.reward_interval_seconds)
+		lines.append("Rank %s%s%s%s" % [rank_id, most, allowed, pay])
 	for title_id: String in _alliance.title_ids():
 		var title := _alliance.find_title(title_id)
 		var lowest := ", from rank %s" % title.min_rank_id if title.min_rank_id else ""
-		lines.append("Title %s, at most %d%s" % [title_id, title.seats, lowest])
+		var pay := _describe_pay(title.reward, title.reward_interval_seconds)
+		lines.append("Title %s, at most %d%s%s" % [title_id, title.seats, lowest, pay])
 	return "\n".join(lines)
+
+
+## `reward` is null for a rank or a title that pays nothing.
+func _describe_pay(reward: FourXReward, interval_seconds: int) -> String:
+	if not reward:
+		return ""
+
+	return ", pays %s every %d seconds" % [RewardBox.list(reward), interval_seconds]
 
 
 ## Empty when nothing is missing. `right` is what a player lacks who may not do it.

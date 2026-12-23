@@ -18,6 +18,8 @@ var wait_seconds: int
 var ranks: Dictionary[String, FourXAllianceRank] = {}
 ## By id, in the pack's own order.
 var titles: Dictionary[String, FourXAllianceTitle] = {}
+## How long the player can claim what one of these has paid.
+var reward_life_seconds: int
 
 
 func _init(settings: JsonRecord) -> void:
@@ -30,6 +32,7 @@ func _init(settings: JsonRecord) -> void:
 		longest_tag = NO_TAGS
 	most_members = settings.whole_number("allianceSize", NO_LIMIT)
 	wait_seconds = settings.whole_number("allianceCooldownSeconds", 0)
+	reward_life_seconds = settings.whole_number("allianceRewardExpirySeconds", 0)
 	for entry: JsonRecord in settings.records("allianceRanks", []):
 		var rank := FourXAllianceRank.new(entry)
 		ranks[rank.id] = rank
