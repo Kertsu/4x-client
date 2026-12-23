@@ -3,6 +3,7 @@ extends RefCounted
 ## armies and the places to gather from.
 
 const Answer := preload("../connection/answer.gd")
+const ArmyRules := preload("../march/army_rules.gd")
 const FakeMap := preload("fake_map.gd")
 const FakeNodes := preload("fake_nodes.gd")
 const FakeProfiles := preload("fake_profiles.gd")
@@ -57,6 +58,21 @@ func set_node(node_id: String, left: float, occupied_by: String, now_ms: int) ->
 func empty_node(node_id: String, full_ms: int, now_ms: int) -> void:
 	if _knows(node_id, _pack.map.nodes):
 		_nodes.empty(node_id, full_ms, now_ms)
+
+
+## Lets a march of another base arrive at a node.
+func add_march(
+	base_id: String, node_id: String, army: Dictionary[String, int], arrives_ms: int, now_ms: int
+) -> void:
+	if not _profiles.has(base_id):
+		push_error("The fake server has no base %s." % base_id)
+		return
+	if army.is_empty() or not ArmyRules.missing(_pack, army).is_empty():
+		push_error("The army %s can't march." % army)
+		return
+	if _knows(node_id, _pack.map.nodes):
+		_nodes.settle_to(now_ms)
+		_nodes.add(base_id, node_id, army, arrives_ms)
 
 
 ## The engine's answer to `query`, what comes after the `?` of `/map`, with the fields this client

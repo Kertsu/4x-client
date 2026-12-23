@@ -139,6 +139,12 @@ func renew(answer: KeptAnswer) -> void:
 	await _wait_until_read([answer.reader])
 
 
+## Reads the base again, for a part that has seen that it can't be right any more.
+func read_base_again() -> void:
+	if _base:
+		_base.read_again()
+
+
 ## Reads something once that isn't kept, for somebody who waits for it. `address` is a whole one, so
 ## it starts with a `/`.
 func look_up(address: String) -> Answer:

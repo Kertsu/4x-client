@@ -209,6 +209,21 @@ func _add(piece: Vector2i) -> void:
 
 func _take(state: MapPiece, piece: Vector2i) -> void:
 	bases.take(piece, state.bases)
+	if _has_a_march_lost_its_node(state):
+		_keeper.read_base_again()
+
+
+## Whether somebody else, or nobody, is at a node where the base in hand still has a march that
+## gathers. This answer is newer than that base, and what came of the march is only in the next one.
+func _has_a_march_lost_its_node(state: MapPiece) -> bool:
+	var base := _keeper.find_base()
+	for march: FourXMarch in base.marches():
+		if march.phase != FourXMarch.GATHERING:
+			continue
+		for node: FourXMapNode in state.nodes:
+			if node.id == march.node_id and node.occupied_by != base.id:
+				return true
+	return false
 
 
 func _on_answered(answer: Answer, piece: Vector2i) -> void:

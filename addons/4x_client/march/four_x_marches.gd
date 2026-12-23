@@ -5,18 +5,26 @@ extends FourXPart
 ##
 ## A march walks to its target, fights or gathers there, and walks home with what is left of it and
 ## what it got. Only the server knows how that goes, because somebody else may get there first. The
-## client reads it when the march arrives, and again when it leaves its node.
+## client reads it when the march arrives, and again when it leaves its node. Another player can
+## also come and drive it off. Nobody tells the client, so it looks every half minute while a march
+## gathers, and at once when [member FourXClient.map] shows somebody else at the node.
 
 ## A march has reached its target. It fought, or found nobody, and [member FourXMarch.outcome] says
 ## how it went. Or it has begun to gather, and then the outcome is empty, or
-## [constant FourXMarch.GATHERED] when it has left again since. It comes once for every march, after
+## [constant FourXMarch.GATHERED] when it has left again since. If it had to fight another player's
+## march for the node first and won, nothing says so yet, see [member FourXMarch.losses]. If it
+## didn't win, the outcome is [constant FourXMarch.LOST] or [constant FourXMarch.DRAW], and it comes
+## home without gathering. This signal comes once for every march, after
 ## [signal FourXClient.base_changed], also when the march arrived while the phone was asleep or
 ## offline. What happened while the game was closed isn't told. A march that was called back on its
 ## way never arrives.
 signal arrived(march: FourXMarch)
 ## A march has left its node, with what is in [member FourXMarch.reward]: it is full, the node ran
-## dry, or somebody made it leave. It comes like [signal arrived], after that and before
-## [signal returned]. One that found the node empty or taken didn't gather, so this doesn't come.
+## dry, it was called back, or another player's march drove it off. That one takes the node only
+## when nobody is left here, so then the reward is empty. [member FourXMarch.losses] has everybody
+## it lost for the node. It comes like [signal arrived], after that and before [signal returned]. A
+## march that found the node empty or taken, or lost the fight for it, didn't gather, so this
+## doesn't come.
 signal gathered(march: FourXMarch)
 ## A march is home, with the units that are left of it and what they carry. The base has all of that
 ## when this comes. It comes like [signal arrived], also for a march that was called back.
@@ -149,10 +157,12 @@ func capacity_of(army: Dictionary[String, int]) -> int:
 ## The server only says until when a march gathers. The rest follows from the content pack and from
 ## what makes the units of the base carry more and gather faster. That counts from the moment they
 ## left, and the client goes by what the base had when it first heard of the march. So this is right
-## to the last one for a march that was sent from here. It can be off when a level or a role that
-## changes this came in before the client heard of the march: when another phone sent it, after a
-## restart, or when the first answer to the order got lost. It is never more
-## than the full node holds, or than the army could carry with what the base had then.
+## to the last one for a march that was sent from here. A fight for the node can take some of it, or
+## all: then this is too much until the client has heard of the fight, see [signal gathered], and
+## less after that. It can also be off when a level or a role that changes this came in before the
+## client heard of the march: when another phone sent it, after a restart, or when the first answer
+## to the order got lost. It is never more than the full node holds, or than the army could carry
+## with what the base had then.
 func gathered_by(march: FourXMarch) -> int:
 	var known := _base().find_march(march.id)
 	var current := known if known else march
@@ -175,7 +185,7 @@ func gathered_by(march: FourXMarch) -> int:
 
 ## Calls a march back that is on its way there, or that gathers. One on its way turns around at
 ## once, and takes as long to come home as it has walked. One that gathers leaves with what it has,
-## and has the whole way to walk. All units come home.
+## and has the whole way to walk. All units come home that it hasn't lost in a fight.
 ##
 ## Refusals, besides those of every order (see [method FourXClient.upgrade]):
 ## [br]- [code]MARCH_NOT_RECALLABLE[/code]: it is on its way home already.
@@ -185,9 +195,10 @@ func recall(march: FourXMarch) -> FourXResult:
 
 
 ## Seconds until [param march] gets to the next thing: until it arrives, while it gathers until it
-## leaves its node, and then until it is home. After that it is 0, and also while the client waits
-## to hear whether a march could start to gather. It doesn't depend on the phone's clock, and knows
-## of a march that was called back after you asked for it.
+## leaves its node, and then until it is home. A fight for the node can make it leave sooner. After
+## that it is 0, and also while the client waits to hear whether a march could start to gather. It
+## doesn't depend on the phone's clock, and knows of a march that was called back after you asked
+## for it.
 func time_left(march: FourXMarch) -> float:
 	var current := _base().find_march(march.id)
 	if not current:

@@ -30,10 +30,12 @@ var arrives_ms: int
 var returns_ms: int
 ## `FOUGHT`, `GATHERED`, `OCCUPIED`, `NO_TARGET` or `RECALLED`. Empty until it is known.
 var outcome := ""
-## Null for a march that didn't fight.
+## The fight with the hostile army, or the one in which it didn't get its node. Null without one.
 var fight: Fight
 ## What it took from its node.
 var gathered := 0
+## Whom it lost when it got the node and while it had it.
+var lost_at_node: Dictionary[String, int] = {}
 var is_home := false
 
 
@@ -69,6 +71,7 @@ func copy() -> FakeMarch:
 	made.outcome = outcome
 	made.fight = fight
 	made.gathered = gathered
+	made.lost_at_node = lost_at_node
 	made.is_home = is_home
 	return made
 
@@ -95,8 +98,7 @@ func has_won() -> bool:
 
 ## The units that fell. Empty when it didn't fight.
 func losses() -> Dictionary[String, int]:
-	var fallen: Dictionary[String, int] = {}
-	return fight.attacker_losses if fight else fallen
+	return fight.attacker_losses if fight else lost_at_node
 
 
 ## The units that are left of it.
@@ -172,14 +174,5 @@ func _result_to_view() -> Variant:
 	if not outcome:
 		return null
 	if outcome == GATHERED:
-		return {"outcome": outcome, "gathered": haul(), "losses": {}}
-	if not fight:
-		return {"outcome": outcome}
-
-	return {
-		"outcome": outcome,
-		"winner": fight.winner,
-		"rounds": fight.rounds,
-		"attackerLosses": fight.attacker_losses,
-		"defenderLosses": fight.defender_losses,
-	}
+		return {"outcome": outcome, "gathered": haul(), "losses": lost_at_node}
+	return fight.to_view() if fight else {"outcome": outcome}

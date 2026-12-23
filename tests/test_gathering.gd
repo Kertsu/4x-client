@@ -96,7 +96,10 @@ func test_an_order_stays_as_it_was_given() -> void:
 
 ## It has no hostile army to tell of.
 func test_the_report_of_a_march_to_a_node_is_a_plain_one() -> void:
-	server.set_node("quarry", 10, server.add_player("Rival"))
+	await client.sign_in()
+	var friend := server.add_player("Friend")
+	server.set_alliance(friend, server.add_alliance(_own_id(), "The Hall", "HALL"))
+	server.set_node("quarry", 10, friend)
 	for node_id: String in ["quarry", "meadow"]:
 		await _start_a_march(node_id, 1)
 		clock.advance(1)
@@ -148,14 +151,19 @@ func test_asks_again_when_the_server_is_behind() -> void:
 	assert_eq(finished(), ["quarry gathering", "quarry gathered 10", "quarry home"])
 
 
-## A finished base asks for nothing while a march gathers.
-func test_reads_the_base_only_when_something_happens() -> void:
+## A finished base asks for nothing while a march walks. While it gathers there is one look every
+## half minute, because somebody can come for the node.
+func test_reads_the_base_only_when_something_can_happen() -> void:
 	server.fill_storage()
 	await _start_a_march("quarry", 20)
-	clock.advance(70)
+	clock.advance(4)
 	line.sent.clear()
-	clock.advance(20)
-	assert_eq(line.sent, [] as Array[RequestScript])
+	clock.advance(99)
+	assert_eq(line.sent.size(), 3)
+	clock.advance(75)
+	line.sent.clear()
+	clock.advance(300)
+	assert_eq(line.sent, [] as Array[RequestScript], "it is home")
 
 
 func test_somebody_else_gets_the_node() -> void:

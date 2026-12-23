@@ -110,6 +110,42 @@ func test_sends_guards_to_gather_and_calls_them_back() -> void:
 	assert_eq(_march_texts(), [])
 
 
+## With as many as the box says, first too few and then enough.
+func test_lets_somebody_fight_for_a_place() -> void:
+	var node := await _find_node()
+	_look_at(node.tile)
+	var guards: SpinBox = screen.get_node("%Guards")
+	guards.value = 20
+	_press("Send guards")
+	await _until(func() -> bool: return not _march_texts().is_empty())
+	_skip(map.client.marches.travel_seconds(node.tile) + 0.5)
+	await _until(func() -> bool: return _march_texts()[0].contains("gathering, has"))
+	guards.value = 5
+	_press("Let somebody fight for it")
+	await _until(func() -> bool: return _fights() == 1)
+	assert_string_contains(_march_texts()[0], "gathering, has")
+	guards.value = 30
+	_press("Let somebody fight for it")
+	await _until(func() -> bool: return _text_of("%News").contains("has beaten all your guards"))
+	assert_string_contains(_march_texts()[0], "nobody is left")
+	await _until(func() -> bool: return _text_of("%Details").contains("Somebody is gathering"))
+	_skip(map.client.marches.travel_seconds(node.tile))
+	await _until(func() -> bool: return _text_of("%News").contains("nobody came home"))
+
+	guards.value = 2
+	_press("Send guards")
+	await _until(func() -> bool: return not _march_texts().is_empty())
+	_skip(map.client.marches.travel_seconds(node.tile) + 0.5)
+	await _until(func() -> bool: return _text_of("%News").contains("lost, 2 guards lost"))
+
+
+## A phone shows 480 pixels of width. One long row would push everything out of view.
+func test_nothing_is_wider_than_a_phone() -> void:
+	await test_sends_guards_to_gather_and_calls_them_back()
+	var page: Control = screen.get_node("Margin")
+	assert_between(page.get_combined_minimum_size().x, 200.0, 480.0)
+
+
 func test_sends_a_formation_to_gather() -> void:
 	_press("Save guards")
 	await _until(func() -> bool: return _text_of("%News") == "Saved")
@@ -224,6 +260,18 @@ func _look_at(tile: Vector2i) -> void:
 func _skip(seconds: float) -> void:
 	var server: FourXFakeServer = screen.get("_fake")
 	server.skip(seconds)
+
+
+## How many fights for a node the inbox has.
+func _fights() -> int:
+	return (
+		map
+		. client
+		. reports
+		. all()
+		. filter(func(report: FourXReport) -> bool: return report.kind == "march.attacked")
+		. size()
+	)
 
 
 func _march_texts() -> Array[String]:

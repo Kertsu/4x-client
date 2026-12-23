@@ -139,6 +139,12 @@ func to_view(base_id: String) -> Dictionary:
 	}
 
 
+## The part of it that the engine keeps in a report.
+func to_report(base_id: String) -> Dictionary:
+	var view := to_view(base_id)
+	return {"name": view.name, "avatar": view.avatar, "allianceTag": view.allianceTag}
+
+
 func unlocks_to_view(base_id: String) -> Dictionary:
 	return {"avatars": _avatars_of(base_id), "frames": _frames_of(base_id)}
 

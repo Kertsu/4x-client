@@ -36,6 +36,13 @@ func find_of(base_id: String) -> FakeAlliance:
 	return null
 
 
+## Whether two bases are on one side now. A base is always on its own.
+func are_allied(base_id: String, other_id: String) -> bool:
+	return (
+		base_id == other_id or (find_of(base_id) != null and find_of(base_id) == find_of(other_id))
+	)
+
+
 ## Null when there is none with this id. Capital letters make no difference.
 func find(alliance_id: String) -> FakeAlliance:
 	for alliance: FakeAlliance in _alliances:

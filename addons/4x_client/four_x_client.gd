@@ -369,9 +369,8 @@ func units_of(unit_id: String) -> int:
 
 
 ## How many of a unit lie wounded in the hospital. They aren't among [method units_of], and can't
-## march. A fight on the map brings them when the march is home, see
-## [member FourXMarchReport.wounded]. Those of the running [method healing] aren't counted here any
-## more.
+## march. A fight on the map brings them when the march is home, see [member FourXMarch.losses].
+## Those of the running [method healing] aren't counted here any more.
 func wounded_of(unit_id: String) -> int:
 	return _base().wounded_of(unit_id)
 

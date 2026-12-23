@@ -1,7 +1,8 @@
 extends Control
 ## A map to drag around: the player's base, other players, hostile armies and places to gather from.
-## Tap an army to send guards against it, or a place to gather from, and watch them walk. Save how
-## many go as a formation, send that with one tap, and let it guard the base.
+## Tap an army to send guards against it, or a place to gather from, and watch them walk. Let
+## somebody else come and fight for that place. Save how many go as a formation, send that with one
+## tap, and let it guard the base.
 ##
 ## Like the base screen it uses only the add-on's public classes. The rows of buttons at the top
 ## aren't part of a game. They put the fake server in the states a map can be in.
@@ -30,6 +31,8 @@ const SECONDS_BETWEEN_REDRAWS := 0.25
 var _client: FourXClient
 ## Null on the real engine.
 var _fake: FourXFakeServer
+## The base of the neighbour on it who comes to fight.
+var _rival := ""
 ## What the player looks at more closely.
 var _chosen_tile := Vector2i.ZERO
 ## The army or the node there. Both are empty when it is something else.
@@ -46,6 +49,7 @@ var _chosen_node := ""
 @onready var _add_player: Button = %AddPlayer
 @onready var _beat_army: Button = %BeatArmy
 @onready var _gather: Button = %Gather
+@onready var _fight: Button = %Fight
 @onready var _empty_place: Button = %EmptyPlace
 @onready var _status: Label = %Status
 @onready var _home: Button = %Home
@@ -83,6 +87,7 @@ func _ready() -> void:
 	_add_player.pressed.connect(func() -> void: _fake.add_player("Newcomer"))
 	_beat_army.pressed.connect(_beat_an_army)
 	_gather.pressed.connect(_let_somebody_gather)
+	_fight.pressed.connect(_let_somebody_fight)
 	_empty_place.pressed.connect(_empty_a_place)
 	_server.select(FAKE_SERVER)
 	_choose(FAKE_SERVER)
@@ -98,7 +103,7 @@ func _choose(server: int) -> void:
 	_fake = FourXFakeServer.new(FourXPackFolder.new(PACK_FOLDER))
 	_fake.answer_delay_seconds = ANSWER_DELAY_SECONDS
 	for index: int in NEIGHBOURS:
-		_fake.add_player()
+		_rival = _fake.add_player()
 	_fake.set_units(UNIT, GUARDS_AT_FIRST)
 	_no_connection.set_pressed_no_signal(false)
 	_play_on(_fake)
@@ -377,7 +382,12 @@ func _tell_arrived(march: FourXMarch) -> void:
 
 
 func _tell_gathered(march: FourXMarch) -> void:
-	_tell("%s: on the way home with %s" % [march.node_id, march.reward.resources])
+	if march.losses == march.army:
+		_tell("%s: somebody else has beaten all your guards" % march.node_id)
+		return
+	var lost: int = march.losses.get(UNIT, 0)
+	var fallen := ", %d lost in a fight" % lost if lost else ""
+	_tell("%s: on the way home with %s%s" % [march.node_id, march.reward.resources, fallen])
 
 
 ## After a sleep it comes right after the others, so it says everything.
@@ -389,10 +399,12 @@ func _tell_returned(march: FourXMarch) -> void:
 
 
 func _how_it_went(march: FourXMarch) -> String:
-	if march.node_id:
-		return "%s: %s" % [march.node_id, march.outcome if march.outcome else march.phase]
+	var target := march.node_id if march.node_id else march.spawn_id
+	var how := march.outcome if march.outcome else march.phase
 	var lost: int = march.losses.get(UNIT, 0)
-	return "%s: %s, %d guards lost" % [march.spawn_id, march.outcome, lost]
+	if march.node_id and not lost:
+		return "%s: %s" % [target, how]
+	return "%s: %s, %d guards lost" % [target, how, lost]
 
 
 func _tell(text: String) -> void:
@@ -417,6 +429,19 @@ func _let_somebody_gather() -> void:
 			_fake.set_node(node.id, node.left / 2.0, other.id)
 			_look_closer(node.tile)
 			return
+
+
+## They come to the place the player looks at, or else to where guards of the player gather. When
+## nobody is there, they gather, and the player can send some against them.
+func _let_somebody_fight() -> void:
+	var node_id := _chosen_node
+	for march: FourXMarch in _client.marches.all():
+		if not node_id and march.phase == FourXMarch.GATHERING:
+			node_id = march.node_id
+	if node_id:
+		_fake.add_march(_rival, node_id, _army())
+	else:
+		_tell("Tap a place to gather from first")
 
 
 func _empty_a_place() -> void:

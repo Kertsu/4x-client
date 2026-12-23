@@ -155,3 +155,48 @@ func test_keeps_the_base_of_a_player_who_has_signed_out() -> void:
 	sessions.save_session("line", session)
 	await client.sign_in()
 	assert_eq(client.builds()[0].building_id, "barracks")
+
+
+## Both want the quarry, which is 4 seconds away. Each finds the fight in the inbox.
+func test_two_fight_for_a_node_and_get_a_report() -> void:
+	await _start_with_guards(client, 20)
+	await _start_with_guards(other.client, 9)
+	assert_true((await client.marches.send_to_node("quarry", {"guard": 20})).ok)
+	clock.advance(1)
+	assert_true((await other.client.marches.send_to_node("quarry", {"guard": 9})).ok)
+	clock.advance(8)
+	assert_eq(finished(other.news), ["quarry lost", "quarry home"])
+	for player: FourXClient in [client, other.client]:
+		player.reports.all()
+	clock.advance(1)
+	var attack := client.reports.all()[0]
+	var fight := other.client.reports.all()[0]
+	assert_eq([attack.kind, fight.kind], ["march.attacked", "march.fought"])
+	assert_eq(attack.id, fight.id)
+	assert_eq(attack.happened_ms + 4000, fight.happened_ms, "one in the fight, one at home")
+	assert_eq(attack.players.size(), 1)
+	assert_eq(attack.players[0].base_id, other.sessions.find_session("line").base_id)
+
+
+## An account that is gone was in its alliance until then.
+func test_an_account_that_goes_was_an_ally_until_then() -> void:
+	await _start_with_guards(client, 0)
+	await _start_with_guards(other.client, 5)
+	var own_id := sessions.find_session("line").base_id
+	var other_id := other.sessions.find_session("line").base_id
+	await other.client.account.delete()
+	server.set_alliance(other_id, server.add_alliance(own_id, "The Hall", "HALL"))
+	server.skip(14 * 24 * 3600 - 10)
+	server.add_march(own_id, "quarry", {"guard": 5})
+	server.add_march(other_id, "quarry", {"guard": 100}, 2)
+	server.skip(3600)
+	var area := Rect2i(4, 4, 1, 1)
+	client.map.is_known(area)
+	clock.advance(1)
+	assert_eq(client.map.nodes_in(area)[0].left, 475, "nobody fought")
+
+
+## The calls of the server are about whoever signed in last.
+func _start_with_guards(player: FourXClient, count: int) -> void:
+	await player.sign_in()
+	server.set_units("guard", count)

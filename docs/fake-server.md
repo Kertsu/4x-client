@@ -51,7 +51,10 @@ Set it up before signing in, or change it while playing, with calls such as `Cli
 | A beaten army on the map, back in 60 seconds   | `beat_spawn("spawn-1", 60)`                                                   |
 | How a march goes, without waiting for it       | `set_units("guard", 20)`, send it, and `skip(60)`                             |
 | A node that somebody is gathering from         | `set_node("node-1", 200, id)`, with 200 left                                  |
-| A march that has to leave its node early       | the same, with the id of another base                                         |
+| Another player's march that takes a node       | `add_march(id, "node-1", {"guard": 100})`, or in 5 seconds with a `, 5`       |
+| One that is beaten off                         | the same with fewer units than the player has there                           |
+| A node to fight for                            | the same, before the player's march gets there                                |
+| An ally at a node, so nobody fights            | `set_alliance()` for both, and then the same or `set_node()`                  |
 | An empty node, full again in 60 seconds        | `empty_node("node-1", 60)`                                                    |
 | No connection                                  | `is_reachable = false`                                                        |
 | A busy server                                  | `is_busy = true`                                                              |
@@ -87,11 +90,17 @@ Random rewards roll by the tables in `drops.json`, or in a folder `drops/`, of t
 
 An event only runs when you say so with `add_event()`. There are no schedules. When the time to claim is over, the base gets every reward that was reached and not claimed, with the report about it. To see that, call `add_event(id, 0, 10)` with the event's id in the pack, give points with `set_event_points()`, and `skip()` its time to claim and 10 seconds more. It pays nothing for what an alliance reached, and that report never names one.
 
-The inbox has a report for everything that the fake server can do and the engine writes one for: marches that came home, purchases, daily rewards, VIP levels that were reached, rewards claimed for one and what was paid for quests and events. So it has none of other players, unless you put one in with `add_report()`. Each is new until the player marks it as read.
+The inbox has a report for everything that the fake server can do and the engine writes one for: marches that came home, purchases, daily rewards, VIP levels that were reached, rewards claimed for one and what was paid for quests and events. Of what other players do, it has the fights for a node, and what you put in with `add_report()`. Each is new until the player marks it as read.
 
 Marches fight by the engine's rules down to the last unit, with what buildings, research, roles, perks and VIP levels add to them. When one is home, the hospital takes in some of the fallen by the same rules. They stay until the player heals them, or until you say otherwise with `set_wounded()`. The armies on the map belong to everybody: the marches of all players are settled in the order in which they arrive, whoever looks first. `beat_spawn()` is about the same armies.
 
-Marches gather by the engine's rules too, and a node belongs to everybody like an army. One thing is missing: **nobody fights for a node.** On the engine, a march that finds another player's there fights it, unless the two are allies. Here it always turns around with the outcome `occupied`, also when the other one is from `set_node()`. `set_node()` and `empty_node()` are about the same nodes as the marches. A march that gathers there goes on with what `set_node()` leaves in the node. When you give the node to another base or empty it, the march leaves with what it has, as if it was called back, and loses nobody.
+Marches gather by the engine's rules too, and fight for a node when they find another player's there who is no ally. A node belongs to everybody like an army, so who won and what each one carries away is the same for both, whoever looks first. Both get the engine's reports about it.
+
+`add_march()` sends a march of a neighbour, by the id from `add_player()`. It gathers, fights and leaves like any other, but nothing makes its units stronger, no base misses them, and they bring nothing home. A client hears of it as from the real server: when it looks at the base or the map, see [client.md](client.md#two-players-at-one-node). Only the call itself makes it read at once, so give the march some seconds to see how long that takes.
+
+`set_node()` and `empty_node()` are about the same nodes, for a state that should just be there. A march that gathers there goes on with what `set_node()` leaves in the node. When you give the node to another base or empty it, the march leaves with what it has, as if it was called back, and loses nobody. The base from `set_node()` has no units there and never leaves by itself. An ally's march finds the place `occupied`, and anybody else's takes it without a loss.
+
+One thing differs from the engine: when a march is called back in the very millisecond in which another one arrives, the two have fought here. There, the second one finds the node free.
 
 An account waits 14 days to be deleted, and 5 seconds more like on the engine. Then the next thing that anybody asks for finds it gone, without waiting for a maintenance. Its base stays on the map under its first name, in no alliance, and takes up its place there. So on a small map, a player who starts over can get `MAP_FULL`.
 

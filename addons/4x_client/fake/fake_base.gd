@@ -15,6 +15,7 @@ const FakeReports := preload("fake_reports.gd")
 const FakeSpawns := preload("fake_spawns.gd")
 const FakeStore := preload("fake_store.gd")
 const FakeStreak := preload("fake_streak.gd")
+const FakeVisit := preload("fake_visit.gd")
 const GamePeriod := preload("../time/game_period.gd")
 const Gathering := preload("../march/gathering.gd")
 const Grants := preload("../pack/grants.gd")
@@ -154,6 +155,8 @@ func _events_until(now_ms: int) -> Array[Event]:
 	for march: FakeMarch in marches:
 		if march.is_gathering(now_ms):
 			_nodes.tell(march)
+			for defence: FakeVisit.Defence in _nodes.defences_of(march.id):
+				events.append(Event.new(defence.at_ms, _file_attack.bind(march, defence)))
 			if not march.outcome:
 				continue
 		if not march.outcome:
@@ -587,6 +590,23 @@ func _arrive(march: FakeMarch) -> void:
 	_spawns.tell(march)
 	if march.has_won():
 		note(Fact.new("spawn.defeated", march.arrives_ms, {"level": march.spawn.level}))
+
+
+## Somebody came for the node where the march gathers. Every time the base settles this is filed
+## again, as long as the march is there, and the inbox keeps the first one.
+func _file_attack(march: FakeMarch, defence: FakeVisit.Defence) -> void:
+	var lost := {}
+	if defence.dropped > 0:
+		lost[march.node.resource_id] = defence.dropped
+	var report := {
+		"marchId": march.id,
+		"attackerBaseId": defence.attacker_base_id,
+		"nodeId": march.node.id,
+		"result": defence.fight.to_view(),
+		"lost": lost,
+		"profiles": {defence.attacker_base_id: defence.attacker_profile},
+	}
+	reports.file(defence.attacker_march_id, "march.attacked", defence.at_ms, report)
 
 
 func _bring_home(march: FakeMarch) -> void:

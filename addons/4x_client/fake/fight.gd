@@ -74,6 +74,17 @@ static func between(
 	return fight
 
 
+## The engine's answer about it.
+func to_view() -> Dictionary:
+	return {
+		"outcome": "fought",
+		"winner": winner,
+		"rounds": rounds,
+		"attackerLosses": attacker_losses,
+		"defenderLosses": defender_losses,
+	}
+
+
 func _to_stacks(
 	army: Dictionary[String, int], modifiers: Array[FourXModifier], side: String
 ) -> Array[Stack]:
