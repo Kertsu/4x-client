@@ -599,7 +599,9 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 	if refusal:
 		return refusal
 
-	player.base = settled
+	# An alliance is no part of the base, so the engine doesn't save the base with it.
+	if order != "alliance":
+		player.base = settled
 	player.done_keys.append(request.key)
 	if request.key in player.results:
 		return _give(player.results[request.key], CREATED if is_founding else FOUND)
