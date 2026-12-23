@@ -7,6 +7,7 @@ const Economy := preload("economy.gd")
 const Fact := preload("fact.gd")
 const FakeBase := preload("fake_base.gd")
 const FakeQuests := preload("fake_quests.gd")
+const FakeStore := preload("fake_store.gd")
 const FakeStreak := preload("fake_streak.gd")
 const GamePeriod := preload("../time/game_period.gd")
 const Grants := preload("../pack/grants.gd")
@@ -41,6 +42,8 @@ var perks: Array[FourXPerk] = []
 ## Null before the first daily reward.
 var streak: FakeStreak
 var quests: FakeQuests
+## By offer, for those that were bought.
+var purchases: Dictionary[String, FakeStore.Purchases] = {}
 
 var _pack: Pack
 ## When everything above was like this.
@@ -297,6 +300,7 @@ func _copy() -> FakeBase:
 	copy.perks = perks.duplicate()
 	copy.streak = streak
 	copy.quests = quests.copy()
+	copy.purchases = purchases.duplicate()
 	copy._pack = _pack
 	copy._as_of_ms = _as_of_ms
 	return copy
