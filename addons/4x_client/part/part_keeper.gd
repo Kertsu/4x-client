@@ -123,16 +123,20 @@ func seconds_until(moment_ms: int) -> float:
 	return maxi(0, moment_ms - _base.now_ms()) / MS_PER_SECOND if _base else 0.0
 
 
-## Gives an order: a POST to `path` under the base, or a PATCH to change what is there. When the
-## server has decided, the part and the base are read again before this gives the server's answer.
-## If the connection fails right then, it gives the answer after half a minute without them.
-func give_order(path: String, body: Variant = null, method: String = Request.POST) -> Answer:
+## Gives an order: a POST to `path`, or a PATCH to change what is there. `path` is under the base,
+## or a whole address when it starts with a `/`. `key` is empty for an order that the engine takes
+## without one. When the server has decided, the part and the base are read again before this gives
+## the server's answer. If the connection fails right then, it gives the answer after half a minute
+## without them.
+func give_order(
+	path: String, body: Variant = null, method: String = Request.POST, key: String = Uuid.random()
+) -> Answer:
 	if not _base:
 		return Answer.refusal(FourXResult.NOT_SIGNED_IN)
 
 	var base := _base
-	var address := "/bases/%s/%s" % [base.state.id, path]
-	var request := Request.action(address, body, Uuid.random(), method)
+	var address := path if path.begins_with("/") else "/bases/%s/%s" % [base.state.id, path]
+	var request := Request.action(address, body, key, method)
 	var answer := await _courier.deliver(request)
 	# Another part may count it.
 	base.moved_on.emit()
@@ -147,6 +151,14 @@ func give_order(path: String, body: Variant = null, method: String = Request.POS
 	if answer.is_final():
 		await _wait_until_read(readers)
 	return answer
+
+
+## Finds out what is true after an order that may have run without an answer. The read of the base
+## also shows whether the server still lets the player in.
+func catch_up() -> void:
+	outdate()
+	if _base:
+		_base.read_again()
 
 
 ## Gives an order whose answer says what the player got.

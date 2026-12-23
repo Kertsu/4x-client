@@ -50,6 +50,8 @@ Set it up before signing in, or change it while playing, with calls such as `Cli
 | An order whose answer gets lost                | `lose_next_answer()`                                                          |
 | Any refusal, also with a code you make up      | `refuse_next_order("QUEUE_BUSY")`                                             |
 | What happened while the phone was asleep       | `skip(3600)`, or `skip(24 * 3600)` for the next day                           |
+| An account that waits to be deleted            | `await Client.account.delete()`, and sign in again                            |
+| An account that was deleted                    | the same, and then `skip(15 * 24 * 3600)`                                     |
 | The player continuing on another phone         | `end_session()`, or with another of the engine's reasons                      |
 
 It forgets everything when the game closes, so every run starts with a new base.
@@ -66,7 +68,7 @@ After `sign_out()` and `sign_in()` a client is a new player, and the calls act o
 
 ## How far it goes
 
-It decides by the engine's rules and answers with the engine's codes, for everything the client can do so far: signing in as a guest, production, storage, upgrades, training, research, roles, VIP points and levels, the daily reward, quests, the map, marches against hostile armies, the store, timed events, the profile, founding and leaving an alliance, reports, and the items the client can use. [Tests](development.md#the-fake-server-and-the-real-engine) hold its answers to those of the real engine.
+It decides by the engine's rules and answers with the engine's codes, for everything the client can do so far: signing in as a guest, production, storage, upgrades, training, research, roles, VIP points and levels, the daily reward, quests, the map, marches against hostile armies, the store, timed events, the profile, founding and leaving an alliance, reports, the items the client can use, and deleting the account. [Tests](development.md#the-fake-server-and-the-real-engine) hold its answers to those of the real engine.
 
 Quests and events count what the client can do: builds, training, research, items, purchases, new names, daily rewards, VIP levels that were reached, claims of quests and beaten armies. A step or a rule that counts anything else, such as gathering, stays where it is.
 
@@ -75,6 +77,8 @@ An event only runs when you say so with `add_event()`. There are no schedules. *
 The inbox has a report for everything that the fake server can do and the engine writes one for: marches that came home, purchases, daily rewards, VIP levels that were reached and what was paid for quests. So it has none of other players, and none of an event, unless you put one in with `add_report()`.
 
 Marches fight by the engine's rules down to the last unit, with what buildings, research, roles, perks and VIP levels add to them. The armies on the map belong to everybody: the marches of all players are settled in the order in which they arrive, whoever looks first. `beat_spawn()` is about the same armies.
+
+An account waits 14 days to be deleted, and 5 seconds more like on the engine. Then the next thing that anybody asks for finds it gone, without waiting for a maintenance. Its base stays on the map under its first name, in no alliance, and takes up its place there. So on a small map, a player who starts over can get `MAP_FULL`.
 
 It doesn't have what the client can't show or change yet, such as the daily reward of a VIP level, wounded units, or troops at the places to gather from: nobody is there unless you say so with the calls above. What buildings, research, roles, perks and VIP levels give is only there for the number of queues, for marches, for fights and for the right to rename. A pack that has more still loads.
 

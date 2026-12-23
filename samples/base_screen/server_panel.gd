@@ -20,6 +20,8 @@ const SECONDS_UNTIL_EVENT_BEGINS := 5
 const SECONDS_UNTIL_EVENT_ENDS := 35
 const SLEEP_SECONDS := 3600
 const DAY_SECONDS := 24 * 3600
+## After that, an account that was to be deleted is gone.
+const DAYS_UNTIL_DELETED := 15
 const NEW_CODE := "A_CODE_FROM_A_NEWER_ENGINE"
 
 var _fake: FourXFakeServer
@@ -39,6 +41,7 @@ var _fake: FourXFakeServer
 @onready var _short_event: Button = %ShortEvent
 @onready var _sleep: Button = %Sleep
 @onready var _sleep_a_day: Button = %SleepADay
+@onready var _sleep_until_deleted: Button = %SleepUntilDeleted
 @onready var _lose_answer: Button = %LoseAnswer
 @onready var _refuse_order: Button = %RefuseOrder
 @onready var _play_elsewhere: Button = %PlayElsewhere
@@ -59,6 +62,9 @@ func _ready() -> void:
 	_short_event.pressed.connect(_start_event)
 	_sleep.pressed.connect(func() -> void: _fake.skip(SLEEP_SECONDS))
 	_sleep_a_day.pressed.connect(func() -> void: _fake.skip(DAY_SECONDS))
+	_sleep_until_deleted.pressed.connect(
+		func() -> void: _fake.skip(DAYS_UNTIL_DELETED * DAY_SECONDS)
+	)
 	_lose_answer.pressed.connect(func() -> void: _fake.lose_next_answer())
 	_refuse_order.pressed.connect(func() -> void: _fake.refuse_next_order(NEW_CODE))
 	_play_elsewhere.pressed.connect(func() -> void: _fake.end_session())

@@ -34,6 +34,7 @@ const FOLDERS := {
 	"rename": ["base", "order", "pack"],
 	"profile": ["shared", "time", "pack", "connection", "base", "part", "order", "rename", "vip"],
 	"alliance": ["shared", "pack", "connection", "part", "order", "rename"],
+	"account": ["shared", "connection", "part"],
 	"session": ["shared", "connection"],
 	"fake":
 	[
@@ -77,6 +78,7 @@ const FOLDERS := {
 		"profile",
 		"alliance",
 		"vip",
+		"account",
 		"session",
 	],
 }

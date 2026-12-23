@@ -23,7 +23,8 @@ extends Node
 ##
 ## What isn't about the base itself has a [FourXPart] of its own, such as
 ## [member daily_reward], [member quests], [member map], [member store], [member marches],
-## [member events], [member reports], [member profile], [member alliance] and [member vip].
+## [member events], [member reports], [member profile], [member alliance], [member vip] and
+## [member account].
 
 ## There is news about the base: from an order, a job that ended, a march that moved, or a read. Ask
 ## again for what the screen shows.
@@ -50,6 +51,11 @@ signal connection_restored
 ## [br]- [code]signed-in-elsewhere[/code]: the player continued on another phone. Call
 ## [method sign_in] only when the player asks for it, because it ends the session there. Two phones
 ## that do it by themselves take the base from each other forever.
+## [br]- [code]deletion[/code]: the player asked on another phone for the account to be deleted, or
+## an operator did. Until that day [method sign_in] still leads to the base, and [member account]
+## can take it back. On the phone that asked, the result of [method FourXAccount.delete] says it
+## instead.
+## [br]- [constant FourXResult.ACCOUNT_DELETED]: the account was deleted while the player was in.
 ## [br]- [code]ACCOUNT_BANNED[/code]: an operator keeps the player out.
 ## [br]- Any other reason an engine has, such as [code]sign-out-everywhere[/code].
 signal session_ended(reason: String)
@@ -61,6 +67,7 @@ const BaseKeeper := preload("base/base_keeper.gd")
 const BaseState := preload("base/base_state.gd")
 const Clock := preload("time/clock.gd")
 const Courier := preload("connection/courier.gd")
+const Deletion := preload("account/deletion.gd")
 const ItemRules := preload("item/item_rules.gd")
 const Pack := preload("pack/pack.gd")
 const PackSource := preload("pack/pack_source.gd")
@@ -100,6 +107,8 @@ var profile: FourXProfile
 var alliance: FourXAlliances
 ## The VIP ladder: the player's points and level, and what the next one takes.
 var vip: FourXVip
+## The player's account, and deleting it.
+var account: FourXAccount
 
 var _connection: FourXConnection
 var _pack: Pack
@@ -110,6 +119,7 @@ var _courier: Courier
 var _wardrobe: Wardrobe
 ## The player's VIP level, for the parts whose rules ask for it.
 var _vip_standing: VipStanding
+var _deletion: Deletion
 
 ## Null until signed in.
 var _keeper: BaseKeeper
@@ -168,6 +178,9 @@ func _init(
 	# The map shows its tag, and the alliance shows the name and the picture of every member.
 	alliance_keeper.ordered.connect(map_keeper.outdate)
 	profile_keeper.ordered.connect(alliance_keeper.outdate)
+	_deletion = Deletion.new(_courier)
+	_deletion.worked.connect(_leave_base)
+	account = FourXAccount.new(_new_part_keeper(), _deletion)
 
 
 func _notification(what: int) -> void:
@@ -190,7 +203,9 @@ func _notification(what: int) -> void:
 ## [br]- [code]SERVER_BUSY[/code]: the server was busy for half a minute.
 ## [br]- [code]RATE_LIMITED[/code]: too many sign-ins from this network. Try again later.
 ## [br]- [code]ACCOUNT_BANNED[/code]: an operator keeps the player out.
-## [br]- [code]NOT_FOUND[/code]: the server doesn't know the player from last time any more. After
+## [br]- [constant FourXResult.ACCOUNT_DELETED]: the account from last time was deleted, or the
+## server has lost it. Tell the player. After [method sign_out] this starts a new base.
+## [br]- [code]NOT_FOUND[/code]: the server doesn't know the base from last time any more. After
 ## [method sign_out] this starts a new base.
 ## [br]- [constant FourXResult.SESSION_UNREADABLE]: what this phone stored about the player is
 ## damaged. After [method sign_out] this starts a new base.
@@ -441,6 +456,7 @@ func missing_for_role(role_id: String) -> Array[FourXMissing]:
 ## answer got lost before that.
 ## [br]- [code]SESSION_REVOKED[/code], [code]ACCOUNT_BANNED[/code]: the server lets the player in no
 ## more. [signal session_ended] says why.
+## [br]- [constant FourXResult.ACCOUNT_DELETED]: the account is gone. It comes with the same signal.
 ## [br]- [code]NOT_FOUND[/code]: the server doesn't know the base any more.
 ## [br]- Any other code a newer engine has.
 func upgrade(building_id: String, slot: int = 0) -> FourXResult:
@@ -581,8 +597,10 @@ func _leave_base(answer: Answer) -> void:
 ## The stored session stays, so that the player can come back.
 func _end_session(refusal: Answer) -> void:
 	var was_signed_in := is_signed_in()
+	# Asked first, because leaving gives the player that result.
+	var is_asked_for := _deletion.explains(refusal)
 	_leave_base(refusal)
-	if was_signed_in:
+	if was_signed_in and not is_asked_for:
 		var reason := str(refusal.body.get("reason", refusal.code()))
 		session_ended.emit(reason)
 

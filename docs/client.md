@@ -34,7 +34,7 @@ Every player is a guest: the phone makes a secret the first time, keeps it, and 
 
 Without a connection, let the player try again: call `sign_in()` again.
 
-`SESSION_UNREADABLE` and `NOT_FOUND` mean that the player from last time can't come back. The client never starts a new base in their place by itself. Ask the player, then call `sign_out()` and `sign_in()`.
+`SESSION_UNREADABLE`, `NOT_FOUND` and `ACCOUNT_DELETED` mean that the player from last time can't come back. The last one is what is left of [an account that was deleted](#deleting-the-account). The client never starts a new base in their place by itself. Ask the player, then call `sign_out()` and `sign_in()`.
 
 ## When the player is signed out
 
@@ -511,6 +511,47 @@ for base in Client.map.bases_in(area):
 
 When `found()` or `leave()` gives its result, the alliance is up to date, and the map is read again when somebody asks for it. So the tag is on it a moment later.
 
+## Deleting the account
+
+Both app stores ask for it: a player who can make an account has to be able to delete it inside the game, without writing to anybody. `account` is the part for that:
+
+```gdscript
+var account := Client.account
+
+account.changed.connect(redraw)
+show_id(account.id())                       # what a player tells your support
+
+if account.is_to_be_deleted():
+	show_days_left(account.time_until_deletion())
+	show_keep_button()                        # calls await account.keep()
+elif account.is_known():
+	show_delete_button()                      # asks first, then calls await account.delete()
+```
+
+The server doesn't do it at once. It waits for some days, 14 unless your server is set to something else (`ACCOUNT_DELETION_GRACE_DAYS`), so that a player who changes their mind can take it back. **Your server only deletes accounts when its maintenance runs,** and that is off unless you turn it on: set `PRUNE_INTERVAL_MINUTES`, or send `POST /maintenance/prune` regularly. The client is signed out right after `delete()`:
+
+```gdscript
+var result := await account.delete()
+if result.ok:
+	show_title_screen("Your account will be deleted in two weeks. Sign in before that to keep it.")
+```
+
+What a game has to show, in its own words:
+
+- **A way to it** that is easy to find, such as in the settings, and your privacy page.
+- **Before:** that the base and everything bought is lost, on every phone, and for how many days it can be taken back. The client can't tell that number, because it is a setting of your server. Let the player confirm it.
+- **When they come back before that day:** how long it still is, and a button to keep the account. `sign_in()` leads to the base as before, and changes nothing about the deletion. The part reads the date when a screen asks, also after a restart. So ask right after signing in and again when `changed` comes, on the first screen and not only in the settings.
+- **After that day:** `sign_in()` gives `ACCOUNT_DELETED`, every time, and never a new base. Say that the account is gone, and offer to start over. That is `sign_out()` and then `sign_in()`.
+
+Besides:
+
+- **`sign_in()` is up to the player** after `delete()`. The client never signs in again by itself.
+- **The first date stays** when a player asks again. `delete()` signs them out then, too.
+- **The result of `delete()` is the news.** `session_ended` doesn't come on that phone, but on another one that was signed in it comes with the reason `deletion`. A lost answer changes nothing about it: the client asks again and learns that it worked. After `NO_ANSWER` it may still have worked, and then `session_ended` says so later.
+- **Nothing is known while nobody is signed in,** as for every part. So the date shows after signing in again, not after `delete()`.
+- **`time_until_deletion()` can be 0 for a while.** The server deletes accounts when its maintenance runs. Until it has, `keep()` still works. After that every order gives `ACCOUNT_DELETED`, and `session_ended` comes with it.
+- **`ACCOUNT_DELETED` also comes from a server that has lost its players,** such as one for development that was started anew. From here the two look the same.
+
 ## What it doesn't do yet
 
 - Join an alliance, invite somebody, or do anything with its members. Ranks, titles, and changing its name, tag or description.
@@ -524,6 +565,7 @@ When `found()` or `leave()` gives its result, the alliance is up to date, and th
 - Claim the rewards of a timed event, or show anything of an alliance in one, or a ranking.
 - Say which reports the player has read.
 - The reward that a VIP level gives every day, or what each level gives before the player has it.
+- Sign out on every phone without deleting anything, or tell Apple that an account made with Sign in with Apple is gone. There are only guests so far.
 - Buy with real money.
 - Keep the player's secret safe enough for a released game, or take the player along to a new phone. See [installing](installing.md#in-the-game).
 - Debt after a refunded purchase. The server pays it from what comes in, so until it is paid the client counts up too early. The next read of the base puts that right.

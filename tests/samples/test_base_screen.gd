@@ -276,6 +276,53 @@ func test_lets_the_player_come_back_from_another_phone() -> void:
 	assert_true(_is_shown("%Base"))
 
 
+func test_deletes_the_account_and_keeps_it_after_all() -> void:
+	await _until(func() -> bool: return _texts_in("%Account").begins_with("Your id: "))
+	_press("Delete the account")
+	assert_string_contains(_text_of("%News"), "This deletes your base")
+	_press("Yes, delete everything")
+	await _until(func() -> bool: return _text_of("%Status").contains("will be deleted"))
+	assert_false(_is_shown("%Base"))
+
+	_press("Try again")
+	await _until(func() -> bool: return _texts_in("%Account").contains("deleted in 335:59:"))
+	assert_lt(_width_needed(), _width_of_the_window(), "the page still fits")
+	_press("Keep the account")
+	await _until(func() -> bool: return _text_of("%News").contains("You keep your account."))
+	assert_false(_texts_in("%Account").contains("deleted"))
+
+
+func test_starts_over_when_the_day_comes_while_playing() -> void:
+	await _until(func() -> bool: return _texts_in("%Account").begins_with("Your id: "))
+	_press("Delete the account")
+	_press("Yes, delete everything")
+	await _until(func() -> bool: return _text_of("%Status").contains("will be deleted"))
+	_press("Try again")
+	await _until(func() -> bool: return _texts_in("%Account").contains("deleted in 335:59:"))
+
+	_press("Sleep 15 days")
+	await _until(func() -> bool: return _text_of("%Status") == "Your account was deleted.")
+	_press("Start over")
+	await _until(func() -> bool: return _texts_in("%Account").begins_with("Your id: "))
+	assert_false(_texts_in("%Account").contains("deleted"))
+
+
+func test_says_that_the_account_was_deleted_and_starts_over() -> void:
+	await _until(func() -> bool: return _texts_in("%Account").begins_with("Your id: "))
+	var old_id := _texts_in("%Account")
+	_press("Delete the account")
+	_press("Yes, delete everything")
+	await _until(func() -> bool: return _text_of("%Status").contains("will be deleted"))
+
+	_press("Sleep 15 days")
+	_press("Try again")
+	await _until(func() -> bool: return _text_of("%Status") == "Your account was deleted.")
+	assert_false(_is_shown("%Base"))
+	_press("Start over")
+	await _until(func() -> bool: return _texts_in("%Account").begins_with("Your id: "))
+	assert_ne(_texts_in("%Account"), old_id)
+
+
 func _until(is_so: Callable) -> void:
 	var has_come: bool = await wait_until(is_so, LONGEST_WAIT_SECONDS)
 	assert_true(has_come)

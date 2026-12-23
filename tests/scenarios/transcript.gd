@@ -12,6 +12,7 @@ extends FourXConnection
 ## every server keeps. Requests of two players can be under way at once, and then nobody can say
 ## whose answer comes first.
 
+const AccountStatus := preload("res://addons/4x_client/account/account_status.gd")
 const BaseState := preload("res://addons/4x_client/base/base_state.gd")
 const DailyRewardStatus := preload("res://addons/4x_client/daily_reward/daily_reward_status.gd")
 const EventList := preload("res://addons/4x_client/event/event_list.gd")
@@ -140,6 +141,9 @@ static func _describe(request: Request, answer: Answer, is_mirrored: bool) -> St
 
 ## What the client makes of the answer, or null.
 static func _take(request: Request, content: JsonRecord) -> Object:
+	if request.path == "/accounts/me":
+		return AccountStatus.of(content, 0)
+
 	if request.path.begins_with("/bases/") and request.path.ends_with("/sign-in"):
 		if request.is_action():
 			return FourXReward.of(content)

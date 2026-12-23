@@ -7,6 +7,7 @@ const Uuid := preload("../shared/uuid.gd")
 const GET := "GET"
 const POST := "POST"
 const PATCH := "PATCH"
+const DELETE := "DELETE"
 
 var method: String
 var path: String

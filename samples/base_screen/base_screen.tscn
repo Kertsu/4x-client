@@ -121,6 +121,12 @@ layout_mode = 2
 tooltip_text = "The player comes back at the same time tomorrow"
 text = "Sleep 1 day"
 
+[node name="SleepUntilDeleted" type="Button" parent="Margin/Page/ServerPanel/States"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "An account that waits to be deleted is gone after that"
+text = "Sleep 15 days"
+
 [node name="LoseAnswer" type="Button" parent="Margin/Page/ServerPanel/States"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -301,3 +307,12 @@ text = "Reports"
 unique_name_in_owner = true
 layout_mode = 2
 autowrap_mode = 3
+
+[node name="AccountTitle" type="Label" parent="Margin/Page/Scroll/Inset/Base"]
+layout_mode = 2
+theme_type_variation = &"HeaderSmall"
+text = "Account"
+
+[node name="Account" type="VBoxContainer" parent="Margin/Page/Scroll/Inset/Base"]
+unique_name_in_owner = true
+layout_mode = 2

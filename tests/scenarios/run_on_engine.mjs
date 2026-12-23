@@ -6,12 +6,14 @@
 // The command finds in its environment:
 // - FOUR_X_ENGINE: the folder.
 // - FOUR_X_ENGINE_URL: where the engine answers.
-// - FOUR_X_ENGINE_CONTROL_URL: takes three requests.
+// - FOUR_X_ENGINE_CONTROL_URL: takes four requests.
 //   - POST /state { nowMs, isBusy }: the engine lives at the moment `nowMs` from then on. While
 //     `isBusy`, its database is locked, so that it runs into its own limit and answers that it is
 //     busy.
 //   - POST /world: opens a new world. Every base that is founded from then on is in it. No event
 //     from before is left, because events are the same in every world.
+//   - POST /maintenance: runs the maintenance of the engine, which deletes the accounts whose day has
+//     come.
 //   - POST /event { templateId, startsAt, endsAt }: lets an event of the pack run. Without `endsAt`
 //     it runs for as long as the pack says.
 import { spawn } from "node:child_process";
@@ -30,6 +32,7 @@ const LOCK_MS = 100;
 const LONGEST_RUN_MS = 10 * 60 * 1000;
 
 const ADMIN_TOKEN = "only for tests";
+const MAINTENANCE_TOKEN = "only for tests";
 
 const [engineFolder, command, ...options] = process.argv.slice(2);
 const databaseUrl = process.env.DATABASE_URL;
@@ -43,6 +46,7 @@ const app = await createApp({
     contentPackDir: PACK_FOLDER,
     authSecret: "only for tests",
     adminToken: ADMIN_TOKEN,
+    maintenanceToken: MAINTENANCE_TOKEN,
     clock: { now: () => now },
     databaseLimits: { lockMs: LOCK_MS },
     // Every scenario is a new player from the same address, and time stands still between requests.
@@ -79,6 +83,17 @@ async function operate(method, path, payload) {
     return answer;
 }
 
+async function maintain() {
+    const answer = await app.inject({
+        method: "POST",
+        url: "/maintenance/prune",
+        headers: { authorization: `Bearer ${MAINTENANCE_TOKEN}` },
+    });
+    if (answer.statusCode >= 300 || answer.json().failedAccountDeletions > 0) {
+        throw new Error(`The engine fails its maintenance: ${answer.statusCode} ${answer.body}`);
+    }
+}
+
 async function openWorld() {
     await deleteEvents();
     await operate("POST", "worlds");
@@ -102,6 +117,8 @@ const control = createServer(async (request, response) => {
     if (request.url === "/world") {
         await openWorld();
         isPlayed = true;
+    } else if (request.url === "/maintenance") {
+        await maintain();
     } else if (request.url === "/event") {
         await operate("POST", "event-windows", await json(request));
     } else {

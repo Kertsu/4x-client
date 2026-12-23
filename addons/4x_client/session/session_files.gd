@@ -27,6 +27,7 @@ func find_session(address: String) -> Session:
 	var session := Session.new()
 	session.guest_secret = saved.text("guestSecret")
 	session.refresh_token = saved.text("refreshToken")
+	session.account_id = saved.text("accountId", "")
 	session.base_id = saved.text("baseId")
 	session.founding_key = saved.text("foundingKey")
 	if not problems.is_empty():
@@ -45,6 +46,7 @@ func save_session(address: String, session: Session) -> void:
 	var content := {
 		"guestSecret": session.guest_secret,
 		"refreshToken": session.refresh_token,
+		"accountId": session.account_id,
 		"baseId": session.base_id,
 		"foundingKey": session.founding_key,
 	}
