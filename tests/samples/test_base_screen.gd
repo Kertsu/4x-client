@@ -166,7 +166,7 @@ func test_claims_what_the_vip_level_gives_every_day() -> void:
 	await _until(func() -> bool: return _text_of("%News").contains("the reward of your VIP level"))
 	assert_true(_is_on_screen("%Vip", "Tomorrow: 100 food, 1 × speed-up"))
 	var reported := "Got 100 food, 1 × speed-up for VIP level 1"
-	await _until(func() -> bool: return _text_of("%Reports").contains(reported))
+	await _until(func() -> bool: return _texts_in("%Reports").contains(reported))
 	_press("Sleep 1 day")
 	await _until(func() -> bool: return _is_on_screen("%Vip", "Waiting: 100 food, 1 × speed-up"))
 
@@ -271,9 +271,25 @@ func test_says_in_what_state_an_event_is() -> void:
 
 
 func test_shows_an_inbox() -> void:
-	await _until(func() -> bool: return _text_of("%Reports") == "none")
+	await _until(func() -> bool: return _texts_in("%Reports") == "New: 0")
 	_press_in("%DailyReward", 0)
-	await _until(func() -> bool: return _text_of("%Reports").contains("Daily reward, day 1"))
+	await _until(func() -> bool: return _texts_in("%Reports").contains("Daily reward, day 1"))
+	assert_string_starts_with(_texts_in("%Reports"), "New: 1")
+	assert_string_contains(_text_of("%News"), "New report: ")
+	assert_lt(_width_needed(), _width_of_the_window(), "the page still fits")
+
+	_press_shown("%Reports", "Mark as read")
+	assert_string_starts_with(_texts_in("%Reports"), "New: 0")
+
+
+func test_marks_all_reports_as_read() -> void:
+	await _until(func() -> bool: return _texts_in("%Reports") == "New: 0")
+	_press_in("%DailyReward", 0)
+	await _until(func() -> bool: return _texts_in("%Reports").begins_with("New: 1"))
+	_press_shown("%Reports", "Mark all as read")
+	assert_string_starts_with(_texts_in("%Reports"), "New: 0")
+	_press("New player")
+	await _until(func() -> bool: return _texts_in("%Reports") == "New: 0")
 
 
 func test_has_words_for_every_report() -> void:

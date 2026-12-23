@@ -207,16 +207,6 @@ static func event(content: FourXEvent, time_left: float) -> String:
 	return text if content.missing.is_empty() else "%s. %s" % [text, missing(content.missing)]
 
 
-static func all_reports(client: FourXClient) -> String:
-	if not client.reports.is_known():
-		return "Asking the server…"
-
-	var lines: PackedStringArray = []
-	for content: FourXReport in client.reports.all():
-		lines.append(report(content))
-	return "none" if lines.is_empty() else "\n".join(lines)
-
-
 ## The payload has what a report is about, by the engine's names. The date is in UTC.
 static func report(content: FourXReport) -> String:
 	var date := Time.get_datetime_string_from_unix_time(content.happened_ms / 1000, true)

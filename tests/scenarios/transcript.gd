@@ -191,7 +191,7 @@ static func _take(request: Request, content: JsonRecord) -> Object:
 	if request.path.ends_with("/events"):
 		return EventList.of(content, 0)
 
-	if request.path.ends_with("/reports"):
+	if request.path.ends_with("/reports") or request.path.ends_with("/reports/read"):
 		return ReportList.of(content, 0, func(_after_ms: int) -> int: return ReportList.NEVER_MS)
 
 	if request.path.ends_with("/vip"):

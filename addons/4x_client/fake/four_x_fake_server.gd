@@ -562,10 +562,7 @@ func _show_part(player: FakePlayer, steps: PackedStringArray) -> Answer:
 			player.base = base
 			part = base.quests.to_view(base, _now_ms())
 		"reports":
-			# Here it only does so when there is a new report.
-			if base.reports.count() > player.base.reports.count():
-				player.base = base
-			part = base.reports.to_view()
+			part = player.open_inbox(base)
 		"events":
 			part = _events.to_view(base, _now_ms())
 		"store":
@@ -690,6 +687,9 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 			refusal = _claim_quest(player, settled, quest_id, step, request.key)
 		"store":
 			refusal = _sell(settled, steps[1].uri_decode())
+		"reports" when steps.size() == 2 and steps[1] == "read":
+			if not player.mark_reports_read(settled, request):
+				refusal = _refuse(BAD_REQUEST, "BAD_REQUEST", "refused for the reports")
 		_:
 			refusal = _refuse(
 				NOT_FOUND, "Not Found", "Route %s:%s not found" % [request.method, request.path]
@@ -697,8 +697,8 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 	if refusal:
 		return refusal
 
-	# An alliance is no part of the base, so the engine doesn't save the base with it.
-	if order != "alliance":
+	# These are no part of the base, so the engine doesn't save the base with them.
+	if order not in ["alliance", "reports"]:
 		player.base = settled
 	player.done_keys.append(request.key)
 	if request.key in player.results:

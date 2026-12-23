@@ -48,6 +48,26 @@ func test_shows_no_more_than_fifty() -> void:
 	assert_eq(reports.count(), 51)
 
 
+func test_a_report_is_unread_until_it_is_marked() -> void:
+	reports.file("one", "some.kind", 1000, {})
+	reports.file("two", "some.kind", 2000, {})
+	reports.mark_read(["one", "three"])
+	assert_eq(_marks(), {"one": true, "two": false})
+	reports.file("three", "some.kind", 3000, {})
+	reports.file("one", "some.kind", 1000, {})
+	assert_eq(_marks(), {"one": true, "two": false, "three": false})
+
+
+func test_one_request_marks_no_more_than_a_hundred() -> void:
+	var ids: Array[String] = []
+	for index: int in 100:
+		ids.append("report %d" % index)
+	assert_true(FakeReports.can_mark([]))
+	assert_true(FakeReports.can_mark(ids))
+	assert_false(FakeReports.can_mark(ids + ["one more"]))
+	assert_false(FakeReports.can_mark([""]))
+
+
 func test_a_copy_goes_its_own_way() -> void:
 	reports.file_purchase("deal", 1000, {})
 	var copy := reports.copy()
@@ -55,6 +75,8 @@ func test_a_copy_goes_its_own_way() -> void:
 	assert_eq(_ids(), ["purchase:deal:1"])
 	reports.file_purchase("deal", 3000, {})
 	assert_eq(_ids(), ["purchase:deal:2", "purchase:deal:1"])
+	reports.copy().mark_read(["purchase:deal:1"])
+	assert_eq(_marks(), {"purchase:deal:2": false, "purchase:deal:1": false})
 
 
 func _shown() -> Array[Dictionary]:
@@ -66,3 +88,11 @@ func _shown() -> Array[Dictionary]:
 
 func _ids() -> Array:
 	return _shown().map(func(report: Dictionary) -> String: return report.id)
+
+
+## Whether each report is read, by its id.
+func _marks() -> Dictionary:
+	var marks := {}
+	for report: Dictionary in _shown():
+		marks[report.id] = report.read
+	return marks

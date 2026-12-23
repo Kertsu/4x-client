@@ -22,3 +22,22 @@ static func of(answer: JsonRecord, at_ms: int, next_payment: Callable) -> Report
 	for entry: JsonRecord in answer.records("reports"):
 		list.reports.append(ReportReader.read(entry))
 	return list
+
+
+func ids() -> Array[String]:
+	return _ids_where(func(_report: FourXReport) -> bool: return true)
+
+
+func read_ids() -> Array[String]:
+	return _ids_where(func(report: FourXReport) -> bool: return report.is_read)
+
+
+func unread_ids() -> Array[String]:
+	return _ids_where(func(report: FourXReport) -> bool: return not report.is_read)
+
+
+func _ids_where(is_wanted: Callable) -> Array[String]:
+	var found: Array[String] = []
+	for report: FourXReport in reports.filter(is_wanted):
+		found.append(report.id)
+	return found

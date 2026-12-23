@@ -6,9 +6,13 @@ const IsoTime := preload("../shared/iso_time.gd")
 
 ## The inbox shows so many, the newest ones.
 const MOST_SHOWN := 50
+## One request marks so many, at most.
+const MOST_MARKED := 100
 
 ## By id. A report never changes.
 var _filed: Dictionary[String, Report] = {}
+## The ids of those the player has read.
+var _read_ids: Array[String] = []
 ## How often each offer was bought, for good.
 var _purchases: Dictionary[String, int] = {}
 
@@ -24,6 +28,7 @@ class Report:
 func copy() -> FakeReports:
 	var made := FakeReports.new()
 	made._filed = _filed.duplicate()
+	made._read_ids = _read_ids.duplicate()
 	made._purchases = _purchases.duplicate()
 	return made
 
@@ -52,6 +57,18 @@ func file_purchase(offer_id: String, at_ms: int, payload: Dictionary) -> void:
 	file("purchase:%s:%d" % [offer_id, _purchases[offer_id]], "store.purchased", at_ms, payload)
 
 
+## Whether the engine takes these ids in one request.
+static func can_mark(ids: Array) -> bool:
+	return ids.size() <= MOST_MARKED and "" not in ids
+
+
+## Ignores ids that no report has.
+func mark_read(ids: Array) -> void:
+	for id: String in ids:
+		if id in _filed and id not in _read_ids:
+			_read_ids.append(id)
+
+
 ## The engine's answer about the inbox, with the fields this client reads.
 func to_view() -> Dictionary:
 	var newest_first := _filed.values()
@@ -68,4 +85,5 @@ func _report_to_view(report: Report) -> Dictionary:
 		"type": report.kind,
 		"at": IsoTime.from_unix_ms(report.at_ms),
 		"payload": report.payload,
+		"read": report.id in _read_ids,
 	}
