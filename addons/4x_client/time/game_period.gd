@@ -38,6 +38,16 @@ static func end_ms(kind: String, at_ms: int, starts_at_hour: int, week_starts_on
 	return day_end_ms + (WEEKDAYS.size() - 1 - days_into_week) * GameDay.MS_PER_DAY
 
 
+## The first end after `at_ms`, when a day, week or month of the game ended at `ended_ms`. That says
+## at what hour and on which day they start, so nothing of the pack is needed.
+static func next_end_ms(kind: String, ended_ms: int, at_ms: int) -> int:
+	if kind == MONTHLY:
+		return _month_end_ms(at_ms, ended_ms % GameDay.MS_PER_DAY / GameDay.MS_PER_HOUR)
+
+	var length_ms := GameDay.MS_PER_DAY * (WEEKDAYS.size() if kind == WEEKLY else 1)
+	return ended_ms + ((at_ms - ended_ms) / length_ms + 1) * length_ms
+
+
 static func _month_end_ms(at_ms: int, starts_at_hour: int) -> int:
 	var year := FIRST_YEAR
 	var days_into_year := GameDay.number(at_ms, starts_at_hour)

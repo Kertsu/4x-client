@@ -187,6 +187,12 @@ func amount_at(resource_id: String, now_ms: int) -> float:
 	return maxf(0.0, amount + change)
 
 
+## Whether the answer lists it. It leaves out a resource that is new in the pack until the base gets
+## some of it.
+func has_resource(resource_id: String) -> bool:
+	return resource_id in _amounts
+
+
 func storage_of(resource_id: String) -> float:
 	return _storages.get(resource_id, 0.0)
 

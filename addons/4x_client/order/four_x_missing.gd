@@ -7,6 +7,10 @@ extends RefCounted
 ## [br]- [code]INSUFFICIENT_RESOURCES[/code], [code]INSUFFICIENT_ITEMS[/code]: [member id] is the
 ## resource or item, [member needed] what the order costs and [member available] what the base has.
 ## [br]- [code]PREREQUISITE_NOT_MET[/code]: one of [member any_of] is enough.
+## [br]- [code]OFFER_LOCKED[/code]: one of [member any_of] is enough. When that is empty, the offer
+## asks for the VIP level [member needed].
+## [br]- [code]OFFER_UNAVAILABLE[/code], [code]PURCHASE_LIMIT_REACHED[/code],
+## [code]UNKNOWN_OFFER[/code]: [member id] is the offer.
 ## [br]- [code]TRAINING_CAPACITY_EXCEEDED[/code]: [member id] is the building, [member needed] the
 ## units asked for and [member available] the most that all of them train in one order together.
 ## [br]- [code]BAD_REQUEST[/code]: [member id] is the unit or item, [member needed] how many were

@@ -61,6 +61,19 @@ func test_every_month_ends_when_the_calendar_says_so() -> void:
 	pass_test("all of them")
 
 
+## Without a word about the hour and the weekday, which follow from the end that is known.
+func test_goes_on_from_an_end_that_is_known() -> void:
+	for kind: String in [GamePeriod.DAILY, GamePeriod.WEEKLY, GamePeriod.MONTHLY]:
+		var first := IsoTime.to_unix_ms("2026-01-15T12:00:00.000Z")
+		var ended := GamePeriod.end_ms(kind, first, 4, "saturday")
+		for hours: int in [0, 1, 23, 24, 24 * 7, 24 * 40, 24 * 800]:
+			var now := ended + hours * GamePeriod.GameDay.MS_PER_HOUR
+			assert_eq(
+				GamePeriod.next_end_ms(kind, ended, now),
+				GamePeriod.end_ms(kind, now, 4, "saturday")
+			)
+
+
 func _month_end(moment: String) -> String:
 	var now := IsoTime.to_unix_ms(moment)
 	return IsoTime.from_unix_ms(GamePeriod.end_ms(GamePeriod.MONTHLY, now, 4, "monday"))
