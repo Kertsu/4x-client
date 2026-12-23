@@ -9,6 +9,8 @@ const JsonRecord := preload("../shared/json_record.gd")
 const BUILD_QUEUES := "buildQueues"
 const TRAINING_QUEUES := "trainingQueues"
 const RESEARCH_QUEUES := "researchQueues"
+const MARCHES := "marches"
+const MARCH_SIZE := "marchSize"
 
 ## What a base may do when the pack's settings don't say it.
 const DEFAULTS: Dictionary[String, int] = {
@@ -16,6 +18,8 @@ const DEFAULTS: Dictionary[String, int] = {
 	TRAINING_QUEUES: 1,
 	RESEARCH_QUEUES: 1,
 }
+## The same for settings that have no grants at all.
+const DEFAULT_MARCHES := 1
 
 
 ## Those of an entry in the pack. One that a newer engine has and that isn't a number is left out.

@@ -14,7 +14,7 @@ var bases: MapBases
 
 
 func before_each() -> void:
-	var layout := {"width": 100, "height": 100, "maxViewportArea": 100}
+	var layout := {"width": 100, "height": 100, "secondsPerTile": 1, "maxViewportArea": 100}
 	bases = MapBases.new(MapGrid.new(MapDefinition.new(JsonRecord.of(layout, "", []))))
 
 

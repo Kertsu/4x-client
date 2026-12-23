@@ -5,7 +5,9 @@ extends RefCounted
 ## needs can be read. Fields and kinds it doesn't know are skipped, so a newer pack still loads.
 
 const BuildingDefinition := preload("building_definition.gd")
+const CombatModifier := preload("combat_modifier.gd")
 const EncounterDefinition := preload("encounter_definition.gd")
+const EncounterLevel := preload("encounter_level.gd")
 const Grants := preload("grants.gd")
 const JsonRecord := preload("../shared/json_record.gd")
 const MapDefinition := preload("map_definition.gd")
@@ -33,6 +35,9 @@ var research: Dictionary[String, ResearchDefinition] = {}
 var quests: Dictionary[String, QuestDefinition] = {}
 var encounters: Dictionary[String, EncounterDefinition] = {}
 var roles: Dictionary[String, FourXRole] = {}
+## How much more or less damage units of one class do to those of another, where it isn't the same:
+## first by the class that strikes, then by the other one.
+var class_damage: Dictionary[String, Dictionary] = {}
 
 ## What every base may do before anything adds to it, by the engine's names.
 var grants: Dictionary[String, int]
@@ -52,6 +57,10 @@ var longest_name: int
 ## What every world's map is like.
 var map: MapDefinition
 
+## By id. Games see items and roles, so what the add-on has no words for yet isn't in those.
+var _modifiers_of_items: Dictionary[String, Array] = {}
+var _modifiers_of_roles: Dictionary[String, Array] = {}
+
 
 func _init(source: PackSource) -> void:
 	for entry: JsonRecord in _read_entries(source, "resources", null):
@@ -66,12 +75,17 @@ func _init(source: PackSource) -> void:
 	for entry: JsonRecord in _read_entries(source, "items", []):
 		var item := FourXItem.new(entry)
 		items[item.id] = item
+		if item.effect == FourXItem.PERK:
+			_modifiers_of_items[item.id] = CombatModifier.all_of(entry.record("effect"))
 	for entry: JsonRecord in _read_entries(source, "research", []):
 		var definition := ResearchDefinition.new(entry)
 		research[definition.id] = definition
 	for entry: JsonRecord in _read_entries(source, "encounters", []):
 		var encounter := EncounterDefinition.new(entry)
 		encounters[encounter.id] = encounter
+	var damage := _read_settings(source, "classDamage")
+	for striker: String in damage.names():
+		class_damage[striker] = damage.numbers(striker)
 
 	for entry: JsonRecord in _read_quests(source):
 		var quest := QuestDefinition.new(entry)
@@ -79,8 +93,12 @@ func _init(source: PackSource) -> void:
 	for entry: JsonRecord in _read_entries(source, "roles", []):
 		var role := FourXRole.new(entry)
 		roles[role.id] = role
+		_modifiers_of_roles[role.id] = CombatModifier.all_of(entry)
 
-	grants = Grants.of(_read_settings(source, "base"))
+	var settings := _read_settings(source, "base")
+	grants = Grants.of(settings)
+	if not settings.has("grants"):
+		grants[Grants.MARCHES] = Grants.DEFAULT_MARCHES
 	grants.merge(Grants.DEFAULTS)
 
 	var time := _read_settings(source, "time")
@@ -104,6 +122,26 @@ func _init(source: PackSource) -> void:
 ## Only one perk of a group runs at a time. One that the pack doesn't have is a group of its own.
 func perk_group_of(item_id: String) -> String:
 	return items[item_id].group if item_id in items and items[item_id].group else item_id
+
+
+## What a perk adds in fights while it works. Nothing for any other item.
+func modifiers_of_item(item_id: String) -> Array[CombatModifier]:
+	return _modifiers_of_items.get(item_id, [] as Array[CombatModifier])
+
+
+## What a role adds in fights.
+func modifiers_of_role(role_id: String) -> Array[CombatModifier]:
+	return _modifiers_of_roles.get(role_id, [] as Array[CombatModifier])
+
+
+## The hostile army that stands at a spawn. Null for a spawn the pack doesn't have.
+func find_army_at(spawn_id: String) -> EncounterLevel:
+	if spawn_id not in map.spawns:
+		return null
+
+	var spawn := map.spawns[spawn_id]
+	var encounter: EncounterDefinition = encounters.get(spawn.encounter_id)
+	return encounter.find_level(spawn.level) if encounter else null
 
 
 ## A kind that is one object. Empty when the pack doesn't have it.

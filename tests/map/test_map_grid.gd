@@ -66,5 +66,5 @@ func test_the_piece_that_a_place_is_in_is_the_nearest() -> void:
 
 
 func _grid(width: int, height: int, limit: int = 0) -> MapGrid:
-	var layout := {"width": width, "height": height, "maxViewportArea": limit}
+	var layout := {"width": width, "height": height, "secondsPerTile": 1, "maxViewportArea": limit}
 	return MapGrid.new(MapDefinition.new(JsonRecord.of(layout, "", [])))

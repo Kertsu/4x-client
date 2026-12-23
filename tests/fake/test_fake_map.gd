@@ -59,7 +59,7 @@ func test_gives_the_place_that_was_asked_for() -> void:
 
 
 func _map_of(width: int, height: int, points: Dictionary = {}) -> FakeMap:
-	var layout := {"width": width, "height": height}.merged(points)
+	var layout := {"width": width, "height": height, "secondsPerTile": 1}.merged(points)
 	var problems: Array[String] = []
 	var map := FakeMap.new(MapDefinition.new(JsonRecord.of(layout, "", problems)))
 	assert_eq(problems, [])
@@ -68,9 +68,8 @@ func _map_of(width: int, height: int, points: Dictionary = {}) -> FakeMap:
 
 ## A spawn or a node, with everything either of them needs.
 func _point(id: String, x: int, y: int) -> Dictionary:
-	return {
-		"id": id, "x": x, "y": y, "encounterId": "wolves", "level": 1, "resource": "a", "amount": 1
-	}
+	var spawn := {"encounterId": "wolves", "level": 1, "respawnSeconds": 60}
+	return {"id": id, "x": x, "y": y, "resource": "a", "amount": 1}.merged(spawn)
 
 
 func _distinct(tiles: Array[Vector2i]) -> int:

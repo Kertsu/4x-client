@@ -6,7 +6,7 @@ const RequestScript := preload("res://addons/4x_client/connection/request.gd")
 
 const ALL := Rect2i(0, 0, 5, 5)
 const SIDE := 40
-const BIG := {"width": 1000, "height": 1000}
+const BIG := {"width": 1000, "height": 1000, "secondsPerTile": 1}
 ## What a phone held upright shows, in tiles.
 const SCREEN := Vector2i(12, 20)
 
@@ -121,7 +121,7 @@ func test_all_questions_of_a_frame_are_one_screen() -> void:
 
 ## The worst place for a screen is where four pieces meet.
 func test_a_phone_causes_few_requests() -> void:
-	await _play_on({"width": 20, "height": 20, "maxViewportArea": 1600})
+	await _play_on({"width": 20, "height": 20, "secondsPerTile": 1, "maxViewportArea": 1600})
 	_look_at(Rect2i(Vector2i(3, 2), SCREEN), 5)
 	assert_eq(_columns_and_rows_sent().size(), 1)
 
@@ -344,7 +344,7 @@ func test_there_is_nothing_outside_of_the_map() -> void:
 
 ## The pieces of this map meet in the middle of the base.
 func test_a_base_belongs_to_every_area_it_sticks_into() -> void:
-	_open({"width": 7, "height": 4, "maxViewportArea": 9})
+	_open({"width": 7, "height": 4, "secondsPerTile": 1, "maxViewportArea": 9})
 	var other := server.add_player("Neighbour", Vector2i(2, 2))
 	await client.sign_in()
 	_look_at(Rect2i(0, 0, 7, 4), 2)
