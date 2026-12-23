@@ -159,8 +159,13 @@ func _learn(answer: Answer, ordered: FourXTimed, ended: Array[FourXTimed]) -> St
 
 ## Gives an order whose answer is the base: a POST to `path` under it, or another method. `started`
 ## is the job or perk that it starts, if it starts one. `body` can be a callable, see `Request`.
+## `content` gets all that the server answered, for an order that has something beside the base.
 func give_order(
-	path: String, body: Variant, started: FourXTimed = null, method: String = Request.POST
+	path: String,
+	body: Variant,
+	started: FourXTimed = null,
+	method: String = Request.POST,
+	content: Dictionary = {}
 ) -> FourXResult:
 	var address := "/bases/%s/%s" % [state.id, path]
 	var request := Request.action(address, body, Uuid.random(), method)
@@ -178,6 +183,7 @@ func give_order(
 		read_again()
 		return FourXResult.refusal(answer.code(), answer.message())
 
+	content.merge(answer.body)
 	_forget_limit_reads()
 	var ended: Array[FourXTimed] = []
 	var problem := _learn(answer, started, ended)

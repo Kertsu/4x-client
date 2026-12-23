@@ -66,6 +66,8 @@ var event_claims: Dictionary[String, Array] = {}
 ## By offer, for those that were bought.
 var purchases: Dictionary[String, FakeStore.Purchases] = {}
 var reports := FakeReports.new()
+## The rolls in a row that missed what a drop table guarantees, by what counts them.
+var drop_misses: Dictionary[String, int] = {}
 
 var _pack: Pack
 ## The armies on the map it stands on. Null before it is founded.
@@ -483,6 +485,7 @@ func _copy() -> FakeBase:
 	copy.event_claims = event_claims.duplicate()
 	copy.purchases = purchases.duplicate()
 	copy.reports = reports.copy()
+	copy.drop_misses = drop_misses.duplicate()
 	copy._pack = _pack
 	copy._timed_events = _timed_events
 	copy._as_of_ms = _as_of_ms

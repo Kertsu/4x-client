@@ -263,16 +263,22 @@ func test_a_job_without_an_id_is_no_target() -> void:
 	assert_eq(body, {"count": 1})
 
 
+## The pack is from a newer engine than this version of the add-on.
 func test_does_not_send_an_item_it_can_not_use() -> void:
-	server.set_items("lucky-box", 2)
-	client.notification(NOTIFICATION_APPLICATION_RESUMED)
+	var wand := {"id": "wand", "effect": {"type": "magic"}}
+	var pack := PackInMemory.new({"resources": [], "buildings": [], "items": [wand]})
+	client.free()
+	client = FourXClient.new(line, pack, sessions, clock)
+	add_child_autofree(client)
+	server.set_items("wand", 2)
+	await client.sign_in()
 	line.sent.clear()
-	var result := await client.use_item("lucky-box")
+	var result := await client.use_item("wand")
 
 	assert_eq(result.reason, FourXResult.ITEM_NOT_SUPPORTED)
 	assert_ne(result.message, "")
-	assert_eq(_missing("lucky-box"), [FourXResult.ITEM_NOT_SUPPORTED])
-	assert_eq(client.items_of("lucky-box"), 2)
+	assert_eq(_missing("wand"), [FourXResult.ITEM_NOT_SUPPORTED])
+	assert_eq(client.items_of("wand"), 2)
 	assert_eq(line.sent.size(), 0)
 
 

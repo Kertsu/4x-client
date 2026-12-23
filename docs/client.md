@@ -17,7 +17,7 @@ func _init() -> void:
 	super(FourXHttpConnection.new("https://play.example.com"), FourXPackFolder.new("res://content"))
 ```
 
-`res://content` is the content pack the server runs. The client needs it for costs and requirements.
+`res://content` is the content pack the server runs. The client needs it for costs and requirements. What only servers may have, [stays out of the exported game](installing.md#in-the-game).
 
 Sign in once when the game starts. A new player gets a new base, and a returning one gets theirs back:
 
@@ -148,7 +148,7 @@ if not result.ok:
 
 ## Use items
 
-`item_ids()` gives every item of the pack, and `items_of()` how many the base has. `use_item()` opens crates of resources, starts [perks](#perks), unlocks pictures and frames for the [profile](#the-profile), gives points for [VIP](#vip), and uses speed-ups on a job of `builds()`, `trainings()` or `researches()`:
+`item_ids()` gives every item of the pack, and `items_of()` how many the base has. `use_item()` opens crates of resources, starts [perks](#perks), unlocks pictures and frames for the [profile](#the-profile), gives points for [VIP](#vip), opens what gives something [by chance](#random-rewards), and uses speed-ups on a job of `builds()`, `trainings()` or `researches()`:
 
 ```gdscript
 await Client.use_item("food-crate", 3)
@@ -171,7 +171,31 @@ var fits := speed_up.works_on(build.queue())
 var enough := ceili(Client.time_left(build) / speed_up.seconds)
 ```
 
-The engine has one more kind of item: drops, which give something by chance. The client can't use them yet. A pack that has them loads, the items are in `item_ids()` and counted, and orders can cost them. But `is_supported()` is false, and `use_item()` gives `ITEM_NOT_SUPPORTED` without asking the server, so nothing is spent.
+A newer engine can have kinds of items that this version of the client doesn't know. A pack that has them loads, the items are in `item_ids()` and counted, and orders can cost them. But `is_supported()` is false, and `use_item()` gives `ITEM_NOT_SUPPORTED` without asking the server, so nothing is spent.
+
+### Random rewards
+
+An egg, a crate or a wheel gives something by chance. It is an item with the `effect` `FourXItem.DROP`, used like any other, up to 10,000 at once. The server rolls, never the phone. The result of `use_item()` is a `FourXOpening`, which says what came of it:
+
+```gdscript
+var opening := await Client.use_item("golden-egg", 10)
+if opening.ok:
+	for entry_id in opening.entries:               # what came up, such as {"rare-hero": 1, "dust": 9}
+		show_card(entry_id, opening.entries[entry_id])
+	show_gains(opening.reward)                     # what the base really got
+	show_debt(opening.debt_paid)                   # empty for nearly everybody
+else:
+	show_message(opening.reason)
+```
+
+- **The base has it already** when the result comes, so start the show from the result and not from `base_changed`, which comes just before. An animation can take as long as it likes.
+- **`entries`** has the ids from the server's table, in the order of the table, and how often each came up. One that gives nothing is there too. The game needs its own words and pictures for them, and something to show for an id it doesn't know, because the server's table can be newer.
+- **`reward` can be less than what came up.** Resources first pay what the base owes after a refunded purchase, and that is in `debt_paid`. Then they stop at the storage limit. What a full store turned away is lost, and the server doesn't say how much it was. Items always arrive in full.
+- **A lost answer changes nothing.** The client asks again, and the server gives the same result without rolling again. Only after `NO_ANSWER`, `SERVER_BUSY` or `ANSWER_UNREADABLE` may something have been opened that no result tells of. The base has it as soon as it can be read.
+- **An egg out of an egg** stays in the base until the player opens it.
+- **Every other item** gives a `FourXOpening` too. It is a `FourXResult`, and nothing is in its `entries`, its `reward` or its `debt_paid`. To put the result of another order into the same variable later, write `var result: FourXResult = await Client.use_item(...)`. With `:=` it only takes openings, and Godot says so only when the game gets there.
+
+The tables are in `drops.json`, or a folder `drops/`, in the server's content pack. **They belong on servers only:** they can hold chances that players aren't meant to see. The client never reads them, and a pack that has them loads as well, so [leave them out](installing.md#in-the-game) of the game you export. Only the [fake server](fake-server.md) needs them.
 
 ### Perks
 
@@ -263,7 +287,7 @@ else:
 
 Before signing in and after signing out a part knows nothing: its answers are 0 or empty. Without a connection it keeps what it knows, and reads again once there is one.
 
-A **reward** is resources and items by their id. A **claim** is the result of an order that gives one. Its reward can be less than what was promised, because resources stop at the storage limit, and a debt after a refunded purchase is paid first: a full store gives `{"food": 0}`. The claim of a daily reward also has the `vip_points` that came with it.
+A **reward** is resources and items by their id. A **claim** is the result of an order that gives one. Its reward can be less than what was promised, because resources stop at the storage limit, and a debt after a refunded purchase is paid first: a full store gives `{"food": 0}`. What comes [by chance](#random-rewards) has a result of its own. The claim of a daily reward also has the `vip_points` that came with it.
 
 ## VIP
 
@@ -750,7 +774,7 @@ Besides:
 - Tell how a fight would go before the units leave, or what a full store has turned away.
 - Tell what a rally gets for beating an army. The content pack has `rallyReward` for that.
 - Tell how a march went that the server forgot before the client could read it. The server keeps the last five that came home, and drops the oldest when a new one leaves. Both signals still come, with an empty `outcome`. Its [report](#reports) has it.
-- Items other than crates of resources, speed-ups, perks, VIP points and what unlocks a picture or a frame. See [above](#use-items).
+- Show the chances of a random reward, or how long it is until a guaranteed one.
 - Say what the base has in all from its buildings, research, role, perks and VIP level, such as how strong its units are or how fast they gather. The server counts it. Queues, marches and the room in the hospital are the exceptions. The client only says [what each of them gives](#what-a-level-gives).
 - Show or claim what an alliance reaches in a timed event, or show a ranking.
 - Sign out on every phone without deleting anything, or tell Apple that an account made with Sign in with Apple is gone. There are only guests so far.

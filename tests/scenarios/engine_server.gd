@@ -62,6 +62,11 @@ func add_event(template_id: String, begins_in: float, ends_in: float) -> void:
 	await _control_with("/event", event)
 
 
+## The engine's next random numbers, before it goes on by chance.
+func fix_random(numbers: Array[int]) -> void:
+	await _control_with("/random", {"numbers": numbers})
+
+
 func address() -> String:
 	return _engine.address()
 

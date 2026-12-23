@@ -15,6 +15,8 @@ const PERK := "perk"
 const UNLOCK := "unlock"
 ## It gives [member vip_points], see [member FourXClient.vip].
 const VIP_POINTS := "vipPoints"
+## It gives something by chance, and what [method FourXClient.use_item] gives says what it was.
+const DROP := "drop"
 
 const ANY_QUEUE := "any"
 
@@ -22,8 +24,8 @@ var id: String:
 	get:
 		return _id
 ## [constant RESOURCES], [constant SPEED_UP], [constant PERK], [constant UNLOCK],
-## [constant VIP_POINTS], or the engine's word for something this version of the add-on can't do
-## yet, such as [code]drop[/code]. See [method is_supported].
+## [constant VIP_POINTS], [constant DROP], or the engine's word for something this version of the
+## add-on can't do yet. See [method is_supported].
 var effect: String:
 	get:
 		return _effect
@@ -92,7 +94,7 @@ func _init(entry: JsonRecord) -> void:
 ## shown, and orders can cost them. A speed-up only for jobs the client doesn't have yet, such as
 ## healing, counts as supported, but there is no job that it [method works_on].
 func is_supported() -> bool:
-	return effect in [RESOURCES, SPEED_UP, PERK, UNLOCK, VIP_POINTS]
+	return effect in [RESOURCES, SPEED_UP, PERK, UNLOCK, VIP_POINTS, DROP]
 
 
 ## Whether it is a speed-up for the jobs in [param queue]. A job says which one that is:

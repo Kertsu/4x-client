@@ -24,6 +24,7 @@ Don't change the copy in a game, because the next update replaces it. Change it 
 ## In the game
 
 - The game needs its content pack, the same folder the engine runs with, for example at `res://content`. Godot takes its JSON files along when it exports the game.
+- Leave the tables of [random rewards](client.md#random-rewards) out of the export: they are for servers only, and anybody could read them in the game. In the export preset, under "Resources", put `content/drops.json, content/drops/*` into the filter to exclude files. The client works without them.
 - Godot for Android only reaches the network with the **Internet** permission, in the export preset under "Permissions".
 - A released game should use an `https://` address, because every request carries the player's token.
 - **Don't release a game with this version.** It keeps the secret that signs the player in as plain text in the game's own folder, which is fine while you develop. A released game has to keep it in the phone's own store for secrets, and the add-on can't do that yet.

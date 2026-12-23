@@ -1,6 +1,8 @@
 extends "order_row.gd"
 ## An item, and the order to use some. A speed-up also has the running jobs to choose from, and a
-## perk is used one at a time.
+## perk is used one at a time. One that gives something by chance tells what it was.
+
+signal told(text: String)
 
 const MOST_PER_ORDER := 10_000
 
@@ -38,7 +40,10 @@ func redraw() -> void:
 
 
 func _give_order() -> FourXResult:
-	return await _client.use_item(_item.id, _wanted(), _chosen_job())
+	var opening := await _client.use_item(_item.id, _wanted(), _chosen_job())
+	if not opening.entries.is_empty():
+		told.emit(Wording.opening(opening))
+	return opening
 
 
 func _wanted() -> int:

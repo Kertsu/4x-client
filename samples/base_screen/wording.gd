@@ -85,6 +85,9 @@ static func effect(client: FourXClient, item: FourXItem, count: int, target: Fou
 	if item.effect == FourXItem.VIP_POINTS:
 		return "Gives %d VIP points" % (item.vip_points * count)
 
+	if item.effect == FourXItem.DROP:
+		return "Gives something by chance"
+
 	return "Gives %s" % "; ".join(_gains(client, item.resources, count))
 
 
@@ -134,6 +137,18 @@ static func reward(content: FourXReward, vip_points: int = 0) -> String:
 		parts.append("%d VIP points" % vip_points)
 
 	return "nothing" if parts.is_empty() else ", ".join(parts)
+
+
+## A game has words and a show for each entry of its tables. This screen makes do with the ids.
+static func opening(content: FourXOpening) -> String:
+	var parts: PackedStringArray = []
+	for entry_id: String in content.entries:
+		parts.append("%d × %s" % [content.entries[entry_id], entry_id])
+	var text := "It was %s. You got %s" % [", ".join(parts), reward(content.reward)]
+	for resource_id: String in content.debt_paid:
+		text += ", and %d %s paid your debt" % [content.debt_paid[resource_id], resource_id]
+
+	return text + "."
 
 
 static func daily_reward(part: FourXDailyReward) -> String:

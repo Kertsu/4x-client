@@ -91,9 +91,18 @@ func test_does_not_know_every_item() -> void:
 
 
 func test_does_not_use_what_it_can_not_do() -> void:
-	assert_eq(_reasons("lucky-box", 1), [FourXResult.ITEM_NOT_SUPPORTED])
-	assert_eq(_reasons("lucky-box", 9), [FourXResult.ITEM_NOT_SUPPORTED])
-	assert_eq(_reasons("lucky-box", 0), [FourXResult.ITEM_NOT_SUPPORTED])
+	var wand := {"id": "wand", "effect": {"type": "magic"}}
+	pack = Pack.new(PackInMemory.new({"resources": [], "buildings": [], "items": [wand]}))
+	for count: int in [1, 9, 0]:
+		assert_eq(_reasons("wand", count), [FourXResult.ITEM_NOT_SUPPORTED])
+
+
+func test_opens_what_gives_by_chance_as_often_as_the_server_does() -> void:
+	base = BaseViews.state({"items": {"lucky-box": 10_000}})
+	assert_eq(_reasons("lucky-box", 1), [])
+	assert_eq(_reasons("lucky-box", 10_000), [])
+	assert_eq(_reasons("lucky-box", 0), ["BAD_REQUEST"])
+	assert_eq(_reasons("lucky-box", 10_001), ["BAD_REQUEST", "INSUFFICIENT_ITEMS"])
 
 
 func test_a_perk_is_used_one_at_a_time() -> void:

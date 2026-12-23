@@ -6,7 +6,7 @@
 // The command finds in its environment:
 // - FOUR_X_ENGINE: the folder.
 // - FOUR_X_ENGINE_URL: where the engine answers.
-// - FOUR_X_ENGINE_CONTROL_URL: takes four requests.
+// - FOUR_X_ENGINE_CONTROL_URL: takes five requests.
 //   - POST /state { nowMs, isBusy }: the engine lives at the moment `nowMs` from then on. While
 //     `isBusy`, its database is locked, so that it runs into its own limit and answers that it is
 //     busy.
@@ -17,6 +17,8 @@
 //     come.
 //   - POST /event { templateId, startsAt, endsAt }: lets an event of the pack run. Without `endsAt`
 //     it runs for as long as the pack says.
+//   - POST /random { numbers }: the next random numbers of the engine, the first one first. After
+//     them, and without any, it is chance. A new world has none.
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:http";
@@ -38,11 +40,13 @@ const MAINTENANCE_TOKEN = "only for tests";
 const [engineFolder, command, ...options] = process.argv.slice(2);
 const databaseUrl = process.env.DATABASE_URL;
 const engine = resolve(engineFolder);
-const { createApp } = await import(pathToFileURL(join(engine, "modules/bootstrap/dist/app.js")));
+const { createApp, cryptoRandom } = await import(pathToFileURL(join(engine, "modules/bootstrap/dist/app.js")));
 const { Client } = createRequire(join(engine, "modules/persistence/package.json"))("pg");
 
 let now = new Date();
 let isLocked = false;
+// The next random numbers. The engine takes one for every roll of a drop, and for some names.
+let randomNumbers = [];
 
 // The databases, by the folder of the pack that is played there. An engine takes no other pack for
 // the same one.
@@ -65,6 +69,7 @@ async function startEngine(port) {
         adminToken: ADMIN_TOKEN,
         maintenanceToken: MAINTENANCE_TOKEN,
         clock: { now: () => now },
+        random: { below: (limit) => randomNumbers.shift() ?? cryptoRandom.below(limit) },
         databaseLimits: { lockMs: LOCK_MS },
         // Every scenario is a new player from the same address, and time stands still between
         // requests.
@@ -137,6 +142,7 @@ async function maintain() {
 }
 
 async function openWorld() {
+    randomNumbers = [];
     await deleteEvents();
     await operate("POST", "worlds");
 }
@@ -164,6 +170,8 @@ const control = createServer(async (request, response) => {
         await maintain();
     } else if (request.url === "/event") {
         await operate("POST", "event-windows", await json(request));
+    } else if (request.url === "/random") {
+        randomNumbers.push(...(await json(request)).numbers);
     } else {
         await setState(await json(request));
     }

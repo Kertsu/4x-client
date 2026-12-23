@@ -39,6 +39,7 @@ var _fake: FourXFakeServer
 @onready var _busy: CheckBox = %Busy
 @onready var _fill_storage: Button = %FillStorage
 @onready var _add_items: Button = %AddItems
+@onready var _decide_egg: Button = %DecideEgg
 @onready var _add_job: Button = %AddJob
 @onready var _add_wounded: Button = %AddWounded
 @onready var _short_offer: Button = %ShortOffer
@@ -61,6 +62,7 @@ func _ready() -> void:
 	_busy.toggled.connect(func(is_on: bool) -> void: _fake.is_busy = is_on)
 	_fill_storage.pressed.connect(func() -> void: _fake.fill_storage())
 	_add_items.pressed.connect(_put_items_in)
+	_decide_egg.pressed.connect(func() -> void: _fake.decide_next_roll("lucky-egg", "helping-hand"))
 	_add_job.pressed.connect(func() -> void: _fake.add_training("guard", 5, SECONDS_UNTIL_JOB_ENDS))
 	_add_wounded.pressed.connect(_put_wounded_in)
 	_short_offer.pressed.connect(_put_offer_on_sale)
@@ -95,7 +97,9 @@ func _choose(server: int) -> void:
 
 
 func _put_items_in() -> void:
-	for item_id: String in ["food-crate", "speed-up", "second-builder", "foreman", "vip-points-50"]:
+	for item_id: String in [
+		"food-crate", "speed-up", "second-builder", "foreman", "vip-points-50", "lucky-egg"
+	]:
 		_fake.set_items(item_id, ITEMS)
 
 
