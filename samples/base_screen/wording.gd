@@ -19,6 +19,22 @@ static func resource(client: FourXClient, resource_id: String) -> String:
 	)
 
 
+static func unit(client: FourXClient, unit_id: String) -> String:
+	var text := "%s, %d at home" % [unit_id, client.units_of(unit_id)]
+	var wounded := client.wounded_of(unit_id)
+	return "%s, %d wounded" % [text, wounded] if wounded > 0 else text
+
+
+static func hospital(client: FourXClient) -> String:
+	var wounded := 0
+	for unit_id: String in client.unit_ids():
+		wounded += client.wounded_of(unit_id)
+	if client.hospital_capacity() == 0 and wounded == 0:
+		return "No hospital, so whoever falls is dead"
+
+	return "Hospital: %d wounded, holds %d" % [wounded, client.hospital_capacity()]
+
+
 static func all_running(client: FourXClient) -> String:
 	var lines: PackedStringArray = []
 	for build: FourXBuild in client.builds():

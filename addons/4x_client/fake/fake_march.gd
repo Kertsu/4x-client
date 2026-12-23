@@ -57,11 +57,18 @@ func has_won() -> bool:
 	return fight != null and fight.winner == Fight.ATTACKER
 
 
+## The units that fell. Empty when it didn't fight.
+func losses() -> Dictionary[String, int]:
+	var fallen: Dictionary[String, int] = {}
+	return fight.attacker_losses if fight else fallen
+
+
 ## The units that are left of it.
 func survivors() -> Dictionary[String, int]:
+	var fallen := losses()
 	var left: Dictionary[String, int] = {}
 	for unit_id: String in army:
-		left[unit_id] = army[unit_id] - (fight.attacker_losses[unit_id] if fight else 0)
+		left[unit_id] = army[unit_id] - fallen.get(unit_id, 0)
 	return left
 
 
@@ -88,14 +95,19 @@ func to_view(now_ms: int) -> Dictionary:
 	}
 
 
-## The engine's report about it, once it is home. `added` is what the stores had room for.
-func to_report(added: Dictionary[String, float], items: Dictionary[String, int]) -> Dictionary:
+## The engine's report about it, once it is home. `added` is what the stores had room for, and
+## `admitted` whom the hospital had room for.
+func to_report(
+	added: Dictionary[String, float],
+	items: Dictionary[String, int],
+	admitted: Dictionary[String, int]
+) -> Dictionary:
 	var reward := {}
 	reward.merge(added)
 	if not items.is_empty():
 		reward["items"] = items
 
-	return {
+	var report := {
 		"marchId": id,
 		"spawnId": spawn.id,
 		"encounterId": spawn.encounter_id,
@@ -105,6 +117,9 @@ func to_report(added: Dictionary[String, float], items: Dictionary[String, int])
 		"result": _result_to_view(),
 		"reward": reward,
 	}
+	if not admitted.is_empty():
+		report["wounded"] = admitted
+	return report
 
 
 func _result_to_view() -> Variant:

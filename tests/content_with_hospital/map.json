@@ -1,0 +1,11 @@
+{
+    "width": 5,
+    "height": 5,
+    "secondsPerTile": 1,
+    "maxViewportArea": 9,
+    "spawns": [
+        { "id": "den", "encounterId": "wolves", "level": 1, "x": 0, "y": 0, "respawnSeconds": 60 },
+        { "id": "cave", "encounterId": "wolves", "level": 2, "x": 3, "y": 3, "respawnSeconds": 60 },
+        { "id": "lair", "encounterId": "wolves", "level": 2, "x": 2, "y": 2, "respawnSeconds": 60 }
+    ]
+}

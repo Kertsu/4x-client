@@ -16,6 +16,7 @@ const FakeStore := preload("fake_store.gd")
 const FakeStreak := preload("fake_streak.gd")
 const GamePeriod := preload("../time/game_period.gd")
 const Grants := preload("../pack/grants.gd")
+const Hospital := preload("hospital.gd")
 const IsoTime := preload("../shared/iso_time.gd")
 const JsonRecord := preload("../shared/json_record.gd")
 const Pack := preload("../pack/pack.gd")
@@ -41,6 +42,8 @@ var amounts: Dictionary[String, float] = {}
 ## By building and slot, like in the base view.
 var levels: Dictionary[String, PackedInt32Array] = {}
 var units: Dictionary[String, int] = {}
+## Those in the hospital.
+var wounded: Dictionary[String, int] = {}
 var items: Dictionary[String, int] = {}
 var research: Dictionary[String, int] = {}
 var builds: Array[FourXBuild] = []
@@ -298,6 +301,8 @@ func _to_exact_view() -> Dictionary:
 		"buildings": buildings,
 		"buildQueue": builds.map(_build_to_view),
 		"units": units,
+		"wounded": wounded,
+		"hospitalCapacity": _hospital().capacity,
 		"trainingQueue": trainings.map(_training_to_view),
 		"items": items,
 		"research": research,
@@ -394,6 +399,26 @@ func _modifiers() -> Array[FourXModifier]:
 	return modifiers
 
 
+## What everything that the base has changes for it outside of fights. The engine adds up in this
+## order.
+func _effects() -> Array[FourXEffect]:
+	var effects: Array[FourXEffect] = []
+	if role in _pack.roles:
+		effects.append_array(_pack.roles[role].effects)
+	if not _pack.vip.levels.is_empty():
+		effects.append_array(_pack.vip.levels[vip_level()].gives.effects)
+	for level: BuildingLevel in Economy.built(_pack, levels):
+		effects.append_array(level.gives.effects)
+	for level: ResearchLevel in _finished_research():
+		effects.append_array(level.gives.effects)
+
+	return effects
+
+
+func _hospital() -> Hospital:
+	return Hospital.of(_pack, levels, _effects())
+
+
 func _queue_limits() -> Dictionary:
 	var sources := _grants()
 	return {
@@ -439,6 +464,7 @@ func _copy() -> FakeBase:
 	copy.amounts = amounts.duplicate()
 	copy.levels = levels.duplicate()
 	copy.units = units.duplicate()
+	copy.wounded = wounded.duplicate()
 	copy.items = items.duplicate()
 	copy.research = research.duplicate()
 	copy.builds = builds.duplicate()
@@ -521,6 +547,8 @@ func _bring_home(march: FakeMarch) -> void:
 		if survivors[unit_id] > 0:
 			units[unit_id] = units.get(unit_id, 0) + survivors[unit_id]
 
+	# With the hospital of this moment, not of the fight.
+	var admitted := _take_in(march.losses())
 	var added: Dictionary[String, float] = {}
 	var won: Dictionary[String, int] = {}
 	if march.has_won():
@@ -531,4 +559,16 @@ func _bring_home(march: FakeMarch) -> void:
 			items[item_id] = items.get(item_id, 0) + won[item_id]
 
 	var kind := "march.%s" % march.outcome
-	reports.file(march.id, kind, march.returns_ms, march.to_report(added, won))
+	reports.file(march.id, kind, march.returns_ms, march.to_report(added, won, admitted))
+
+
+## Gives those of `losses` who are only wounded.
+func _take_in(losses: Dictionary[String, int]) -> Dictionary[String, int]:
+	var taken := 0
+	for unit_id: String in wounded:
+		taken += wounded[unit_id]
+
+	var admitted := _hospital().admit(losses, taken)
+	for unit_id: String in admitted:
+		wounded[unit_id] = wounded.get(unit_id, 0) + admitted[unit_id]
+	return admitted

@@ -33,7 +33,8 @@ var protected: Dictionary[String, float]:
 var train_capacity: int:
 	get:
 		return _train_capacity
-## How many wounded units it has room for. 0 for a level that takes nobody.
+## How many wounded units it has room for. 0 for a level that takes nobody. What the whole base has
+## room for is [method FourXClient.hospital_capacity].
 var hospital_capacity: int:
 	get:
 		return _hospital_capacity

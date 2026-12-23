@@ -20,7 +20,7 @@ func _init(client: FourXClient, unit_id: String) -> void:
 
 func redraw() -> void:
 	_show_order(
-		"%s, %d at home" % [_unit_id, _client.units_of(_unit_id)],
+		Wording.unit(_client, _unit_id),
 		_client.cost_of_training(_unit_id, _wanted()),
 		_client.missing_for_training(_unit_id, _wanted())
 	)

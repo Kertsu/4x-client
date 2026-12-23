@@ -86,10 +86,20 @@ static func advanced(
 static func built(pack: Pack, levels: Dictionary[String, PackedInt32Array]) -> Array[BuildingLevel]:
 	var found: Array[BuildingLevel] = []
 	for building_id: String in pack.buildings:
-		for current: int in levels.get(building_id, PackedInt32Array()):
-			var level := pack.buildings[building_id].find_level(current)
-			if level:
-				found.append(level)
+		found.append_array(built_of(pack, building_id, levels))
+
+	return found
+
+
+## The same of one kind of building.
+static func built_of(
+	pack: Pack, building_id: String, levels: Dictionary[String, PackedInt32Array]
+) -> Array[BuildingLevel]:
+	var found: Array[BuildingLevel] = []
+	for current: int in levels.get(building_id, PackedInt32Array()):
+		var level := pack.buildings[building_id].find_level(current)
+		if level:
+			found.append(level)
 
 	return found
 

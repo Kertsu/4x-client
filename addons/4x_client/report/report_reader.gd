@@ -48,6 +48,7 @@ static func _find_march(payload: Dictionary) -> FourXReport:
 	report.outcome = result.outcome
 	report.losses = result.losses
 	report.enemy_losses = result.enemy_losses
+	report.wounded = entry.whole_numbers("wounded", {})
 
 	# Here the items are among the resources.
 	var written: Variant = payload.get("reward")

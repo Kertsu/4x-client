@@ -37,6 +37,8 @@ var march_limit: int
 var marches_out: int
 ## The most units that one march may have, or `NO_LIMIT`.
 var march_size: int
+## The most wounded units that the hospital holds. 0 without one.
+var hospital_capacity: int
 
 var _amounts: Dictionary[String, float] = {}
 ## `INF` for a resource without a limit.
@@ -45,6 +47,7 @@ var _per_hour: Dictionary[String, float] = {}
 ## A level for every slot of a building, 0 for an empty one.
 var _levels: Dictionary[String, PackedInt32Array] = {}
 var _units: Dictionary[String, int] = {}
+var _wounded: Dictionary[String, int] = {}
 var _items: Dictionary[String, int] = {}
 var _research: Dictionary[String, int] = {}
 ## Oldest first.
@@ -84,6 +87,8 @@ static func of(view: JsonRecord) -> BaseState:
 		state._levels[building_id] = PackedInt32Array(buildings.list(building_id))
 
 	state._units = view.whole_numbers("units")
+	state._wounded = view.whole_numbers("wounded")
+	state.hospital_capacity = view.whole_number("hospitalCapacity")
 	state._items = view.whole_numbers("items")
 	state._research = view.whole_numbers("research", {})
 
@@ -278,6 +283,11 @@ func units_at(unit_id: String, now_ms: int) -> int:
 			count += training.count
 
 	return count
+
+
+## Without those that are being healed.
+func wounded_of(unit_id: String) -> int:
+	return _wounded.get(unit_id, 0)
 
 
 func items_of(item_id: String) -> int:

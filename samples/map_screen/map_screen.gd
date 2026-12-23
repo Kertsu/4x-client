@@ -284,6 +284,11 @@ func _show_reports() -> void:
 
 func _describe_report(report: FourXMarchReport) -> String:
 	var fallen := "lost %s, beat %s" % [report.losses, report.enemy_losses]
+	if not report.wounded.is_empty():
+		fallen = (
+			"lost %s (only wounded: %s), beat %s"
+			% [report.losses, report.wounded, report.enemy_losses]
+		)
 	return (
 		"Report: %s %s, %s, brought %s"
 		% [report.spawn_id, report.outcome, fallen, report.reward.resources]

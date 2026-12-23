@@ -21,6 +21,8 @@ const EMPTY := {
 	"trainingQueue": [],
 	"researchQueue": [],
 	"units": {},
+	"wounded": {},
+	"hospitalCapacity": 0,
 	"items": {},
 	"research": {},
 	"perks": [],
