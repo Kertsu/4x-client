@@ -7,7 +7,10 @@
                     "food-crate": 5,
                     "speed-up": 5,
                     "build-speed-up": 5,
-                    "training-speed-up": 5
+                    "training-speed-up": 5,
+                    "builder": 2,
+                    "foreman": 2,
+                    "war-drum": 1
                 }
             }
         },

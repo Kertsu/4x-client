@@ -20,7 +20,18 @@ func before_each() -> void:
 func test_shows_every_item_of_the_pack() -> void:
 	assert_eq(
 		client.item_ids(),
-		["permit", "food-crate", "speed-up", "build-speed-up", "training-speed-up", "builder"]
+		[
+			"permit",
+			"food-crate",
+			"speed-up",
+			"build-speed-up",
+			"training-speed-up",
+			"builder",
+			"foreman",
+			"shield",
+			"war-drum",
+			"medal",
+		]
 	)
 	assert_eq(client.items_of("food-crate"), 5)
 	assert_eq(client.items_of("builder"), 0)
@@ -248,15 +259,15 @@ func test_a_job_without_an_id_is_no_target() -> void:
 
 
 func test_does_not_send_an_item_it_can_not_use() -> void:
-	server.set_items("builder", 2)
+	server.set_items("medal", 2)
 	client.notification(NOTIFICATION_APPLICATION_RESUMED)
 	line.sent.clear()
-	var result := await client.use_item("builder")
+	var result := await client.use_item("medal")
 
 	assert_eq(result.reason, FourXResult.ITEM_NOT_SUPPORTED)
 	assert_ne(result.message, "")
-	assert_eq(_missing("builder"), [FourXResult.ITEM_NOT_SUPPORTED])
-	assert_eq(client.items_of("builder"), 2)
+	assert_eq(_missing("medal"), [FourXResult.ITEM_NOT_SUPPORTED])
+	assert_eq(client.items_of("medal"), 2)
 	assert_eq(line.sent.size(), 0)
 
 
@@ -282,7 +293,7 @@ func test_needs_a_player() -> void:
 	assert_eq(client.items_of("food-crate"), 0)
 	assert_eq(_missing("food-crate"), [FourXResult.NOT_SIGNED_IN])
 	assert_eq((await client.use_item("food-crate")).reason, FourXResult.NOT_SIGNED_IN)
-	assert_eq((await client.use_item("builder")).reason, FourXResult.NOT_SIGNED_IN)
+	assert_eq((await client.use_item("medal")).reason, FourXResult.NOT_SIGNED_IN)
 
 
 func test_a_pack_without_items_has_none() -> void:

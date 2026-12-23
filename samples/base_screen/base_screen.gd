@@ -10,6 +10,7 @@ const ItemRow := preload("item_row.gd")
 const OrderRow := preload("order_row.gd")
 const QuestList := preload("quest_list.gd")
 const ResearchRow := preload("research_row.gd")
+const RoleRow := preload("role_row.gd")
 const ServerPanel := preload("server_panel.gd")
 const UnitRow := preload("unit_row.gd")
 const Wording := preload("wording.gd")
@@ -36,6 +37,7 @@ var _news: PackedStringArray = []
 @onready var _resources: Container = %Resources
 @onready var _daily_reward: Container = %DailyReward
 @onready var _quests: Container = %Quests
+@onready var _role: Container = %Role
 @onready var _jobs: Label = %Jobs
 @onready var _items: Container = %Items
 @onready var _buildings: Container = %Buildings
@@ -67,6 +69,7 @@ func _play_on(connection: FourXConnection) -> void:
 	_client.build_finished.connect(_on_build_finished)
 	_client.training_finished.connect(_on_training_finished)
 	_client.research_finished.connect(_on_research_finished)
+	_client.perk_ended.connect(_on_perk_ended)
 	_client.daily_reward.changed.connect(_redraw)
 	_client.quests.changed.connect(_redraw)
 	_client.connection_lost.connect(_tell.bind("The connection is gone."))
@@ -128,8 +131,12 @@ func _on_research_finished(job: FourXResearch) -> void:
 	_tell("Research of %s reached level %d." % [job.research_id, job.level])
 
 
-## One row for each resource, item, unit and research in the game's pack, and for each building the
-## base may have.
+func _on_perk_ended(perk: FourXPerk) -> void:
+	_tell("The %s doesn't work any more." % perk.item_id)
+
+
+## One row for each resource, role, item, unit and research in the game's pack, and for each
+## building the base may have.
 func _add_rows() -> void:
 	for resource_id: String in _client.resource_ids():
 		var label := Label.new()
@@ -143,6 +150,8 @@ func _add_rows() -> void:
 	_quest_list.told.connect(_tell)
 	_quests.add_child(_quest_list)
 
+	for role_id: String in _client.role_ids():
+		_add_row(RoleRow.new(_client, role_id), _role)
 	for item_id: String in _client.item_ids():
 		_add_row(ItemRow.new(_client, item_id), _items)
 	for building_id: String in _client.building_ids():
@@ -182,7 +191,7 @@ func _redraw() -> void:
 		return
 
 	_status.text = "Online" if _client.is_online() else "No connection. Trying again…"
-	_jobs.text = Wording.running_jobs(_client)
+	_jobs.text = Wording.all_running(_client)
 	for resource_id: String in _resource_labels:
 		_resource_labels[resource_id].text = Wording.resource(_client, resource_id)
 	if _daily_reward_row:

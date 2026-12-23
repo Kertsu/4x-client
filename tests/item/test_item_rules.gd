@@ -4,6 +4,7 @@ const BaseState := preload("res://addons/4x_client/base/base_state.gd")
 const BaseViews := preload("res://tests/support/base_views.gd")
 const ItemRules := preload("res://addons/4x_client/item/item_rules.gd")
 const Pack := preload("res://addons/4x_client/pack/pack.gd")
+const PackInMemory := preload("res://tests/support/pack_in_memory.gd")
 
 const NOW_MS := BaseViews.AS_OF_MS
 
@@ -90,9 +91,34 @@ func test_does_not_know_every_item() -> void:
 
 
 func test_does_not_use_what_it_can_not_do() -> void:
-	assert_eq(_reasons("builder", 1), [FourXResult.ITEM_NOT_SUPPORTED])
-	assert_eq(_reasons("builder", 9), [FourXResult.ITEM_NOT_SUPPORTED])
-	assert_eq(_reasons("builder", 0), [FourXResult.ITEM_NOT_SUPPORTED])
+	assert_eq(_reasons("medal", 1), [FourXResult.ITEM_NOT_SUPPORTED])
+	assert_eq(_reasons("medal", 9), [FourXResult.ITEM_NOT_SUPPORTED])
+	assert_eq(_reasons("medal", 0), [FourXResult.ITEM_NOT_SUPPORTED])
+
+
+func test_a_perk_is_used_one_at_a_time() -> void:
+	assert_eq(_reasons("builder", 1), [])
+	assert_eq(_reasons("builder", 0), ["BAD_REQUEST"])
+	assert_eq(_reasons("builder", 10_001), ["BAD_REQUEST", "INVALID_COUNT", "INSUFFICIENT_ITEMS"])
+
+	var missing := _missing("builder", 4)
+	assert_eq(missing.size(), 2)
+	assert_eq([missing[0].reason, missing[0].id], ["INVALID_COUNT", "builder"])
+	assert_eq([missing[0].needed, missing[0].available], [4, 1])
+	assert_eq(missing[1].reason, "INSUFFICIENT_ITEMS")
+
+
+## Here the group of the perk has the name of a crate.
+func test_only_a_perk_takes_the_place_of_another() -> void:
+	var perk := {"type": "perk", "seconds": 60, "group": "crate", "grants": {"marches": 1}}
+	var crate := {"type": "resources", "amounts": {"food": 5}}
+	var items := [{"id": "tent", "effect": perk}, {"id": "crate", "effect": crate}]
+	var kinds := {"resources": [], "buildings": [], "items": items}
+	var small_pack := Pack.new(PackInMemory.new(kinds))
+	var with_tent := BaseViews.state({"perks": [BaseViews.perk("tent", -10, 50)]})
+
+	assert_eq(ItemRules.perk_replaced_by(small_pack, with_tent, "tent", NOW_MS).item_id, "tent")
+	assert_null(ItemRules.perk_replaced_by(small_pack, with_tent, "crate", NOW_MS))
 
 
 func _missing(

@@ -54,7 +54,7 @@ Every question is answered at once, without asking the server:
 Client.amount_of("food")        # counts up, and stops when the store is full
 Client.level_of("barracks")     # 0 while it isn't built
 Client.research_level_of("archery")
-Client.time_left(build)         # right even if the phone's clock is wrong
+Client.time_left(build)         # of a job or a perk, right even if the phone's clock is wrong
 
 var cost := Client.cost_of_upgrade("barracks")
 for missing in Client.missing_for_upgrade("barracks"):
@@ -105,7 +105,7 @@ if not result.ok:
 
 ## Use items
 
-`item_ids()` gives every item of the pack, and `items_of()` how many the base has. `use_item()` opens crates of resources and uses speed-ups on a job of `builds()`, `trainings()` or `researches()`:
+`item_ids()` gives every item of the pack, and `items_of()` how many the base has. `use_item()` opens crates of resources, starts [perks](#perks), and uses speed-ups on a job of `builds()`, `trainings()` or `researches()`:
 
 ```gdscript
 await Client.use_item("food-crate", 3)
@@ -128,7 +128,51 @@ var fits := speed_up.works_on(build.queue())
 var enough := ceili(Client.time_left(build) / speed_up.seconds)
 ```
 
-The engine has more kinds of items: perks, VIP points, drops and cosmetics. The client can't use them yet. A pack that has them loads, the items are in `item_ids()` and counted, and orders can cost them. But `is_supported()` is false, and `use_item()` gives `ITEM_NOT_SUPPORTED` without asking the server, so nothing is spent.
+The engine has more kinds of items: VIP points, drops and cosmetics. The client can't use them yet. A pack that has them loads, the items are in `item_ids()` and counted, and orders can cost them. But `is_supported()` is false, and `use_item()` gives `ITEM_NOT_SUPPORTED` without asking the server, so nothing is spent.
+
+### Perks
+
+A perk is an item that works for a time, such as a second builder for two days. It is used like any other item, one at a time:
+
+```gdscript
+await Client.use_item("second-builder")
+
+for perk in Client.perks():                        # the running ones, oldest first
+	show_perk(perk.item_id, Client.time_left(perk))
+
+var item := Client.find_item("second-builder")
+item.seconds                                       # how long it works
+item.grants                                        # what it gives, such as {"buildQueues": 1}
+```
+
+What a perk grants counts from the moment it starts to the moment it ends, also without a connection. After a sleep, the first answer of the server brings the time up to date. Jobs that are running when a perk ends go on, but new ones have to wait until there is room again.
+
+**Perks of one group don't add up.** Using one while another of its group runs ends that one, and what it had left is lost. The same goes for using the same perk again: it starts anew and doesn't get longer. So show that before the player taps:
+
+```gdscript
+var running := Client.perk_replaced_by("second-builder")
+if running:
+	ask_first(running.item_id, Client.time_left(running))
+```
+
+`perk_ended` tells when a perk is over, also when something ended it before its time, as an attack on another base ends the player's own shield. It doesn't come for a perk that was replaced or used again.
+
+## Choose a role
+
+A role is a class that a player picks once, for good: the server can't change it later. So show what each one gives, and let the player confirm it:
+
+```gdscript
+for role_id in Client.role_ids():
+	show_role(role_id, Client.find_role(role_id).grants)    # such as {"buildQueues": 1}
+
+Client.role()                         # "" before they chose
+Client.missing_for_role("mason")      # empty when it can be chosen
+await Client.choose_role("mason")
+```
+
+`grants` are capacities, by the engine's names, and they add up. The client counts `buildQueues`, `trainingQueues` and `researchQueues` in what it says about orders from the moment the role is chosen. Everything else a role gives works on the server and [isn't shown yet](#what-it-doesnt-do-yet).
+
+What a role is called and how it reads to a player is the game's own, by its id. A pack without roles gives no ids.
 
 ## Listen
 
@@ -136,13 +180,14 @@ The engine has more kinds of items: perks, VIP points, drops and cosmetics. The 
 Client.build_finished.connect(func(build: FourXBuild) -> void: play_sparkles(build.building_id))
 Client.training_finished.connect(_on_training_finished)
 Client.research_finished.connect(_on_research_finished)
+Client.perk_ended.connect(_on_perk_ended)
 Client.base_changed.connect(redraw)
 Client.connection_lost.connect(show_offline_sign)
 Client.connection_restored.connect(hide_offline_sign)
 Client.session_ended.connect(show_play_here_button)
 ```
 
-Each finished job is told once, also when it ended while the phone was asleep or offline. What ended while the game was closed isn't told. The base simply has it when the player comes back.
+Each finished job and each perk that ended is told once, also when that was while the phone was asleep or offline. What ended while the game was closed isn't told. The base simply has it when the player comes back.
 
 ## Beside the base
 
@@ -232,10 +277,11 @@ Client.map.is_known(area)         # false until all of the area was read once
 - Everything else the engine has: marches and so on. An order the client doesn't know can't be given through it.
 - Send anything to a place on the map, tell how long the way there takes, or show the map of another world.
 - Tell that only a rally can fight an army on the map, or what a rally gets for it. The content pack has `rallyOnly` and `rallyReward` for that.
-- Items other than crates of resources and speed-ups. See [above](#use-items).
-- What research improves in fights, on marches and in an alliance. The server counts it, but the client doesn't show it.
+- Items other than crates of resources, speed-ups and perks. See [above](#use-items).
+- What research, roles and perks improve in fights, on marches and in an alliance. The server counts it, but the client doesn't show it. `grants` has the number for some of it, such as `marches`, and nothing for the rest: a role or perk that only makes units stronger, or lets allies help more, can be chosen or used, and its `grants` are empty.
 - Tell what the server paid for quests by itself. It files a report about it, and the client has no reports yet.
 - VIP points in a daily reward. The base gets them, but the client doesn't tell.
 - Keep the player's secret safe enough for a released game, or take the player along to a new phone. See [installing](installing.md#in-the-game).
 - Debt after a refunded purchase. The server pays it from what comes in, so until it is paid the client counts up too early. The next read of the base puts that right.
-- A job whose order ended with `NO_ANSWER` or `SERVER_BUSY` and that was over before the base was read again isn't told. The base has its result.
+- A perk that was used again or replaced by an order that ended with `NO_ANSWER` or `SERVER_BUSY`. Until the base is read again, the client goes by the old perk, and tells its end when that comes first. It also tells it when the new one is over by the time of that read.
+- A job or perk whose order ended with `NO_ANSWER` or `SERVER_BUSY` and that was over before the base was read again isn't told. The base has its result.

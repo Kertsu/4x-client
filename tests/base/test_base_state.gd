@@ -143,7 +143,23 @@ func test_knows_where_it_stands() -> void:
 	assert_eq(base.place, Rect2i(8, 3, 3, 3))
 
 
-func test_knows_when_the_next_job_ends() -> void:
+func test_has_no_role_before_one_is_chosen() -> void:
+	assert_eq(BaseViews.state({}).role, "")
+	assert_eq(BaseViews.state({"role": "mason"}).role, "mason")
+
+
+func test_a_perk_runs_until_the_moment_it_ends() -> void:
+	var base := BaseViews.state({"perks": [BaseViews.perk("builder", -10, 50)]})
+
+	assert_eq(base.perks_at(_after(49.999)).size(), 1)
+	assert_eq(base.perks_at(_after(50)), [])
+	assert_eq(base.perks()[0].item_id, "builder")
+	assert_eq(base.perks()[0].started_ms, _after(-10))
+	assert_eq(base.perks()[0].ends_ms, _after(50))
+	assert_eq(BaseViews.state({}).perks(), [])
+
+
+func test_knows_when_the_next_job_or_perk_ends() -> void:
 	var base := (
 		BaseViews
 		. state(
@@ -151,14 +167,17 @@ func test_knows_when_the_next_job_ends() -> void:
 				"buildQueue": [BaseViews.build("b1", "hall", 2, 60)],
 				"trainingQueue": [BaseViews.training("t1", "guard", 5, 30)],
 				"researchQueue": [BaseViews.research("r1", "archery", 1, 45)],
+				"perks": [BaseViews.perk("builder", -10, 50)],
 			}
 		)
 	)
 
-	assert_eq(base.next_job_end_after(_after(0)), _after(30))
-	assert_eq(base.next_job_end_after(_after(30)), _after(45))
+	assert_eq(base.next_end_after(_after(0)), _after(30))
+	assert_eq(base.next_end_after(_after(30)), _after(45))
+	assert_eq(base.next_end_after(_after(45)), _after(50))
 	assert_eq(base.next_job_end_after(_after(45)), _after(60))
-	assert_eq(base.next_job_end_after(_after(60)), BaseState.NEVER_MS)
+	assert_eq(base.next_end_after(_after(50)), _after(60))
+	assert_eq(base.next_end_after(_after(60)), BaseState.NEVER_MS)
 
 
 func test_knows_when_a_resource_is_full_or_gone() -> void:

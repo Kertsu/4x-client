@@ -114,7 +114,7 @@
                 {
                     "count": {
                         "on": "item.used",
-                        "where": { "itemId": ["speed-up", "build-speed-up"] },
+                        "where": { "itemId": ["speed-up", "build-speed-up", "war-drum"] },
                         "points": { "per": "count", "points": 1 }
                     },
                     "target": 2,

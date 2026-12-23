@@ -35,6 +35,12 @@ signal build_finished(build: FourXBuild)
 signal training_finished(training: FourXTraining)
 ## A research reached its next level. It comes like [signal build_finished].
 signal research_finished(research: FourXResearch)
+## A perk doesn't work any more. It comes like [signal build_finished], also when something ended
+## the perk before its time. It doesn't come when the player used it again or used another one of
+## its group, because then the new one works in its place. So while the server decides about such an
+## order, the end of the old one waits. It may come all the same when that order gave
+## [constant FourXResult.NO_ANSWER] or [code]SERVER_BUSY[/code].
+signal perk_ended(perk: FourXPerk)
 ## The server can't be reached. The client keeps trying for as long as it is signed in.
 signal connection_lost
 signal connection_restored
@@ -60,6 +66,7 @@ const PackSource := preload("pack/pack_source.gd")
 const PartKeeper := preload("part/part_keeper.gd")
 const QuestResets := preload("quest/quest_resets.gd")
 const ResearchRules := preload("research/research_rules.gd")
+const RoleRules := preload("role/role_rules.gd")
 const SessionFiles := preload("session/session_files.gd")
 const SessionMemory := preload("session/session_memory.gd")
 const SessionStore := preload("session/session_store.gd")
@@ -198,10 +205,20 @@ func item_ids() -> Array[String]:
 	return _ids_of(_pack.items)
 
 
+## Every role of the pack, in the pack's order. Empty for a game without roles.
+func role_ids() -> Array[String]:
+	return _ids_of(_pack.roles)
+
+
 ## What an item does, to show it and to say what of it would be lost. Null for one the pack doesn't
 ## have.
 func find_item(item_id: String) -> FourXItem:
 	return _pack.items.get(item_id)
+
+
+## What a role gives, to show it before the player picks one. Null for one the pack doesn't have.
+func find_role(role_id: String) -> FourXRole:
+	return _pack.roles.get(role_id)
 
 
 ## What the base has now. It goes up to the storage limit and down to zero. The server rounds its
@@ -248,6 +265,11 @@ func items_of(item_id: String) -> int:
 	return _base().items_of(item_id)
 
 
+## The player's role. Empty before they chose one.
+func role() -> String:
+	return _base().role
+
+
 ## The running builds, oldest first.
 func builds() -> Array[FourXBuild]:
 	return _base().builds_at(_now_ms())
@@ -263,10 +285,23 @@ func researches() -> Array[FourXResearch]:
 	return _base().researches_at(_now_ms())
 
 
-## Seconds until [param job] ends, or 0 when it has. It doesn't depend on the phone's clock, and
-## follows a speed-up also for a job that you asked for before it.
-func time_left(job: FourXJob) -> float:
-	var current := _base().find_job(job.id)
+## The running perks, oldest first.
+func perks() -> Array[FourXPerk]:
+	return _base().perks_at(_now_ms())
+
+
+## The running perk that using this item would end, or null. That can also be the same perk, which
+## then starts over. What it still had left is lost, because perks don't add up: show it before the
+## player taps.
+func perk_replaced_by(item_id: String) -> FourXPerk:
+	return ItemRules.perk_replaced_by(_pack, _base(), item_id, _now_ms())
+
+
+## Seconds until a job or a perk ends, or 0 when it has. It doesn't depend on the phone's clock. It
+## follows a speed-up also for a job that you asked for before it, and the same for a perk that was
+## used again.
+func time_left(timed: FourXTimed) -> float:
+	var current := _base().find_current(timed)
 	if not current:
 		return 0.0
 
@@ -318,12 +353,22 @@ func missing_for_research(research_id: String) -> Array[FourXMissing]:
 
 ## Everything that using [param count] of an item still needs. Empty when it can be used. The first
 ## entry has the reason the server would give. The server takes 1 to 10,000 items at once.
-## [param job] is the running job that a speed-up is for, and no other item needs one.
+## Only one perk at a time. [param job] is the running job that a speed-up is for, and no other item
+## needs one.
 func missing_for_item(item_id: String, count: int = 1, job: FourXJob = null) -> Array[FourXMissing]:
 	if not is_signed_in():
 		return [FourXMissing.new(FourXResult.NOT_SIGNED_IN)]
 
 	return ItemRules.missing(_pack, _base(), item_id, count, job, _now_ms())
+
+
+## Everything that stands in the way of choosing a role. Empty when it can be chosen. The first
+## entry has the reason the server would give.
+func missing_for_role(role_id: String) -> Array[FourXMissing]:
+	if not is_signed_in():
+		return [FourXMissing.new(FourXResult.NOT_SIGNED_IN)]
+
+	return RoleRules.missing(_pack, _base(), role_id)
 
 
 ## Starts the next level of a building. For a [param slot] that is still empty, that is building it.
@@ -382,9 +427,11 @@ func research(research_id: String) -> FourXResult:
 	return await _give_order("research", {"researchId": research_id}, job)
 
 
-## Uses [param count] of an item: opens crates of resources, or ends [param job] sooner with
-## speed-ups. All of them are spent, also when a store has no room for what they give or fewer would
-## have ended the job. A job that ends by it is told like any other, before this gives its result.
+## Uses [param count] of an item: opens crates of resources, ends [param job] sooner with
+## speed-ups, or lets a perk work for its time. All of them are spent, also when a store has no room
+## for what they give or fewer would have ended the job. A job that ends by it is told like any
+## other, before this gives its result. A perk ends the one of its group, see
+## [method perk_replaced_by].
 ##
 ## Refusals, besides those of every order (see [method upgrade]). After
 ## [constant FourXResult.NO_ANSWER] or [code]SERVER_BUSY[/code] the items may be gone. Nothing is
@@ -392,6 +439,7 @@ func research(research_id: String) -> FourXResult:
 ## [br]- [code]BAD_REQUEST[/code]: the server takes 1 to 10,000 items at once.
 ## [br]- [code]UNKNOWN_ITEM[/code]: the server's pack has no such item.
 ## [br]- [constant FourXResult.ITEM_NOT_SUPPORTED]: the add-on can't use this kind of item yet.
+## [br]- [code]INVALID_COUNT[/code]: a perk is used one at a time.
 ## [br]- [code]INSUFFICIENT_ITEMS[/code]: the base has fewer.
 ## [br]- [code]INVALID_TARGET[/code]: a speed-up needs a running job of the kind it is for. This one
 ## may just have ended.
@@ -404,16 +452,28 @@ func use_item(item_id: String, count: int = 1, job: FourXJob = null) -> FourXRes
 	# A job without an id was over before the server could say anything about it.
 	if job and job.id:
 		body["target"] = {"queue": job.queue(), "jobId": job.id}
-	return await _give_order("items/%s/use" % item_id.uri_encode(), body)
+	var is_perk := item != null and item.effect == FourXItem.PERK
+	var perk := FourXPerk.new(item_id, 0, 0) if is_perk else null
+	return await _give_order("items/%s/use" % item_id.uri_encode(), body, perk)
 
 
-## An order is a path under the base, its body, and the job it starts, if any. Resending, refusals
-## and the new state of the base are the same for all of them.
-func _give_order(path: String, body: Dictionary, job: FourXJob = null) -> FourXResult:
+## Makes a role the player's. It is for good: the server has no way to change it later. So let the
+## player confirm it.
+##
+## Refusals, besides those of every order (see [method upgrade]):
+## [br]- [code]UNKNOWN_ROLE[/code]: the server's pack has no such role.
+## [br]- [code]ROLE_ALREADY_CHOSEN[/code]: the player has one, also when it is this one.
+func choose_role(role_id: String) -> FourXResult:
+	return await _give_order("role", {"roleId": role_id})
+
+
+## An order is a path under the base, its body, and the job or perk it starts, if any. Resending,
+## refusals and the new state of the base are the same for all of them.
+func _give_order(path: String, body: Dictionary, started: FourXTimed = null) -> FourXResult:
 	if not is_signed_in():
 		return FourXResult.refusal(FourXResult.NOT_SIGNED_IN)
 
-	return await _keeper.give_order(path, body, job)
+	return await _keeper.give_order(path, body, started)
 
 
 func _enter_base() -> FourXResult:
@@ -425,7 +485,9 @@ func _enter_base() -> FourXResult:
 	if not result.ok:
 		return result
 
-	var keeper := BaseKeeper.new(_courier, _clock, QuestResets.next_ms.bind(_pack))
+	var keeper := BaseKeeper.new(
+		_courier, _clock, QuestResets.next_ms.bind(_pack), _pack.perk_group_of
+	)
 	var problem := keeper.adopt(entry.base)
 	if problem:
 		return FourXResult.refusal(FourXResult.ANSWER_UNREADABLE, problem)
@@ -433,6 +495,7 @@ func _enter_base() -> FourXResult:
 	_keeper = keeper
 	keeper.changed.connect(base_changed.emit)
 	keeper.job_finished.connect(_tell_finished)
+	keeper.perk_ended.connect(perk_ended.emit)
 	for part_keeper: PartKeeper in _part_keepers:
 		part_keeper.start(keeper)
 	base_changed.emit()

@@ -1,0 +1,4 @@
+[
+    { "id": "mason", "grants": { "buildQueues": 1 } },
+    { "id": "scholar", "grants": { "researchQueues": 1 } }
+]

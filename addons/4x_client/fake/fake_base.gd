@@ -9,6 +9,7 @@ const FakeBase := preload("fake_base.gd")
 const FakeQuests := preload("fake_quests.gd")
 const FakeStreak := preload("fake_streak.gd")
 const GamePeriod := preload("../time/game_period.gd")
+const Grants := preload("../pack/grants.gd")
 const IsoTime := preload("../shared/iso_time.gd")
 const JsonRecord := preload("../shared/json_record.gd")
 const Pack := preload("../pack/pack.gd")
@@ -25,6 +26,8 @@ var id := Uuid.random()
 ## The world whose map it stands on, and the tile there where it starts.
 var world_id := ""
 var tile := Vector2i.ZERO
+## Empty before the player chose one.
+var role := ""
 var amounts: Dictionary[String, float] = {}
 ## By building and slot, like in the base view.
 var levels: Dictionary[String, PackedInt32Array] = {}
@@ -34,6 +37,7 @@ var research: Dictionary[String, int] = {}
 var builds: Array[FourXBuild] = []
 var trainings: Array[FourXTraining] = []
 var researches: Array[FourXResearch] = []
+var perks: Array[FourXPerk] = []
 ## Null before the first daily reward.
 var streak: FakeStreak
 var quests: FakeQuests
@@ -91,6 +95,7 @@ func settled_to(now_ms: int) -> FakeBase:
 		settled._finish(job)
 
 	settled._go_on_until(now_ms)
+	settled.perks = perks.filter(func(perk: FourXPerk) -> bool: return perk.ends_ms > now_ms)
 	return settled
 
 
@@ -130,6 +135,15 @@ func speed_up(job_id: String, seconds: int) -> void:
 ## Something happened to the base. Everything that counts such things hears of it here.
 func note(fact: Fact) -> void:
 	quests.count(self, fact)
+
+
+## Lets a perk work from `starts_ms` on. It takes the place of the one of its group, also of itself.
+func start_perk(item_id: String, starts_ms: int, ends_ms: int) -> void:
+	var group := _pack.perk_group_of(item_id)
+	perks = perks.filter(
+		func(perk: FourXPerk) -> bool: return _pack.perk_group_of(perk.item_id) != group
+	)
+	perks.append(FourXPerk.new(item_id, starts_ms, ends_ms))
 
 
 ## Gives what `reward` promises, as far as the stores have room for it. Items always fit. What it
@@ -175,12 +189,17 @@ func _to_exact_view() -> Dictionary:
 	for building_id: String in levels:
 		buildings[building_id] = Array(levels[building_id])
 
+	var chosen_role: Variant = null
+	if role:
+		chosen_role = role
+
 	return {
 		"id": id,
 		"asOf": IsoTime.from_unix_ms(_as_of_ms),
 		"mapWorldId": world_id,
 		"position": {"x": tile.x, "y": tile.y},
 		"size": _pack.map.base_size,
+		"role": chosen_role,
 		"resources": resources,
 		"buildings": buildings,
 		"buildQueue": builds.map(_build_to_view),
@@ -189,6 +208,7 @@ func _to_exact_view() -> Dictionary:
 		"items": items,
 		"research": research,
 		"researchQueue": researches.map(_research_to_view),
+		"perks": perks.map(_perk_to_view),
 		"queueLimits": _queue_limits(),
 	}
 
@@ -221,22 +241,31 @@ func _research_to_view(job: FourXResearch) -> Dictionary:
 	}
 
 
-func _queue_limits() -> Dictionary:
-	var limits := {
-		"build": _pack.build_queues,
-		"training": _pack.training_queues,
-		"research": _pack.research_queues,
+func _perk_to_view(perk: FourXPerk) -> Dictionary:
+	return {
+		"itemId": perk.item_id,
+		"startedAt": IsoTime.from_unix_ms(perk.started_ms),
+		"endsAt": IsoTime.from_unix_ms(perk.ends_ms),
 	}
-	for level: BuildingLevel in Economy.built(_pack, levels):
-		limits.build += level.build_queues
-		limits.training += level.training_queues
-		limits.research += level.research_queues
-	for level: ResearchLevel in _finished_research():
-		limits.build += level.build_queues
-		limits.training += level.training_queues
-		limits.research += level.research_queues
 
-	return limits
+
+func _queue_limits() -> Dictionary:
+	var sources: Array[Dictionary] = [_pack.grants]
+	for level: BuildingLevel in Economy.built(_pack, levels):
+		sources.append(level.grants)
+	for level: ResearchLevel in _finished_research():
+		sources.append(level.grants)
+	if role in _pack.roles:
+		sources.append(_pack.roles[role].grants)
+	for perk: FourXPerk in perks:
+		if perk.item_id in _pack.items:
+			sources.append(_pack.items[perk.item_id].grants)
+
+	return {
+		"build": Grants.total(sources, Grants.BUILD_QUEUES),
+		"training": Grants.total(sources, Grants.TRAINING_QUEUES),
+		"research": Grants.total(sources, Grants.RESEARCH_QUEUES),
+	}
 
 
 ## The current level of every research that has one.
@@ -256,6 +285,7 @@ func _copy() -> FakeBase:
 	copy.id = id
 	copy.world_id = world_id
 	copy.tile = tile
+	copy.role = role
 	copy.amounts = amounts.duplicate()
 	copy.levels = levels.duplicate()
 	copy.units = units.duplicate()
@@ -264,6 +294,7 @@ func _copy() -> FakeBase:
 	copy.builds = builds.duplicate()
 	copy.trainings = trainings.duplicate()
 	copy.researches = researches.duplicate()
+	copy.perks = perks.duplicate()
 	copy.streak = streak
 	copy.quests = quests.copy()
 	copy._pack = _pack

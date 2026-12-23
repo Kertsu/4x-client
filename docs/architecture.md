@@ -12,6 +12,7 @@
 | `order/`                              | What every order costs and requires                     | `base`, `pack`                               |
 | `building/`, `training/`, `research/` | The rules of one order each                             | `base`, `order`, `pack`                      |
 | `item/`                               | The rules for using an item                             | `shared`, `base`, `order`, `pack`            |
+| `role/`                               | The rules for choosing a role                           | `base`, `order`, `pack`                      |
 | `part/`                               | What all parts beside the base share                    | `shared`, `time`, `connection`, `base`       |
 | `daily_reward/`                       | The reward for every day in a row, a part               | `shared`, `time`, `pack`, `part`             |
 | `quest/`                              | What to do next and its rewards, a part                 | `shared`, `time`, `pack`, `part`, `order`    |
@@ -24,7 +25,7 @@
 
 - **A question** is worked out when it is asked: from the last base the server sent, and the time on the server now. Nothing runs in between, which saves battery. `base_state.gd` never changes; a newer answer makes a new one.
 - **An order** goes from the client to `base_keeper.gd`, which hands it to `courier.gd`. That sends it until it is decided. The answer is the new base.
-- **News** starts with an alarm. `base_keeper.gd` sets one for the next moment something happens by itself: a job ends, a store fills up, a resource runs out, or a day ends at which the server pays for quests. Then it tells the game and reads the base again.
+- **News** starts with an alarm. `base_keeper.gd` sets one for the next moment something happens by itself: a job or a perk ends, a store fills up, a resource runs out, or a day ends at which the server pays for quests. Then it tells the game and reads the base again.
 - **A part** is a subject of its own beside the base, such as the daily reward. It answers from what the server last said about it, and `part/kept_answer.gd` keeps that true: a question makes it read again when it may be old. Nothing runs while nobody asks.
 - **The map** is a part that keeps many answers, one for every piece of the map that was asked for lately. `map_pieces.gd` reads one piece at a time and picks the next when it is in, from what the last questions were about. So a moving camera leaves no queue behind, and an order waits for one read at most. `map_bases.gd` settles what two pieces say about the same base: the one that was read last is right.
 
@@ -38,6 +39,7 @@ These choices carry the rest, and each is easy to undo by accident:
 - **A token that runs out is the courier's business.** It works for some minutes. The courier then gets the next one in the same line and sends the request again, so nobody else notices. Only one refresh can be on its way like this, which matters: the engine takes a refresh token that is used twice for a stolen one.
 - **The new refresh token is stored before anything else is sent,** and the secret before the server hears of it. So the player comes back to the same base, whenever the game is closed.
 - **A sleep shows when the phone's clock runs ahead of its ticks,** because ticks stop while it sleeps. Long waits are cut into pieces of 5 seconds to notice it. A changed clock looks the same; then the base is read once too often, and that is all.
+- **The number of queues follows the perks.** The server's number is for the moment of its answer. `order/queue_limits.gd` takes off what a perk granted that has ended since, because `base/` doesn't know the pack.
 - **Amounts arrive rounded down.** So a store counts as full, or empty, up to one unit late rather than early, when the server surely agrees.
 
 ## What can be replaced
@@ -62,7 +64,7 @@ The same test keeps rules and state free of nodes, HTTP and files. A script may 
 
 Sending again, waiting, refusals and the new base come for free. Research is a good one to follow. It took:
 
-1. The order in `four_x_client.gd`: a path under the base, its body, and the job it starts. An order that starts none, such as using an item, leaves the job out.
+1. The order in `four_x_client.gd`: a path under the base, its body, and the job or perk it starts. An order that starts none, such as choosing a role, leaves that out.
 
     ```gdscript
     func research(research_id: String) -> FourXResult:

@@ -22,9 +22,11 @@ Set it up before signing in, or change it while playing, with calls such as `Cli
 | Several buildings of one kind                  | `set_level("farm", 2, 1)`, `add_build("farm", 5, 1)`: 1 is the second farm    |
 | A building in a slot the pack has lost         | `set_level("farm", 1, 3)`, when the pack has three slots                      |
 | Finished research                              | `set_research("archery", 1)`                                                  |
+| The player's role                              | `set_role("mason")`, or `set_role("")` for none                               |
 | Days in a row, with today's reward waiting     | `set_streak(6)`                                                               |
 | A quest with something to claim                | `set_quest_points("daily-work", 0, 3)`, or `set_level()` for one about levels |
 | A job about to end                             | `add_build("hall", 5)`, `add_training("guard", 10, 5)`: they end in 5 seconds |
+| A perk about to end                            | `add_perk("second-builder", 5)`                                               |
 | Research about to end                          | `add_research("archery", 5)`                                                  |
 | Other players on the map                       | `add_player("Ada")`, or at a tile: `add_player("Ada", Vector2i(4, 0))`        |
 | What a player shows of themselves              | `set_profile(id, "avatar", "frame", "motto", "TAG")`                          |
@@ -53,8 +55,8 @@ After `sign_out()` and `sign_in()` a client is a new player, and the calls act o
 
 ## How far it goes
 
-It decides by the engine's rules and answers with the engine's codes, for everything the client can do so far: signing in as a guest, production, storage, upgrades, training, research, the daily reward, quests, the map, and the items the client can use. [Tests](development.md#the-fake-server-and-the-real-engine) hold its answers to those of the real engine.
+It decides by the engine's rules and answers with the engine's codes, for everything the client can do so far: signing in as a guest, production, storage, upgrades, training, research, roles, the daily reward, quests, the map, and the items the client can use. [Tests](development.md#the-fake-server-and-the-real-engine) hold its answers to those of the real engine.
 
 Quests count what the client can do: builds, training, research, items, daily rewards and claims of quests. A step that counts anything else, such as a march or a VIP level, stays where it is.
 
-It doesn't have what the client can't show or change yet, such as VIP levels and points, what research improves besides the number of queues, or troops on the map: nobody gathers there or fights unless you say so with the calls above. A pack that has them still loads.
+It doesn't have what the client can't show or change yet, such as VIP levels and points, what research, roles and perks give besides the number of queues, or troops on the map: nobody gathers there or fights unless you say so with the calls above. A pack that has them still loads.

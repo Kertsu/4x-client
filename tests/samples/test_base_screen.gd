@@ -85,12 +85,44 @@ func test_opens_a_crate_and_speeds_a_job_up() -> void:
 	assert_string_contains(_texts_in("%Items"), "speed-up, 4 here")
 
 
+func test_chooses_a_role_for_good() -> void:
+	await _until(func() -> bool: return _text_of("%Status") == "Online")
+	assert_true(_is_on_screen("%Role", "Gives +1 builds at once"))
+	assert_true(_is_on_screen("%Role", "Gives +1 researches at once"))
+
+	_press_in("%Role", 0)
+	await _until(func() -> bool: return _is_on_screen("%Role", "mason, yours"))
+	assert_true(_is_on_screen("%Role", "scholar"))
+	_press_in("%Role", 1)
+	await _until(func() -> bool: return _text_of("%News").contains("ROLE_ALREADY_CHOSEN"))
+
+
+func test_uses_a_perk_and_says_what_the_next_one_would_end() -> void:
+	await _until(func() -> bool: return _text_of("%Status") == "Online")
+	_press("5 of every item")
+	await _until(func() -> bool: return _texts_in("%Items").contains("second-builder, 5 here"))
+	assert_true(_is_on_screen("%Items", "Gives +1 builds at once for 2:00"))
+
+	_press_in("%Items", 2)
+	await _until(func() -> bool: return _text_of("%Jobs").begins_with("second-builder works for"))
+	var foreman := "Gives +2 builds at once, +1 researches at once for 0:45, and ends second-builder"
+	assert_string_contains(_texts_in("%Items"), foreman)
+	assert_lt(_width_needed(), _width_of_the_window(), "the page still fits")
+
+	_press_in("%Items", 3)
+	await _until(func() -> bool: return _text_of("%Jobs").begins_with("foreman works for"))
+	_press("Sleep 1 hour")
+	await _until(func() -> bool: return _text_of("%News").contains("foreman doesn't work any more"))
+	assert_false(_text_of("%News").contains("second-builder"))
+	assert_eq(_text_of("%Jobs"), "nothing")
+
+
 func test_gives_the_daily_reward_and_the_next_one_a_day_later() -> void:
 	await _until(func() -> bool: return _texts_in("%DailyReward").contains("Waiting: 50 food"))
 	assert_true(_texts_in("%DailyReward").contains("Days in a row: 0"))
 
 	_press("Claim")
-	await _until(func() -> bool: return _text_of("%News").contains("You got 50 food."))
+	await _until(func() -> bool: return _text_of("%News").contains("You got 50 food, 1 × foreman"))
 	assert_true(_texts_in("%DailyReward").contains("Days in a row: 1"))
 	assert_true(_texts_in("%DailyReward").contains("Next: 100 wood, 1 × food-crate"))
 
@@ -171,6 +203,15 @@ func _texts_in_row(title: String) -> String:
 			return "\n".join(texts)
 
 	return ""
+
+
+func _width_needed() -> float:
+	var page: Control = screen.get_node("Margin")
+	return page.get_combined_minimum_size().x
+
+
+func _width_of_the_window() -> float:
+	return ProjectSettings.get_setting("display/window/size/viewport_width")
 
 
 func _is_shown(control_name: String) -> bool:

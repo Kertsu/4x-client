@@ -37,6 +37,9 @@ func test_what_was_prepared_waits_for_the_founding() -> void:
 	server.set_amount("food", 640)
 	server.add_build("hall", 5)
 	server.add_training("guard", 3, 90)
+	server.set_role("mason")
+	server.add_perk("shield", 30)
+	server.add_perk("builder", 90)
 	clock.advance(60)
 	server.set_items("permit", 1)
 	await client.sign_in()
@@ -44,6 +47,11 @@ func test_what_was_prepared_waits_for_the_founding() -> void:
 	assert_eq(client.amount_of("food"), 640)
 	assert_eq(client.level_of("hall"), 2)
 	assert_eq(client.time_left(client.trainings()[0]), 30.0)
+	assert_eq(client.role(), "mason")
+	assert_eq(client.perks().size(), 1, "the shield is over")
+	var builder := client.perks()[0]
+	assert_eq(client.time_left(builder), 30.0)
+	assert_eq(builder.ends_ms - builder.started_ms, 90_000)
 
 
 ## The base was there on none of the days before, so none of them pays for a quest.
@@ -61,6 +69,30 @@ func test_no_day_before_the_founding_pays_for_quests() -> void:
 	assert_eq(client.amount_of("gems"), 5)
 	assert_eq(client.amount_of("food"), 1500)
 	assert_eq(client.quests.waiting(), 1, "the storehouse is there")
+
+
+func test_has_any_role() -> void:
+	server.set_role("mason")
+	await client.sign_in()
+	assert_eq(client.role(), "mason")
+	assert_eq(reasons(client.missing_for_role("raider")), ["ROLE_ALREADY_CHOSEN"])
+
+	server.set_role("")
+	assert_eq(client.role(), "")
+	assert_eq(reasons(client.missing_for_role("raider")), [])
+
+
+func test_has_perks_that_are_about_to_end() -> void:
+	server.add_perk("builder", 5)
+	await client.sign_in()
+	assert_eq(client.time_left(client.perks()[0]), 5.0)
+
+	server.add_perk("shield", 3)
+	server.add_perk("foreman", 4)
+	assert_eq(client.perks().size(), 2)
+	assert_eq(client.items_of("foreman"), 0)
+	clock.advance(4)
+	assert_eq(finished(), ["shield is over", "foreman is over"])
 
 
 func test_fills_every_store() -> void:

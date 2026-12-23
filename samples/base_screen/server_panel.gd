@@ -76,7 +76,7 @@ func _choose(server: int) -> void:
 
 
 func _put_items_in() -> void:
-	for item_id: String in ["food-crate", "speed-up"]:
+	for item_id: String in ["food-crate", "speed-up", "second-builder", "foreman"]:
 		_fake.set_items(item_id, ITEMS)
 
 

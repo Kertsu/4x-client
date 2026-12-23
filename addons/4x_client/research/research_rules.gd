@@ -4,6 +4,7 @@ extends RefCounted
 const BaseState := preload("../base/base_state.gd")
 const OrderRules := preload("../order/order_rules.gd")
 const Pack := preload("../pack/pack.gd")
+const QueueLimits := preload("../order/queue_limits.gd")
 const ResearchLevel := preload("../pack/research_level.gd")
 
 
@@ -25,8 +26,9 @@ static func missing(
 
 	var entries: Array[FourXMissing] = []
 	var running := base.researches_at(now_ms)
-	if running.size() >= base.research_queues:
-		entries.append(FourXMissing.new("RESEARCH_BUSY", "", running.size(), base.research_queues))
+	var queues := QueueLimits.researches(pack, base, now_ms)
+	if running.size() >= queues:
+		entries.append(FourXMissing.new("RESEARCH_BUSY", "", running.size(), queues))
 	if running.any(func(job: FourXResearch) -> bool: return job.research_id == research_id):
 		entries.append(FourXMissing.new("ALREADY_QUEUED", research_id))
 

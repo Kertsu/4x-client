@@ -1,5 +1,6 @@
 extends "order_row.gd"
-## An item, and the order to use some. A speed-up also has the running jobs to choose from.
+## An item, and the order to use some. A speed-up also has the running jobs to choose from, and a
+## perk is used one at a time.
 
 const MOST_PER_ORDER := 10_000
 
@@ -17,6 +18,7 @@ func _init(client: FourXClient, item_id: String) -> void:
 	_count.min_value = 1
 	_count.max_value = MOST_PER_ORDER
 	_count.value_changed.connect(redraw.unbind(1))
+	_count.visible = _item.effect != FourXItem.PERK
 	_job_choice.visible = _item.effect == FourXItem.SPEED_UP
 	_job_choice.item_selected.connect(redraw.unbind(1))
 	for control: Control in [_job_choice, _count]:

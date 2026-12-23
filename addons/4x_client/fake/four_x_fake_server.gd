@@ -28,6 +28,7 @@ const ItemRules := preload("../item/item_rules.gd")
 const Pack := preload("../pack/pack.gd")
 const PackSource := preload("../pack/pack_source.gd")
 const ResearchRules := preload("../research/research_rules.gd")
+const RoleRules := preload("../role/role_rules.gd")
 const SystemClock := preload("../time/system_clock.gd")
 const TrainingRules := preload("../training/training_rules.gd")
 const UpgradeRules := preload("../building/upgrade_rules.gd")
@@ -148,6 +149,11 @@ func set_research(research_id: String, level: int) -> void:
 	_change(func(base: FakeBase) -> void: base.research[research_id] = level)
 
 
+## Makes [param role_id] the player's role, also when they have one. Empty takes it away again.
+func set_role(role_id: String) -> void:
+	_change(func(base: FakeBase) -> void: base.role = role_id)
+
+
 ## Makes [param days] daily rewards in a row the player's streak, the last one claimed yesterday. So
 ## today's is waiting.
 func set_streak(days: int) -> void:
@@ -192,6 +198,12 @@ func add_research(research_id: String, seconds: float) -> void:
 				FourXResearch.new(Uuid.random(), _ms_in(seconds), research_id, level)
 			)
 	)
+
+
+## Lets a perk work for [param seconds] from now on, without spending one. Like using it, this ends
+## the one of its group.
+func add_perk(item_id: String, seconds: float) -> void:
+	_change(func(base: FakeBase) -> void: base.start_perk(item_id, _now_ms(), _ms_in(seconds)))
 
 
 ## Puts another player's base on the map, to see what a game shows of others, and gives its id. It
@@ -377,7 +389,7 @@ func _list_bases(player: FakePlayer) -> Answer:
 ## `steps` is the path under the base.
 func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray) -> Answer:
 	var order := steps[0]
-	var done := FOUND if order == "items" else CREATED
+	var done := FOUND if order in ["items", "role"] else CREATED
 	if request.key in player.results:
 		return _give(player.results[request.key])
 	if request.key in player.done_keys:
@@ -404,6 +416,9 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 			refusal = _start_research(settled, research_id)
 		"items":
 			refusal = _use_item(settled, steps[1], body)
+		"role":
+			var role_id: String = body.roleId
+			refusal = _choose_role(settled, role_id)
 		"sign-in":
 			refusal = _claim_daily_reward(player, settled, request.key)
 		"quests":
@@ -480,8 +495,10 @@ func _use_item(base: FakeBase, item_id: String, body: Dictionary) -> Answer:
 	var item := _pack.items[item_id]
 	base.pay({}, {item_id: 1}, count)
 	base.credit(item.resources, count)
-	if job:
+	if item.effect == FourXItem.SPEED_UP:
 		base.speed_up(job.id, item.seconds * count)
+	elif item.effect == FourXItem.PERK:
+		base.start_perk(item_id, _now_ms(), _ms_in(item.seconds))
 	base.note(Fact.new("item.used", _now_ms(), {"itemId": item_id, "count": count}))
 	return null
 
@@ -495,6 +512,16 @@ func _find_target(base: BaseState, body: Dictionary) -> FourXJob:
 	var job_id: String = target.jobId
 	var job := base.find_job(job_id)
 	return job if job and job.queue() == target.queue else null
+
+
+## Null when it is the player's.
+func _choose_role(base: FakeBase, role_id: String) -> Answer:
+	var missing := RoleRules.missing(_pack, base.to_state(), role_id)
+	if not missing.is_empty():
+		return _refuse_for(missing[0])
+
+	base.role = role_id
+	return null
 
 
 ## Null when it was given.
@@ -545,8 +572,10 @@ func _refuse_for(missing: FourXMissing) -> Answer:
 			"UNKNOWN_UNIT",
 			"UNKNOWN_RESEARCH",
 			"UNKNOWN_ITEM",
+			"UNKNOWN_ROLE",
 			"BAD_REQUEST",
 			"INVALID_TARGET",
+			"INVALID_COUNT",
 		]
 	)
 	return _refuse(

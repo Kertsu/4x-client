@@ -174,7 +174,7 @@ func _expect_refusal(order: String, arguments: Array, reason: String) -> void:
 
 
 func _noun_of(order: String) -> String:
-	var nouns := {"train": "training", "use_item": "item"}
+	var nouns := {"train": "training", "use_item": "item", "choose_role": "role"}
 	return nouns.get(order, order)
 
 
