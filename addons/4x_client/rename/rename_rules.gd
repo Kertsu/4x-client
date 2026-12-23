@@ -75,12 +75,12 @@ static func _may_rename(
 		for number: int in base.levels_at(building_id, now_ms):
 			var level := pack.buildings[building_id].find_level(number)
 			if level:
-				sources.append(level.grants)
+				sources.append(level.gives.grants)
 	for research_id: String in pack.research:
 		var number := base.research_level_at(research_id, now_ms)
 		var level := pack.research[research_id].find_level(number)
 		if level:
-			sources.append(level.grants)
+			sources.append(level.gives.grants)
 	if base.role in pack.roles:
 		sources.append(pack.roles[base.role].grants)
 	for perk: FourXPerk in base.perks_at(now_ms):

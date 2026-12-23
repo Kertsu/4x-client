@@ -1,13 +1,16 @@
 extends VBoxContainer
-## The player's VIP level, a bar for the way to the next one, and what the level gives every day.
+## The player's VIP level, a bar for the way to the next one, what that one changes, and what the
+## level gives every day.
 
 signal told(text: String)
 
+const BonusWording := preload("bonus_wording.gd")
 const Wording := preload("wording.gd")
 
 var _client: FourXClient
 var _title := Label.new()
 var _bar := ProgressBar.new()
+var _next := Label.new()
 var _reward := Label.new()
 var _button := Button.new()
 
@@ -17,6 +20,7 @@ func _init(client: FourXClient) -> void:
 
 	_bar.show_percentage = false
 	_bar.custom_minimum_size.y = 8
+	_next.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_reward.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_reward.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_button.text = "Claim for VIP"
@@ -27,6 +31,7 @@ func _init(client: FourXClient) -> void:
 	controls.add_child(_button)
 	add_child(_title)
 	add_child(_bar)
+	add_child(_next)
 	add_child(controls)
 
 
@@ -40,6 +45,11 @@ func redraw() -> void:
 	_bar.min_value = 0 if is_last else _client.vip.points_for(level)
 	_bar.max_value = 1 if is_last else _client.vip.points_for(level + 1)
 	_bar.value = _client.vip.points()
+
+	_next.text = BonusWording.next_level(
+		_client.vip.what_level_gives(level), _client.vip.what_level_gives(level + 1)
+	)
+	_next.visible = _client.vip.is_known() and _next.text != ""
 
 
 ## The button also works when nothing is waiting, so you can see how the server refuses it. The

@@ -41,7 +41,7 @@ static func missing(
 	var capacity := _capacity_of(built)
 	if built.is_empty():
 		entries.append(FourXMissing.new("TRAINING_BUILDING_NOT_BUILT", unit.trained_in, 1))
-	elif capacity != BuildingLevel.NO_LIMIT and count > capacity:
+	elif count > capacity:
 		entries.append(
 			FourXMissing.new("TRAINING_CAPACITY_EXCEEDED", unit.trained_in, count, capacity)
 		)
@@ -84,8 +84,8 @@ static func _built_levels(
 static func _capacity_of(built: Array[BuildingLevel]) -> int:
 	var capacity := 0
 	for level: BuildingLevel in built:
-		if level.train_capacity == BuildingLevel.NO_LIMIT:
-			return BuildingLevel.NO_LIMIT
-		capacity += level.train_capacity
+		if level.gives.train_capacity == FourXBuildingBonus.UNLIMITED:
+			return FourXBuildingBonus.UNLIMITED
+		capacity += level.gives.train_capacity
 
 	return capacity

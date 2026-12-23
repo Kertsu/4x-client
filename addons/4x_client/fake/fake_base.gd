@@ -3,7 +3,6 @@ extends RefCounted
 
 const BaseState := preload("../base/base_state.gd")
 const BuildingLevel := preload("../pack/building_level.gd")
-const CombatModifier := preload("../pack/combat_modifier.gd")
 const Economy := preload("economy.gd")
 const Fact := preload("fact.gd")
 const FakeBase := preload("fake_base.gd")
@@ -345,9 +344,9 @@ func _perk_to_view(perk: FourXPerk) -> Dictionary:
 func _grants() -> Array[Dictionary]:
 	var sources: Array[Dictionary] = [_pack.grants]
 	for level: BuildingLevel in Economy.built(_pack, levels):
-		sources.append(level.grants)
+		sources.append(level.gives.grants)
 	for level: ResearchLevel in _finished_research():
-		sources.append(level.grants)
+		sources.append(level.gives.grants)
 	if role in _pack.roles:
 		sources.append(_pack.roles[role].grants)
 	for perk: FourXPerk in perks:
@@ -362,7 +361,7 @@ func _grants() -> Array[Dictionary]:
 func vip_grants() -> Array[Dictionary]:
 	if _pack.vip.levels.is_empty():
 		return []
-	return [_pack.vip.levels[vip_level()].grants]
+	return [_pack.vip.levels[vip_level()].gives.grants]
 
 
 func vip_level() -> int:
@@ -370,17 +369,19 @@ func vip_level() -> int:
 
 
 ## What everything that the base has adds to its units in a fight.
-func _modifiers() -> Array[CombatModifier]:
-	var modifiers: Array[CombatModifier] = []
+func _modifiers() -> Array[FourXModifier]:
+	var modifiers: Array[FourXModifier] = []
 	for level: BuildingLevel in Economy.built(_pack, levels):
-		modifiers.append_array(level.modifiers)
+		modifiers.append_array(level.gives.modifiers)
 	for level: ResearchLevel in _finished_research():
-		modifiers.append_array(level.modifiers)
-	modifiers.append_array(_pack.modifiers_of_role(role))
+		modifiers.append_array(level.gives.modifiers)
+	if role in _pack.roles:
+		modifiers.append_array(_pack.roles[role].modifiers)
 	if not _pack.vip.levels.is_empty():
-		modifiers.append_array(_pack.vip.levels[vip_level()].modifiers)
+		modifiers.append_array(_pack.vip.levels[vip_level()].gives.modifiers)
 	for perk: FourXPerk in perks:
-		modifiers.append_array(_pack.modifiers_of_item(perk.item_id))
+		if perk.item_id in _pack.items:
+			modifiers.append_array(_pack.items[perk.item_id].modifiers)
 
 	return modifiers
 

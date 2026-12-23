@@ -85,6 +85,15 @@ func is_waiting() -> bool:
 	return daily_reward() != null and not _standing.is_daily_claimed()
 
 
+## What a level gives, with the reward for every day. Level 0 can give something too. Null for a
+## level that the game's pack doesn't have.
+##
+## It goes by the game's pack, also before the player is signed in. After an update the server can
+## have another ladder, so a level up to [method last_level] can be null here.
+func what_level_gives(level_number: int) -> FourXVipBonus:
+	return _ladder.find_bonus(level_number)
+
+
 ## Claims today's reward of the level that the player has when the server decides. That can be
 ## another one than was just shown, when an order that gives points is still under way.
 ##

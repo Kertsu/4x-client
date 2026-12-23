@@ -3,6 +3,9 @@ extends GutTest
 
 const BaseScreen := preload("res://samples/base_screen/base_screen.tscn")
 
+const BonusWording := preload("res://samples/base_screen/bonus_wording.gd")
+const JsonRecord := preload("res://addons/4x_client/shared/json_record.gd")
+const VipRow := preload("res://samples/base_screen/vip_row.gd")
 const Wording := preload("res://samples/base_screen/wording.gd")
 
 const LONGEST_WAIT_SECONDS := 5.0
@@ -49,6 +52,72 @@ func test_shows_every_farm_and_builds_another() -> void:
 	_press("Sleep 1 hour")
 	await _until(func() -> bool: return _text_of("%News").contains("farm 2 is now level 1"))
 	assert_true(_is_on_screen("%Buildings", "farm 2, level 1"))
+
+
+func test_shows_what_the_next_level_brings() -> void:
+	await _until(func() -> bool: return _text_of("%Status") == "Online")
+	var farm := "Next level: 3600 → 7200 food made per hour"
+	assert_string_contains(_texts_in_row("farm, level 1"), farm)
+	assert_string_contains(
+		_texts_in_row("farm 2, level 0"), "Next level: 0 → 3600 food made per hour"
+	)
+	assert_string_contains(
+		_texts_in_row("barracks, level 0"), "Next level: 0 → 10 units in one training"
+	)
+	assert_true(_is_on_screen("%Research", "Next level: 0 → 10 % atk"))
+	await _until(func() -> bool: return _texts_in("%Vip").contains("0 → 100 food every day"))
+	assert_string_contains(_texts_in("%Vip"), "0 → 1 × speed-up every day")
+	assert_lt(_width_needed(), _width_of_the_window(), "the page still fits")
+
+	_press_in("%Buildings", 1)
+	await _until(func() -> bool: return _text_of("%Jobs").begins_with("farm to level 2"))
+	_press("Sleep 1 hour")
+	await _until(func() -> bool: return _is_on_screen("%Buildings", "farm, level 2"))
+	assert_false(_texts_in_row("farm, level 2").contains("Next level"), "it was the last one")
+
+
+func test_says_nothing_about_the_next_vip_level_until_the_level_is_known() -> void:
+	var folder := FourXPackFolder.new("res://samples/base_screen/pack")
+	var client := FourXClient.new(FourXFakeServer.new(folder), folder)
+	add_child_autofree(client)
+	var row := VipRow.new(client)
+	add_child_autofree(row)
+	row.redraw()
+
+	for label: Label in row.find_children("*", "Label", true, false):
+		assert_false(label.visible and label.text.contains("Next level"))
+
+
+func test_says_only_what_the_next_level_changes() -> void:
+	var now := {
+		"grants": {"marches": 1, "buildQueues": 1},
+		"modifiers": [{"stat": "atk", "percent": 5}, {"stat": "atk", "percent": 2.5}],
+		"trainCapacity": 10,
+		"storage": {"food": 500},
+	}
+	var next := {
+		"grants": {"marches": 1, "scouts": 2},
+		"modifiers":
+		[
+			{"stat": "atk", "percent": 7.5},
+			{"stat": "hp", "percent": 5, "class": "horse", "when": "defending"},
+		],
+		"effects": [{"type": "gatherSpeed", "percent": 20, "resource": "food"}],
+		"storage": {"food": 500},
+	}
+	var changes := BonusWording.next_level(_building_bonus(now), _building_bonus(next))
+	assert_eq(
+		changes,
+		(
+			"Next level: 10 → no limit units in one training, 0 → 2 scouts, "
+			+ "0 → 5 % hp of horse when defending, 0 → 20 % gatherSpeed of food, "
+			+ "1 → 0 builds at once"
+		)
+	)
+	assert_eq(BonusWording.next_level(_building_bonus(now), null), "")
+	assert_eq(
+		BonusWording.next_level(_building_bonus(now), _building_bonus(now)), "Next level: the same"
+	)
 
 
 func test_says_how_many_buildings_are_missing() -> void:
@@ -370,6 +439,10 @@ func test_says_that_the_account_was_deleted_and_starts_over() -> void:
 	_press("Start over")
 	await _until(func() -> bool: return _texts_in("%Account").begins_with("Your id: "))
 	assert_ne(_texts_in("%Account"), old_id)
+
+
+func _building_bonus(level: Dictionary) -> FourXBuildingBonus:
+	return FourXBuildingBonus.new(JsonRecord.of(level, "", []), true)
 
 
 func _until(is_so: Callable) -> void:

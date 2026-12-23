@@ -2,8 +2,6 @@ extends RefCounted
 ## The VIP levels of the pack's `vip.json`, and what a purchase gives towards them. A pack without
 ## VIP has no levels.
 
-const CombatModifier := preload("combat_modifier.gd")
-const Grants := preload("grants.gd")
 const JsonRecord := preload("../shared/json_record.gd")
 
 ## The first one is level 0, which everybody has. Only the current one counts, so each has all that
@@ -18,20 +16,14 @@ class Level:
 	extends RefCounted
 	## Needed in all.
 	var points: int
-	var grants: Dictionary[String, int]
-	var modifiers: Array[CombatModifier]
-	## Null when it has none.
-	var daily_reward: FourXReward
+	var gives: FourXVipBonus
 
 
 func _init(entry: JsonRecord) -> void:
 	for listed: JsonRecord in entry.records("levels", []):
 		var level := Level.new()
 		level.points = listed.whole_number("points")
-		level.grants = Grants.of(listed)
-		level.modifiers = CombatModifier.all_of(listed)
-		if listed.has("dailyReward"):
-			level.daily_reward = FourXReward.of(listed.record("dailyReward"))
+		level.gives = FourXVipBonus.new(listed)
 		levels.append(level)
 	_points_per_spent = entry.whole_numbers("pointsPerPremiumSpent", {})
 
@@ -50,16 +42,22 @@ func level_at(points: int) -> int:
 	return reached
 
 
+## Null for a level that isn't there.
+func find_bonus(level: int) -> FourXVipBonus:
+	return levels[level].gives if level >= 0 and level < levels.size() else null
+
+
 ## What a level gives every day. Null when that is nothing, and for a level that isn't there.
 func daily_reward_at(level: int) -> FourXReward:
-	return levels[level].daily_reward if level < levels.size() else null
+	var bonus := find_bonus(level)
+	return bonus.daily_reward if bonus else null
 
 
 ## What each level grants.
 func grants() -> Array[Dictionary]:
 	var listed: Array[Dictionary] = []
 	for level: Level in levels:
-		listed.append(level.grants)
+		listed.append(level.gives.grants)
 	return listed
 
 

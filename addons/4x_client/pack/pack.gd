@@ -6,7 +6,6 @@ extends RefCounted
 
 const AllianceDefinition := preload("alliance_definition.gd")
 const BuildingDefinition := preload("building_definition.gd")
-const CombatModifier := preload("combat_modifier.gd")
 const EncounterDefinition := preload("encounter_definition.gd")
 const EncounterLevel := preload("encounter_level.gd")
 const Grants := preload("grants.gd")
@@ -62,26 +61,23 @@ var alliance: AllianceDefinition
 ## What every world's map is like.
 var map: MapDefinition
 
-## By id. Games see items and roles, so what the add-on has no words for yet isn't in those.
-var _modifiers_of_items: Dictionary[String, Array] = {}
-var _modifiers_of_roles: Dictionary[String, Array] = {}
-
 
 func _init(source: PackSource) -> void:
 	for entry: JsonRecord in _read_entries(source, "resources", null):
 		var resource := ResourceDefinition.new(entry)
 		resources[resource.id] = resource
-	for entry: JsonRecord in _read_entries(source, "buildings", null):
-		var building := BuildingDefinition.new(entry)
-		buildings[building.id] = building
+	var trained_in := []
 	for entry: JsonRecord in _read_entries(source, "units", []):
 		var unit := UnitDefinition.new(entry)
 		units[unit.id] = unit
+		trained_in.append(unit.trained_in)
+	for entry: JsonRecord in _read_entries(source, "buildings", null):
+		var trains: bool = entry.raw("id") in trained_in
+		var building := BuildingDefinition.new(entry, trains)
+		buildings[building.id] = building
 	for entry: JsonRecord in _read_entries(source, "items", []):
 		var item := FourXItem.new(entry)
 		items[item.id] = item
-		if item.effect == FourXItem.PERK:
-			_modifiers_of_items[item.id] = CombatModifier.all_of(entry.record("effect"))
 	for entry: JsonRecord in _read_entries(source, "research", []):
 		var definition := ResearchDefinition.new(entry)
 		research[definition.id] = definition
@@ -98,7 +94,6 @@ func _init(source: PackSource) -> void:
 	for entry: JsonRecord in _read_entries(source, "roles", []):
 		var role := FourXRole.new(entry)
 		roles[role.id] = role
-		_modifiers_of_roles[role.id] = CombatModifier.all_of(entry)
 
 	var settings := _read_settings(source, "base")
 	alliance = AllianceDefinition.new(settings)
@@ -125,16 +120,6 @@ func _init(source: PackSource) -> void:
 ## Only one perk of a group runs at a time. One that the pack doesn't have is a group of its own.
 func perk_group_of(item_id: String) -> String:
 	return items[item_id].group if item_id in items and items[item_id].group else item_id
-
-
-## What a perk adds in fights while it works. Nothing for any other item.
-func modifiers_of_item(item_id: String) -> Array[CombatModifier]:
-	return _modifiers_of_items.get(item_id, [] as Array[CombatModifier])
-
-
-## What a role adds in fights.
-func modifiers_of_role(role_id: String) -> Array[CombatModifier]:
-	return _modifiers_of_roles.get(role_id, [] as Array[CombatModifier])
 
 
 ## The hostile army that stands at a spawn. Null for a spawn the pack doesn't have.

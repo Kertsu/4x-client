@@ -21,7 +21,7 @@ static func to_view(pack: Pack, base: FakeBase, now_ms: int) -> Dictionary:
 	if level < pack.vip.last_level():
 		view.nextLevelPoints = pack.vip.levels[level + 1].points
 	if not pack.vip.levels.is_empty():
-		view.bonuses.grants = pack.vip.levels[level].grants
+		view.bonuses.grants = pack.vip.levels[level].gives.grants
 	return view
 
 

@@ -8,6 +8,7 @@ The first version. Played through against 4x-engine at commit `3e162cd`.
 
 - Sign in as a guest, continue the same base after a restart, and hear when the player continues on another phone. The secret that signs the player in is stored as plain text, so this version is for development only.
 - Ask for resources, building levels, units, research levels, running jobs and time left, and for the cost of an upgrade, a training order or a research and everything that is missing for it.
+- Ask what each level of a building, of a research and of VIP gives, before the player pays for it: what it makes and uses, room, units in one order, strength in fights and all else that the pack says. Roles and perks say it in the same way.
 - Upgrade a building, train units and start research.
 - Have several buildings of one kind: ask for, build and upgrade each in its own slot, and hear which one is finished.
 - Ask for the items of the pack, what they do, how many the base has and what is missing for using one. Open crates of resources, and end builds, training and research sooner with speed-ups.

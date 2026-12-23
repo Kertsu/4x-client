@@ -1,7 +1,6 @@
 extends RefCounted
 ## A march of a base on the fake server.
 
-const CombatModifier := preload("../pack/combat_modifier.gd")
 const FakeMarch := preload("fake_march.gd")
 const Fight := preload("fight.gd")
 const IsoTime := preload("../shared/iso_time.gd")
@@ -16,7 +15,7 @@ var id := Uuid.random()
 var spawn: SpawnDefinition
 var army: Dictionary[String, int] = {}
 ## What makes the army stronger. It is taken when the march leaves.
-var modifiers: Array[CombatModifier]
+var modifiers: Array[FourXModifier]
 var started_ms: int
 var arrives_ms: int
 var returns_ms: int

@@ -2,6 +2,8 @@ extends RefCounted
 ## How this screen says things. The add-on has no text for players: it gives numbers and codes, and
 ## every game finds its own words, icons and languages for them.
 
+const BonusWording := preload("bonus_wording.gd")
+
 const SECONDS_PER_MINUTE := 60
 const MINUTES_PER_HOUR := 60
 
@@ -62,26 +64,12 @@ static func effect(client: FourXClient, item: FourXItem, count: int, target: Fou
 		var end := ""
 		if perk:
 			end = ", and ends %s with %s left" % [perk.item_id, time(client.time_left(perk))]
-		return "Gives %s for %s%s" % [grants(item.grants), time(item.seconds), end]
+		return "Gives %s for %s%s" % [BonusWording.given(item), time(item.seconds), end]
 
 	if item.effect == FourXItem.VIP_POINTS:
 		return "Gives %d VIP points" % (item.vip_points * count)
 
 	return "Gives %s" % "; ".join(_gains(client, item.resources, count))
-
-
-## What a role or an item lets the base do more of, by the engine's names for it.
-static func grants(given: Dictionary[String, int]) -> String:
-	var names := {
-		"buildQueues": "builds at once",
-		"trainingQueues": "trainings at once",
-		"researchQueues": "researches at once",
-	}
-	var parts: PackedStringArray = []
-	for grant: String in given:
-		parts.append("%+d %s" % [given[grant], names.get(grant, grant)])
-
-	return "nothing this screen can show" if parts.is_empty() else ", ".join(parts)
 
 
 static func end_of_session(reason: String) -> String:

@@ -8,6 +8,7 @@
             {
                 "cost": { "wood": 800, "planks": 200 },
                 "buildSeconds": 120,
+                "grants": { "buildQueues": 2 },
                 "requires": [
                     { "buildingId": "storehouse", "level": 1 },
                     {
