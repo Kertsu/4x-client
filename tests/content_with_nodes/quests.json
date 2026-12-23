@@ -1,0 +1,24 @@
+{
+    "quests": [
+        {
+            "id": "harvest",
+            "reset": "daily",
+            "steps": [
+                {
+                    "count": {
+                        "on": "resource.gathered",
+                        "where": { "resourceId": "wood", "nodeLevel": { "min": 2 } },
+                        "points": { "per": "amount", "points": 1 }
+                    },
+                    "target": 100,
+                    "reward": { "resources": { "food": 10 } }
+                },
+                {
+                    "count": { "on": "resource.gathered", "where": { "nodeLevel": 1 }, "points": 1 },
+                    "target": 1,
+                    "reward": { "resources": { "food": 10 } }
+                }
+            ]
+        }
+    ]
+}

@@ -449,6 +449,56 @@ func test_tells_that_a_march_is_home_when_the_server_forgot_it() -> void:
 	assert_eq(told, ["out ", "out home", "back home", "recalled home"], "how it went is lost")
 
 
+func test_tells_what_a_march_does_at_a_node_once_and_in_order() -> void:
+	keeper.adopt(_answer({"marches": [BaseViews.node_march("m1", "meadow", 1, 1)]}))
+	keeper.adopt(_answer({"marches": [BaseViews.node_march("m1", "meadow", 0, 9)]}))
+	keeper.adopt(_answer({"marches": [BaseViews.node_march("m1", "meadow", 1, 1)]}))
+	keeper.adopt(_answer({"marches": [BaseViews.node_march("m1", "meadow", 0, 9)]}))
+	assert_eq(told, ["m1 "], "also when another server is behind")
+	keeper.adopt(_answer({"marches": [BaseViews.node_march("m1", "meadow", -9, 0, 5)]}))
+	keeper.adopt(_answer({"marches": [BaseViews.node_march("m1", "meadow", -8, 1)]}))
+	keeper.adopt(_answer({"marches": [BaseViews.node_march("m1", "meadow", -9, 0, 5)]}))
+	assert_eq(told, ["m1 ", "m1 took 5"])
+	keeper.adopt(_answer({"marches": [BaseViews.node_march("m1", "meadow", -20, -2, 5)]}))
+	assert_eq(told, ["m1 ", "m1 took 5", "m1 home"])
+
+	var late := BaseViews.node_march("m2", "meadow", -20, -2, 5)
+	keeper.adopt(_answer({"marches": [late]}))
+	assert_eq(told.slice(3), ["m2 gathered", "m2 took 5", "m2 home"])
+
+
+func test_a_node_that_is_empty_or_taken_has_nobody_gathering() -> void:
+	keeper.adopt(_answer({"marches": [BaseViews.node_march("m1", "meadow", 1, 1)]}))
+	for outcome: String in ["no-target", "occupied"]:
+		told.clear()
+		var march := BaseViews.node_march(outcome, "meadow", -9, -2, 0)
+		march["result"] = {"outcome": outcome}
+		keeper.adopt(_answer({"marches": [march]}))
+		assert_does_not_have(told, "%s took 0" % outcome)
+		assert_has(told, "%s %s" % [outcome, outcome])
+		assert_has(told, "%s home" % outcome)
+
+
+## One that was at its node has gathered there, although nobody can say how much any more. Of the
+## other one that isn't known.
+func test_tells_that_a_march_left_its_node_when_the_server_forgot_it() -> void:
+	var marches := [
+		BaseViews.node_march("there", "meadow", -3, 5), BaseViews.node_march("out", "meadow", 2, 2)
+	]
+	keeper.adopt(_answer({"marches": marches}))
+	keeper.adopt(_answer({}))
+	assert_eq(told, ["out ", "out home", "there took 0", "there home"])
+
+
+## A server says at the very moment of the arrival that it gathers. That is no reason to ask again.
+func test_does_not_ask_again_before_a_march_leaves_its_node() -> void:
+	keeper.adopt(_answer({"marches": [BaseViews.node_march("m1", "meadow", 0, 60)]}))
+	clock.advance(59.9)
+	assert_eq(connection.pending_count(), 0)
+	clock.advance(0.1)
+	assert_eq(connection.pending_count(), 1)
+
+
 ## Nobody knows how it went before the server says so.
 func test_waits_for_the_server_to_tell_how_a_march_went() -> void:
 	keeper.adopt(_answer({"marches": [BaseViews.march("m1", "den", 3, 6)]}))
@@ -483,6 +533,10 @@ func test_asks_only_once_for_every_move() -> void:
 func _listen_to_marches() -> void:
 	keeper.march_arrived.connect(
 		func(march: FourXMarch) -> void: told.append("%s %s" % [march.id, march.outcome])
+	)
+	keeper.march_gathered.connect(
+		func(march: FourXMarch) -> void:
+			told.append("%s took %d" % [march.id, march.reward.resources.get("food", 0)])
 	)
 	keeper.march_returned.connect(
 		func(march: FourXMarch) -> void: told.append("%s home" % march.id)

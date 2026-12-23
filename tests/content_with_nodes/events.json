@@ -1,0 +1,8 @@
+[
+    {
+        "id": "gold-rush",
+        "durationSeconds": 3600,
+        "rules": [{ "on": "resource.gathered", "points": { "per": "amount", "each": 10, "points": 3 } }],
+        "tiers": [{ "points": 30, "reward": { "resources": { "food": 5 } } }]
+    }
+]

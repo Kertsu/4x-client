@@ -19,6 +19,8 @@ var requires: Array[Requirement]
 var unit_class: String
 ## Its strength by the engine's names, those in `STATS`. Empty for a unit that can't fight.
 var stats: Dictionary[String, float] = {}
+## How much one of them can carry home from a place to gather from.
+var carries := 0.0
 
 
 func _init(entry: JsonRecord) -> void:
@@ -33,6 +35,7 @@ func _init(entry: JsonRecord) -> void:
 		var strength := entry.record("stats")
 		for stat: String in STATS:
 			stats[stat] = strength.number(stat, STATS[stat])
+		carries = strength.number("load", 0)
 
 
 func can_fight() -> bool:

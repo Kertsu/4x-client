@@ -1,0 +1,9 @@
+[
+    { "id": "barracks", "startingLevel": 1, "levels": [{ "buildSeconds": 0 }] },
+    {
+        "id": "stable",
+        "levels": [{ "buildSeconds": 5, "effects": [{ "type": "load", "percent": 10.1 }, { "type": "gatherSpeed", "percent": 20 }] }],
+        "slots": [{}, {}]
+    },
+    { "id": "garden", "levels": [{ "buildSeconds": 1, "productionPerHour": { "food": 1000 } }] }
+]

@@ -10,6 +10,7 @@ signal stopped
 signal ordered
 ## News of the base, for a part with `shows_base`.
 signal march_arrived(march: FourXMarch)
+signal march_gathered(march: FourXMarch)
 signal march_returned(march: FourXMarch)
 
 const Answer := preload("../connection/answer.gd")
@@ -87,6 +88,7 @@ func start(base: BaseKeeper) -> void:
 	if shows_base:
 		base.changed.connect(changed.emit)
 		base.march_arrived.connect(march_arrived.emit)
+		base.march_gathered.connect(march_gathered.emit)
 		base.march_returned.connect(march_returned.emit)
 	for answer: KeptAnswer in _answers:
 		answer.start(base)

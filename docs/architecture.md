@@ -17,7 +17,7 @@
 | `part/`                               | What all parts beside the base share                    | `shared`, `time`, `connection`, `base`       |
 | `daily_reward/`                       | The reward for every day in a row, a part               | `shared`, `time`, `pack`, `part`             |
 | `quest/`                              | What to do next and its rewards, a part                 | `shared`, `time`, `pack`, `part`, `order`    |
-| `march/`                              | The rules of a march, and the marches of the base       | `shared`, `base`, `order`, `pack`, `part`    |
+| `march/`                              | The rules of a march, and the marches of the base       | `shared`, `base`, `order`, `pack`, `part`, `vip` |
 | `formation/`                          | The rules for saving a line-up, who defends the base, and the formations of the base | `shared`, `connection`, `base`, `order`, `pack`, `part`, `march` |
 | `map/`                                | The map around the base, a part                         | `pack`, `part`, and all that `part` uses     |
 | `vip/`                                | The VIP level and what it gives every day, a part       | `shared`, `time`, `pack`, `part`             |
@@ -38,7 +38,8 @@
 
 - **A question** is worked out when it is asked: from the last base the server sent, and the time on the server now. Nothing runs in between, which saves battery. `base_state.gd` never changes; a newer answer makes a new one.
 - **An order** goes from the client to `base_keeper.gd`, which hands it to `courier.gd`. That sends it until it is decided. The answer is the new base.
-- **News** starts with an alarm. `base_keeper.gd` sets one for the next moment something happens by itself: a job or a perk ends, a march arrives or comes home, a store fills up, a resource runs out, a day ends at which the server pays for quests, or an event is gone in which a reward was left. Then it tells the game and reads the base again. How a march went is only in that new base, so `march_moves.gd` compares it with the last one, and the game hears of a march when that is in. A march stays in the base after it came home, so what counts is how far it had got.
+- **News** starts with an alarm. `base_keeper.gd` sets one for the next moment something happens by itself: a job or a perk ends, a march arrives, leaves its node or comes home, a store fills up, a resource runs out, a day ends at which the server pays for quests, or an event is gone in which a reward was left. Then it tells the game and reads the base again. How a march went is only in that new base, so `march_moves.gd` compares it with the last one, and the game hears of a march when that is in. A march stays in the base after it came home, so what counts is how far it had got.
+- **A march to a node** has three moments, and only the first is known when it leaves. The base says until when it gathers once it is there, so the client doesn't take it for one that gathers, or that comes home, before that answer. From then on it can leave sooner, but not later.
 - **A part** is a subject of its own beside the base, such as the daily reward. It answers from what the server last said about it, and `part/kept_answer.gd` keeps that true: a question makes it read again when it may be old. Nothing runs while nobody asks. VIP is the exception, see below.
 - **The map** is a part that keeps many answers, one for every piece of the map that was asked for lately. `map_pieces.gd` reads one piece at a time and picks the next when it is in, from what the last questions were about. So a moving camera leaves no queue behind, and an order waits for one read at most. `map_bases.gd` settles what two pieces say about the same base: the one that was read last is right.
 
@@ -60,6 +61,7 @@ These choices carry the rest, and each is easy to undo by accident:
 - **A sleep shows when the phone's clock runs ahead of its ticks,** because ticks stop while it sleeps. Long waits are cut into pieces of 5 seconds to notice it. A changed clock looks the same; then the base is read once too often, and that is all.
 - **The number of queues follows the perks.** The server's number is for the moment of its answer. `order/queue_limits.gd` takes off what a perk granted that has ended since, because `base/` doesn't know the pack.
 - **What was opened comes with the base.** The answer to `use_item()` is the base with `opened` beside it, so there is no second read, and a base that is up to date when the result comes. `base_keeper.gd` hands the whole answer on, and `item/four_x_opening.gd` reads the rest. The server keeps it with the key of the order, so a lost answer loses nothing.
+- **What a march has gathered is worked out from what the base had when the client first heard of it.** The server fixes the load and the speed of a march when it leaves, and tells neither. So `four_x_marches.gd` keeps them for every march, and waits with that while the VIP level is being read. `march/gathering.gd` holds them against the time that the server gives: a march that seems to be full too soon left with less.
 - **The tables of random rewards are the server's.** `pack/` only knows which one an item rolls on. `fake/fake_drops.gd` reads them itself, from the folder that the fake server gets.
 - **The counts towards a guarantee are read after an opening.** Its answer doesn't have them, and many rolls at once don't say in which order they came. So `use_item()` waits for `drop/guarantees.gd` before it gives its result, but only once a game has asked for a count. A game asks for one only when a table has a guarantee.
 - **That a table hides its chances is an answer.** `to_refused_state` of `part/kept_answer.gd` makes a state of such a refusal, so that it holds as long as any other. After every other refusal the part keeps what it knows and tries again.
@@ -151,7 +153,7 @@ Most answers are under the base. One that isn't gives its whole address, startin
 
 A part whose answers go together with the base, such as the store, whose prices are paid from it, gets the base of this moment from `find_base()` and the time from `now_ms()`.
 
-A part whose answers depend on what the player does, such as the progress of quests, sets `follows_base` on its keeper. It is old then after every order, also one of another part, after every job that ends, and after every arrival and return of a march. `base_keeper.gd` is the one place that knows all of these, and its signal `moved_on` says so. It says so again 5 seconds and a minute after the last of these, because another server may be a little behind and not count it before then.
+A part whose answers depend on what the player does, such as the progress of quests, sets `follows_base` on its keeper. It is old then after every order, also one of another part, after every job that ends, and after everything that a march does. `base_keeper.gd` is the one place that knows all of these, and its signal `moved_on` says so. It says so again 5 seconds and a minute after the last of these, because another server may be a little behind and not count it before then.
 
 The inbox has all of these reasons, and two more: the moment at which the server pays for quests or an event, and a minute, because nothing tells what others do. Both follow from the time of the answer, so they are in the `old_from_ms` of its state.
 
@@ -159,6 +161,6 @@ When anything else makes a part old, whoever knows it calls `outdate()` on the p
 
 A part that keeps no answer because the base says it all, such as the marches and the formations, sets `shows_base` on its keeper. Then it is known as soon as the player is in, and the news of the base is its own. It asks `find_base()`, and gives its orders with `give_order_on_base()`.
 
-A part can keep an answer that something in the base makes old, but not all of its answers. The map does that for the piece a march of the player has reached: it looks at the marches when somebody asks, and once the server says that one has arrived, it calls `outdate()` on that one answer.
+A part can keep an answer that something in the base makes old, but not all of its answers. The map does that for the piece where a march of the player arrived or left its node: it looks at the marches when somebody asks, and once the server says so, it calls `outdate()` on that one answer.
 
 An order reads all answers of its part again. One that no order changes sets `follows_orders` to false, like the profiles of those who ask to join an alliance. For an order of another part, `outdate_for_order()` leaves the same ones alone. Something to show once, such as an alliance by its id, isn't kept: `look_up()` on the keeper asks for it and gives the answer.

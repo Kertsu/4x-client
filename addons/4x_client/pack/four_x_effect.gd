@@ -5,6 +5,10 @@ extends RefCounted
 
 const JsonRecord := preload("../shared/json_record.gd")
 
+## The types that a rule of the client needs.
+const LOAD := "load"
+const GATHER_SPEED := "gatherSpeed"
+
 ## What it changes, by the engine's name, such as [code]load[/code], [code]gatherSpeed[/code] or
 ## [code]hospitalCapacity[/code]. It can be one that this version of the add-on doesn't know.
 var type: String:
@@ -32,8 +36,8 @@ func _init(entry: JsonRecord) -> void:
 	_resource_id = entry.text("resource", "")
 
 
-## Those of an entry in the pack, such as a role. No rule of the client needs one, so each is kept
-## with what can be read of it, and only left out when it has no name.
+## Those of an entry in the pack, such as a role. Each is kept with what can be read of it, and only
+## left out when it has no name.
 static func all_of(entry: JsonRecord) -> Array[FourXEffect]:
 	var effects: Array[FourXEffect] = []
 	for listed: JsonRecord in entry.records("effects", []):
@@ -41,3 +45,13 @@ static func all_of(entry: JsonRecord) -> Array[FourXEffect]:
 		if effect.type:
 			effects.append(effect)
 	return effects
+
+
+## What those of one type in `effects` come to, in percent. One for a single resource only counts
+## for that.
+static func total(effects: Array[FourXEffect], of_type: String, for_resource: String = "") -> float:
+	var percent_in_all := 0.0
+	for effect: FourXEffect in effects:
+		if effect.type == of_type and effect.resource_id in ["", for_resource]:
+			percent_in_all += effect.percent
+	return percent_in_all

@@ -10,6 +10,8 @@ const OUTCOMES_BY_WINNER := {
 
 ## One of the outcomes of a [FourXMarch].
 var outcome := ""
+## What it took from a node, by the id of the resource. Empty when that is nothing.
+var gathered: Dictionary[String, int] = {}
 ## The units that fell, by their id: those of the march, and those it fought.
 var losses: Dictionary[String, int] = {}
 var enemy_losses: Dictionary[String, int] = {}
@@ -20,6 +22,8 @@ static func of(entry: JsonRecord) -> MarchResult:
 	# Only a fight has a winner.
 	if not entry.has("winner"):
 		result.outcome = entry.text("outcome")
+		result.gathered = entry.whole_numbers("gathered", {})
+		result.losses = _fallen(entry.whole_numbers("losses", {}))
 		return result
 
 	result.outcome = OUTCOMES_BY_WINNER.get(entry.text("winner"), "")

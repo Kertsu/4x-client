@@ -8,6 +8,8 @@ extends RefCounted
 
 ## The level went up since the last answer. It comes after the news that there is a newer one.
 signal level_reached(level: int)
+## The server has said where the player stands, also when nothing about it is new.
+signal answered
 
 const KeptAnswer := preload("../part/kept_answer.gd")
 const Pack := preload("../pack/pack.gd")
@@ -38,6 +40,12 @@ func _init(keeper: PartKeeper, pack: Pack) -> void:
 ## Null until the server has said it, and for a game without VIP.
 func find_status() -> VipStatus:
 	return _kept.ask() if _kept else null
+
+
+## Whether nothing about the level is left to read, also after an order that can have raised it.
+## True for a game without VIP.
+func is_up_to_date() -> bool:
+	return not _kept or (find_status() != null and not _kept.is_outdated())
 
 
 ## 0 as long as nobody knows it.
@@ -89,6 +97,7 @@ func _compare_levels() -> void:
 
 	var level_before := _last_level
 	_last_level = status.level
+	answered.emit()
 	if level_before != UNKNOWN_LEVEL and status.level > level_before:
 		level_reached.emit(status.level)
 

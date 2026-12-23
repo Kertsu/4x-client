@@ -9,12 +9,14 @@ const FakeBase := preload("fake_base.gd")
 const FakeEvents := preload("fake_events.gd")
 const FakeFormations := preload("fake_formations.gd")
 const FakeMarch := preload("fake_march.gd")
+const FakeNodes := preload("fake_nodes.gd")
 const FakeQuests := preload("fake_quests.gd")
 const FakeReports := preload("fake_reports.gd")
 const FakeSpawns := preload("fake_spawns.gd")
 const FakeStore := preload("fake_store.gd")
 const FakeStreak := preload("fake_streak.gd")
 const GamePeriod := preload("../time/game_period.gd")
+const Gathering := preload("../march/gathering.gd")
 const Grants := preload("../pack/grants.gd")
 const Hospital := preload("hospital.gd")
 const IsoTime := preload("../shared/iso_time.gd")
@@ -72,8 +74,9 @@ var reports := FakeReports.new()
 var drop_misses: Dictionary[String, int] = {}
 
 var _pack: Pack
-## The armies on the map it stands on. Null before it is founded.
+## The armies and the places to gather from on the map it stands on. Null before it is founded.
 var _spawns: FakeSpawns
+var _nodes: FakeNodes
 ## The same for every base of the server.
 var _timed_events: FakeEvents
 ## When everything above was like this.
@@ -110,10 +113,11 @@ static func prepared(pack: Pack, events: FakeEvents) -> FakeBase:
 ## This base at its place on the map, with its time starting at `now_ms`. Jobs that were prepared
 ## and are over by then have ended.
 func founded_at(
-	now_ms: int, on_world_id: String, at_tile: Vector2i, spawns: FakeSpawns
+	now_ms: int, on_world_id: String, at_tile: Vector2i, spawns: FakeSpawns, nodes: FakeNodes
 ) -> FakeBase:
 	var base := _copy()
 	base._spawns = spawns
+	base._nodes = nodes
 	base.world_id = on_world_id
 	base.tile = at_tile
 	base._as_of_ms = now_ms
@@ -126,6 +130,7 @@ func settled_to(now_ms: int) -> FakeBase:
 	var settled := _copy()
 	if _spawns:
 		_spawns.settle_to(now_ms)
+		_nodes.settle_to(now_ms)
 
 	for event: Event in settled._events_until(now_ms):
 		settled._go_on_until(event.at_ms)
@@ -147,6 +152,10 @@ func _events_until(now_ms: int) -> Array[Event]:
 	for job: FourXJob in jobs:
 		events.append(Event.new(job.ends_ms, _finish.bind(job)))
 	for march: FakeMarch in marches:
+		if march.is_gathering(now_ms):
+			_nodes.tell(march)
+			if not march.outcome:
+				continue
 		if not march.outcome:
 			events.append(Event.new(march.arrives_ms, _arrive.bind(march)))
 		if not march.is_home:
@@ -220,15 +229,24 @@ func send(march: FakeMarch, seconds: int) -> void:
 	for old: FakeMarch in at_home.slice(0, maxi(0, at_home.size() - MOST_HOME + 1)):
 		marches.erase(old)
 	marches.append(march)
-	_spawns.expect(march)
+	if march.node:
+		march.gathering = Gathering.of(_pack, march.node, march.army, _effects())
+		_nodes.expect(march, id)
+	else:
+		_spawns.expect(march)
 
 
-## Lets a march that hasn't arrived turn around.
+## Lets a march turn around that hasn't arrived, or that gathers.
 func recall(march: FakeMarch) -> void:
+	if march.is_gathering(_as_of_ms):
+		_nodes.call_back(march, _as_of_ms)
+		return
+
 	march.outcome = FakeMarch.RECALLED
 	march.arrives_ms = _as_of_ms
 	march.returns_ms = _as_of_ms + (_as_of_ms - march.started_ms)
 	_spawns.forget(march.id)
+	_nodes.forget(march.id)
 	if march.returns_ms == _as_of_ms:
 		_bring_home(march)
 
@@ -499,6 +517,7 @@ func _copy() -> FakeBase:
 		copy.marches.append(march.copy())
 	copy.formations = formations.copy()
 	copy._spawns = _spawns
+	copy._nodes = _nodes
 	copy.vip_points = vip_points
 	copy.vip_claimed_ms = vip_claimed_ms
 	copy.streak = streak
@@ -587,9 +606,19 @@ func _bring_home(march: FakeMarch) -> void:
 		won = hostile.reward.items
 		for item_id: String in won:
 			items[item_id] = items.get(item_id, 0) + won[item_id]
+	elif march.gathered > 0:
+		added = credit(march.haul(), 1)
 
 	var kind := "march.%s" % march.outcome
 	reports.file(march.id, kind, march.returns_ms, march.to_report(added, won, admitted))
+	# All that it brought, also what the stores had no room for.
+	if march.gathered > 0:
+		var details := {
+			"resourceId": march.node.resource_id,
+			"amount": march.gathered,
+			"nodeLevel": march.node.level,
+		}
+		note(Fact.new("resource.gathered", march.returns_ms, details))
 
 
 ## Gives those of `losses` who are only wounded.

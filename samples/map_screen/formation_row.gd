@@ -33,11 +33,11 @@ func _init(client: FourXClient, slot: int) -> void:
 	add_child(buttons)
 
 
-## `spawn_id` is the hostile army to send it to, or empty.
-func redraw(spawn_id: String) -> void:
+## `has_target` is whether there is something to send it to.
+func redraw(has_target: bool) -> void:
 	var army := _client.formations.find(_slot)
 	var at_home := _client.formations.units_at_home_for(_slot)
 	var line_up := "%s, at home %s" % [army, at_home] if army else "nothing saved"
 	_text.text = "Formation %d: %s" % [_slot + 1, line_up]
 	_guard.set_pressed_no_signal(_client.formations.is_defending(_slot))
-	_send.disabled = army.is_empty() or spawn_id.is_empty()
+	_send.disabled = army.is_empty() or not has_target

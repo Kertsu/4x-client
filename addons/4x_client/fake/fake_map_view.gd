@@ -4,6 +4,7 @@ extends RefCounted
 
 const Answer := preload("../connection/answer.gd")
 const FakeMap := preload("fake_map.gd")
+const FakeNodes := preload("fake_nodes.gd")
 const FakeProfiles := preload("fake_profiles.gd")
 const FakeSpawns := preload("fake_spawns.gd")
 const IsoTime := preload("../shared/iso_time.gd")
@@ -22,25 +23,19 @@ const AREA_FIELDS: Dictionary[String, int] = {"x": 0, "y": 0, "width": 1, "heigh
 var _pack: Pack
 var _map: FakeMap
 var _spawns: FakeSpawns
+var _nodes: FakeNodes
 var _profiles: FakeProfiles
 ## The tile where each base starts, by its id.
 var _bases: Dictionary[String, Vector2i] = {}
-var _nodes: Dictionary[String, NodeStatus] = {}
 
 
-## A node that isn't full.
-class NodeStatus:
-	extends RefCounted
-	var left := 0.0
-	var occupied_by := ""
-	## When it is full again, or 0 while something is left.
-	var full_ms := 0
-
-
-func _init(pack: Pack, map: FakeMap, spawns: FakeSpawns, profiles: FakeProfiles) -> void:
+func _init(
+	pack: Pack, map: FakeMap, spawns: FakeSpawns, nodes: FakeNodes, profiles: FakeProfiles
+) -> void:
 	_pack = pack
 	_map = map
 	_spawns = spawns
+	_nodes = nodes
 	_profiles = profiles
 
 
@@ -54,19 +49,14 @@ func beat_spawn(spawn_id: String, back_ms: int, now_ms: int) -> void:
 		_spawns.beat(spawn_id, back_ms)
 
 
-func set_node(node_id: String, left: float, occupied_by: String) -> void:
-	var status := NodeStatus.new()
-	status.left = left
-	status.occupied_by = occupied_by
+func set_node(node_id: String, left: float, occupied_by: String, now_ms: int) -> void:
 	if _knows(node_id, _pack.map.nodes):
-		_nodes[node_id] = status
+		_nodes.set_left(node_id, left, occupied_by, now_ms)
 
 
-func empty_node(node_id: String, full_ms: int) -> void:
-	var status := NodeStatus.new()
-	status.full_ms = full_ms
+func empty_node(node_id: String, full_ms: int, now_ms: int) -> void:
 	if _knows(node_id, _pack.map.nodes):
-		_nodes[node_id] = status
+		_nodes.empty(node_id, full_ms, now_ms)
 
 
 ## The engine's answer to `query`, what comes after the `?` of `/map`, with the fields this client
@@ -98,6 +88,7 @@ func answer(query: String, now_ms: int) -> Answer:
 		return _refuse(NOT_FOUND, "UNKNOWN_WORLD")
 
 	_spawns.settle_to(now_ms)
+	_nodes.settle_to(now_ms)
 	return Answer.of(FOUND, JsonText.of(_to_view(area, now_ms)))
 
 
@@ -127,7 +118,7 @@ func _to_view(area: Rect2i, now_ms: int) -> Dictionary:
 		"baseSize": _pack.map.base_size,
 		"bases": bases.map(_base_to_view),
 		"spawns": spawns.map(_spawn_to_view.bind(now_ms)),
-		"nodes": nodes.map(_node_to_view.bind(now_ms)),
+		"nodes": nodes.map(_node_to_view),
 	}
 
 
@@ -153,22 +144,17 @@ func _spawn_to_view(spawn: SpawnDefinition, now_ms: int) -> Dictionary:
 	}
 
 
-func _node_to_view(node: NodeDefinition, now_ms: int) -> Dictionary:
-	var view := {
+func _node_to_view(node: NodeDefinition) -> Dictionary:
+	var state := _nodes.find(node.id)
+	return {
 		"id": node.id,
 		"resource": node.resource_id,
 		"x": node.tile.x,
 		"y": node.tile.y,
-		"left": node.amount,
-		"occupiedBy": null,
-		"respawnsAt": null,
+		"left": state.left,
+		"occupiedBy": _or_null(state.occupied_by()),
+		"respawnsAt": _moment_after(0, state.full_ms),
 	}
-	var status: NodeStatus = _nodes.get(node.id)
-	if status and (status.full_ms == 0 or now_ms < status.full_ms):
-		view["left"] = status.left
-		view["occupiedBy"] = _or_null(status.occupied_by)
-		view["respawnsAt"] = _moment_after(now_ms, status.full_ms)
-	return view
 
 
 ## The engine has null for what isn't there.

@@ -69,7 +69,7 @@ func _map_of(width: int, height: int, points: Dictionary = {}) -> FakeMap:
 ## A spawn or a node, with everything either of them needs.
 func _point(id: String, x: int, y: int) -> Dictionary:
 	var spawn := {"encounterId": "wolves", "level": 1, "respawnSeconds": 60}
-	return {"id": id, "x": x, "y": y, "resource": "a", "amount": 1}.merged(spawn)
+	return {"id": id, "x": x, "y": y, "resource": "a", "amount": 1, "ratePerHour": 1}.merged(spawn)
 
 
 func _distinct(tiles: Array[Vector2i]) -> int:

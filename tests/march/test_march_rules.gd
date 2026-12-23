@@ -54,6 +54,20 @@ func test_an_unknown_place_has_nothing_else_to_say() -> void:
 	assert_eq(_reasons("nowhere", {"dragon": 1}), ["UNKNOWN_SPAWN"])
 
 
+func test_a_node_asks_for_the_same_but_has_no_rally() -> void:
+	view["marchLimit"] = 0
+	view["marchSize"] = 3
+	var found: Array[String] = []
+	var base := BaseViews.state(view)
+	for entry: FourXMissing in MarchRules.missing_for_node(
+		pack, base, "meadow", {"guard": 11}, NOW_MS
+	):
+		found.append(entry.reason)
+	assert_eq(found, ["MARCH_LIMIT_REACHED", "MARCH_SIZE_EXCEEDED", "INSUFFICIENT_UNITS"])
+	var unknown := MarchRules.missing_for_node(pack, base, "den", {"dragon": 1}, NOW_MS)
+	assert_eq([unknown.size(), unknown[0].reason, unknown[0].id], [1, "UNKNOWN_NODE", "den"])
+
+
 func test_a_limit_of_no_units_is_a_limit() -> void:
 	view["marchSize"] = 0
 	assert_eq(_reasons("den", {"guard": 1}), ["MARCH_SIZE_EXCEEDED"])
