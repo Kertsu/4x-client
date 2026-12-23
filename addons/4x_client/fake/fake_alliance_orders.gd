@@ -1,0 +1,116 @@
+extends RefCounted
+## What players order about alliances on the fake server. It reads the requests, keeps the engine's
+## answers and refuses, and the rules are in `fake_alliances.gd`.
+
+const Answer := preload("../connection/answer.gd")
+const FakeAlliances := preload("fake_alliances.gd")
+const FakePlayer := preload("fake_player.gd")
+const Request := preload("../connection/request.gd")
+
+const BAD_REQUEST := 400
+const NOT_FOUND := 404
+const CONFLICT := 409
+
+var _alliances: FakeAlliances
+## By method and path under the base. An order that runs keeps its answer for its key. Otherwise it
+## gives the code it is refused with:
+## `func(player: FakePlayer, request: Request, now_ms: int) -> String`.
+var _orders: Dictionary[String, Callable] = {
+	"POST alliance": _found,
+	"POST alliance/leave": _leave,
+	"POST alliance/request": _ask,
+	"DELETE alliance/request": _take_back,
+	"POST alliance/approve": _decide.bind(true),
+	"POST alliance/reject": _decide.bind(false),
+}
+
+
+func _init(alliances: FakeAlliances) -> void:
+	_alliances = alliances
+
+
+## Whether `request` is one of these orders. `steps` is its path under the base.
+func has(request: Request, steps: PackedStringArray) -> bool:
+	return _name_of(request, steps) in _orders
+
+
+## Null when it has run, with the engine's answer in the results of `player`.
+func take(player: FakePlayer, request: Request, steps: PackedStringArray, now_ms: int) -> Answer:
+	var problem: String = _orders[_name_of(request, steps)].call(player, request, now_ms)
+	return refuse(problem) if problem else null
+
+
+## Says no with the code `problem`.
+static func refuse(problem: String) -> Answer:
+	var status := BAD_REQUEST
+	if problem in ["UNKNOWN_ALLIANCE", "UNKNOWN_REQUEST"]:
+		status = NOT_FOUND
+	elif (
+		problem
+		in [
+			"ALREADY_IN_ALLIANCE",
+			"NOT_IN_ALLIANCE",
+			"ALLIANCE_COOLDOWN",
+			"ALLIANCE_FULL",
+			"NOT_PERMITTED",
+			"NAME_TAKEN",
+			"TAG_TAKEN",
+		]
+	):
+		status = CONFLICT
+	var refusal := {"error": problem, "message": "refused for the alliance"}
+	return Answer.of(status, JSON.stringify(refusal))
+
+
+func _name_of(request: Request, steps: PackedStringArray) -> String:
+	return "%s %s" % [request.method, "/".join(steps)]
+
+
+func _found(player: FakePlayer, request: Request, now_ms: int) -> String:
+	var body: Dictionary = request.body
+	var alliance_name: String = body.name
+	var tag: String = body.get("tag", "")
+	var problem := _alliances.problem(player.base.id, alliance_name, tag, now_ms)
+	if problem:
+		return problem
+
+	var alliance := _alliances.found(player.base.id, alliance_name, tag, now_ms)
+	player.results[request.key] = _alliances.alliance_to_view(alliance)
+	return ""
+
+
+func _leave(player: FakePlayer, request: Request, now_ms: int) -> String:
+	if not _alliances.find_of(player.base.id):
+		return "NOT_IN_ALLIANCE"
+
+	_alliances.leave(player.base.id, now_ms)
+	player.results[request.key] = _alliances.to_view(player.base.id)
+	return ""
+
+
+func _ask(player: FakePlayer, request: Request, now_ms: int) -> String:
+	var alliance_id: String = request.body.allianceId
+	var problem := _alliances.problem_with_asking(player.base.id, alliance_id, now_ms)
+	if problem:
+		return problem
+
+	player.results[request.key] = _alliances.ask(player.base.id, alliance_id, now_ms)
+	return ""
+
+
+func _take_back(player: FakePlayer, request: Request, _now_ms: int) -> String:
+	if not _alliances.take_back(player.base.id):
+		return "UNKNOWN_REQUEST"
+
+	player.results[request.key] = _alliances.to_view(player.base.id)
+	return ""
+
+
+func _decide(player: FakePlayer, request: Request, now_ms: int, is_approved: bool) -> String:
+	var asking_id: String = request.body.baseId
+	var problem := _alliances.problem_with_deciding(player.base.id, asking_id, is_approved)
+	if problem:
+		return problem
+
+	player.results[request.key] = _alliances.decide(player.base.id, asking_id, is_approved, now_ms)
+	return ""
