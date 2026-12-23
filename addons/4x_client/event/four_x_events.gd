@@ -28,7 +28,10 @@ func _init(keeper: PartKeeper) -> void:
 ## can be one that the game has no words for yet.
 func all() -> Array[FourXEvent]:
 	var list: EventList = _kept.ask()
-	return list.events_at(_keeper.find_base(), _keeper.now_ms()) if list else []
+	if not list:
+		return []
+
+	return list.events_at(_keeper.find_base(), _keeper.now_ms())
 
 
 ## Seconds until [param event] begins, ends or is gone, whichever comes next after the state it had
