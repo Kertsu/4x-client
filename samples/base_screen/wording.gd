@@ -64,13 +64,7 @@ static func effect(client: FourXClient, item: FourXItem, count: int, target: Fou
 			end = ", and ends %s with %s left" % [perk.item_id, time(client.time_left(perk))]
 		return "Gives %s for %s%s" % [grants(item.grants), time(item.seconds), end]
 
-	var parts: PackedStringArray = []
-	for resource_id: String in item.resources:
-		var amount := item.resources[resource_id] * count
-		var room := maxf(0.0, client.storage_of(resource_id) - client.amount_of(resource_id))
-		var lost := ", no room for %d" % ceili(amount - room) if amount > room else ""
-		parts.append("%d %s%s" % [amount, resource_id, lost])
-	return "Gives %s" % "; ".join(parts)
+	return "Gives %s" % "; ".join(_gains(client, item.resources, count))
 
 
 ## What a role or an item lets the base do more of, by the engine's names for it.
@@ -103,7 +97,8 @@ static func cost(price: FourXCost) -> String:
 		parts.append("%d %s" % [price.resources[resource_id], resource_id])
 	for item_id: String in price.items:
 		parts.append("%d × %s" % [price.items[item_id], item_id])
-	parts.append(time(price.seconds))
+	if price.seconds > 0:
+		parts.append(time(price.seconds))
 
 	return "Costs %s" % ", ".join(parts)
 
@@ -143,6 +138,31 @@ static func quest_step(step: FourXQuestStep) -> String:
 	return text
 
 
+static func offer_title(client: FourXClient, content: FourXOffer) -> String:
+	var parts: PackedStringArray = [content.id]
+	if content.limit != FourXOffer.UNLIMITED:
+		parts.append("%d of %d left" % [content.remaining, content.limit])
+	if content.reset != FourXOffer.NEVER:
+		parts.append("starts over in %s" % time(client.store.time_until(content.resets_ms)))
+	if client.store.time_until(content.begins_ms) > 0:
+		parts.append("begins in %s" % time(client.store.time_until(content.begins_ms)))
+	elif not content.is_on_sale:
+		parts.append("over")
+	elif not is_inf(client.store.time_until(content.ends_ms)):
+		parts.append("ends in %s" % time(client.store.time_until(content.ends_ms)))
+
+	return ", ".join(parts)
+
+
+## What an offer gives, and how much of that would be lost.
+static func offer_reward(client: FourXClient, content: FourXOffer) -> String:
+	var parts := _gains(client, content.reward.resources, 1)
+	for item_id: String in content.reward.items:
+		parts.append("%d × %s" % [content.reward.items[item_id], item_id])
+
+	return "Gives %s" % "; ".join(parts)
+
+
 static func missing(entries: Array[FourXMissing]) -> String:
 	var parts: PackedStringArray = []
 	for entry: FourXMissing in entries:
@@ -151,6 +171,13 @@ static func missing(entries: Array[FourXMissing]) -> String:
 				parts.append("%d more %s" % [entry.needed - entry.available, entry.id])
 			"PREREQUISITE_NOT_MET":
 				parts.append(_requirement(entry))
+			"OFFER_LOCKED":
+				var vip := "VIP level %d" % entry.needed
+				parts.append(vip if entry.any_of.is_empty() else _requirement(entry))
+			"OFFER_UNAVAILABLE":
+				parts.append("it isn't on sale")
+			"PURCHASE_LIMIT_REACHED":
+				parts.append("sold out")
 			"TRAINING_CAPACITY_EXCEEDED":
 				parts.append("at most %d at once" % entry.available)
 			"BAD_REQUEST":
@@ -183,6 +210,18 @@ static func time(seconds: float) -> String:
 		"%d:%02d:%02d"
 		% [minutes / MINUTES_PER_HOUR, minutes % MINUTES_PER_HOUR, whole % SECONDS_PER_MINUTE]
 	)
+
+
+## Amounts of resources, and what of each the stores have no room for.
+static func _gains(client: FourXClient, amounts: Dictionary, count: int) -> PackedStringArray:
+	var parts: PackedStringArray = []
+	for resource_id: String in amounts:
+		var each: float = amounts[resource_id]
+		var amount := each * count
+		var room := maxf(0.0, client.storage_of(resource_id) - client.amount_of(resource_id))
+		var lost := ", no room for %d" % ceili(amount - room) if amount > room else ""
+		parts.append("%d %s%s" % [amount, resource_id, lost])
+	return parts
 
 
 static func _requirement(entry: FourXMissing) -> String:

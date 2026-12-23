@@ -221,6 +221,15 @@ func test_the_first_resource_at_its_limit_counts() -> void:
 	assert_eq(base.next_limit_ms(), _after(100))
 
 
+func test_tells_a_resource_from_an_item() -> void:
+	var base := BaseViews.state(
+		{"resources": {"food": BaseViews.resource(0, 100, 0)}, "items": {"key": 1}}
+	)
+
+	assert_true(base.has_resource("food"))
+	assert_false(base.has_resource("key"))
+
+
 func test_what_it_has_never_heard_of_is_nothing() -> void:
 	var base := BaseViews.state({})
 

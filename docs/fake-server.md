@@ -25,6 +25,8 @@ Set it up before signing in, or change it while playing, with calls such as `Cli
 | The player's role                              | `set_role("mason")`, or `set_role("")` for none                               |
 | Days in a row, with today's reward waiting     | `set_streak(6)`                                                               |
 | A quest with something to claim                | `set_quest_points("daily-work", 0, 3)`, or `set_level()` for one about levels |
+| An offer that is sold out                      | `set_purchases("crate-deal", 3)`, until its limit starts over                 |
+| An offer that begins or ends soon              | `set_offer_times("weekend-deal", 5, 60)`: from in 5 seconds to in a minute    |
 | A job about to end                             | `add_build("hall", 5)`, `add_training("guard", 10, 5)`: they end in 5 seconds |
 | A perk about to end                            | `add_perk("second-builder", 5)`                                               |
 | Research about to end                          | `add_research("archery", 5)`                                                  |
@@ -49,14 +51,14 @@ Every client that signs in is a player with a base, a session and orders of thei
 
 A map with one base on it looks empty. `add_player()` fills it without a second client: it puts a base on the map that only stands there, and gives its id. Use it to see a map with neighbours, a name, a tag. For a player who builds and trains, connect a second client. Without a tile, the base gets a free place like any new one: at the edge of the map first, and inside when that is full. Without a name, it is called `Base-` and the start of its id. When there is no free place, or no base can stand at the tile, you get an error in the log and an empty id. A new player who signs in then gets `MAP_FULL`.
 
-The calls that change a base, an order or a session, such as `set_amount()`, `add_research()`, `set_streak()` and `end_session()`, act on **the player who signed in last**. Before anybody has signed in, they act on the next new player. A client that goes on with a session it still has, such as after a restart in a test, doesn't sign in anew, so it changes nothing about that. The rest is the same for everybody, because it is one server: the map, `is_reachable`, `is_busy`, `answer_delay_seconds`, `lose_next_answer()` and `skip()`.
+The calls that change a base, an order or a session, such as `set_amount()`, `add_research()`, `set_streak()` and `end_session()`, act on **the player who signed in last**. Before anybody has signed in, they act on the next new player. A client that goes on with a session it still has, such as after a restart in a test, doesn't sign in anew, so it changes nothing about that. The rest is the same for everybody, because it is one server: the map, the offers and their times, `is_reachable`, `is_busy`, `answer_delay_seconds`, `lose_next_answer()` and `skip()`.
 
 After `sign_out()` and `sign_in()` a client is a new player, and the calls act on that one.
 
 ## How far it goes
 
-It decides by the engine's rules and answers with the engine's codes, for everything the client can do so far: signing in as a guest, production, storage, upgrades, training, research, roles, the daily reward, quests, the map, and the items the client can use. [Tests](development.md#the-fake-server-and-the-real-engine) hold its answers to those of the real engine.
+It decides by the engine's rules and answers with the engine's codes, for everything the client can do so far: signing in as a guest, production, storage, upgrades, training, research, roles, the daily reward, quests, the map, the store, and the items the client can use. [Tests](development.md#the-fake-server-and-the-real-engine) hold its answers to those of the real engine.
 
-Quests count what the client can do: builds, training, research, items, daily rewards and claims of quests. A step that counts anything else, such as a march or a VIP level, stays where it is.
+Quests count what the client can do: builds, training, research, items, purchases, daily rewards and claims of quests. A step that counts anything else, such as a march or a VIP level, stays where it is.
 
-It doesn't have what the client can't show or change yet, such as VIP levels and points, what research, roles and perks give besides the number of queues, or troops on the map: nobody gathers there or fights unless you say so with the calls above. A pack that has them still loads.
+It doesn't have what the client can't show or change yet, such as VIP levels and points, what research, roles and perks give besides the number of queues, or troops on the map: nobody gathers there or fights unless you say so with the calls above. A pack that has them still loads. An offer that asks for a VIP level stays locked.

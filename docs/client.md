@@ -272,6 +272,43 @@ Client.map.is_known(area)         # false until all of the area was read once
 
 `is_known()` without an area is about `home()`, so a loading screen can ask it like any other part.
 
+## The store
+
+The store is a part too. It sells the offers of the server's pack for resources and items:
+
+```gdscript
+Client.store.changed.connect(redraw)
+
+for offer in Client.store.offers():     # also what can't be bought now, in the pack's order
+	add_title(NAMES[offer.id])            # what it is called is yours
+	add_price(offer.cost, offer.reward)
+	if offer.limit != FourXOffer.UNLIMITED:
+		add_stock(offer.remaining, offer.limit)
+	if offer.reset != FourXOffer.NEVER:
+		add_countdown(Client.store.time_until(offer.resets_ms))
+	for missing in Client.store.missing_for(offer.id):
+		show_missing(missing)               # everything at once, the server's reason first
+
+var result := await Client.store.buy("crate-deal")
+```
+
+- **Times.** An offer has three moments: `begins_ms`, `ends_ms` and `resets_ms`, when its limit starts over. `time_until()` gives the seconds until each: 0 when it is over, `INF` when it never comes. `is_on_sale` says whether now is between the first two. Everything changes at its moment for a screen that keeps asking, also without a connection.
+- **Locked offers.** `locked_by` has the levels that are missing to open an offer, by what the base has now. A level that was just reached opens it at once. An entry without `any_of` asks for the VIP level `needed`. The client can't show the player's own yet, so there it goes by the last word of the server. While a level is missing too, the server doesn't say which of the two it is, so the player may have that VIP level already.
+- **One tap, one purchase.** While a purchase is under way, another `buy()` of the same offer buys nothing more and gives the same result. A call after the result is another purchase, and on a fast connection that can be a tenth of a second later. So keep the button off for a moment longer. To buy several, wait for each. After `NO_ANSWER` the purchase may have run, like any order. The store and the base show it once the connection is back, so let the player look before they try again.
+- **Refused at the last moment.** Right after an offer began, its limit started over or a level opened it, a server whose clock is a little behind can still refuse with `OFFER_UNAVAILABLE`, `PURCHASE_LIMIT_REACHED` or `OFFER_LOCKED`. Nothing is spent. The offer shows as closed again and opens a moment later.
+- **After an update** the server can sell something that the game has no name for yet, or at another price. The game's own `store.json` plays no part in it. `offers()` has the prices of the last read, and a screen that keeps asking reads again after 5 minutes at the latest. Until then a purchase costs what the server says now, because an order can't name the price the player saw.
+- **Only read what you get.** The part answers from the same offers, so work on a copy of `locked_by` or `reward`.
+
+The base gets only what its storage has room for, and the rest of the reward is lost. So warn the player before they buy:
+
+```gdscript
+var gain: int = offer.reward.resources.get("food", 0)
+var room := maxf(0.0, Client.storage_of("food") - Client.amount_of("food"))
+var lost := maxf(0.0, gain - room)
+```
+
+The answer to a purchase doesn't say what it really gave. The server files a report about it, and the client has no reports yet. So after one, show what was bought and what the base has now, such as "Harvest deal bought" and the new amount of food. Don't count `reward` up as a gain, and don't take the difference of two amounts for it: production and the price are in that too.
+
 ## What it doesn't do yet
 
 - Everything else the engine has: marches and so on. An order the client doesn't know can't be given through it.
@@ -280,7 +317,10 @@ Client.map.is_known(area)         # false until all of the area was read once
 - Items other than crates of resources, speed-ups and perks. See [above](#use-items).
 - What research, roles and perks improve in fights, on marches and in an alliance. The server counts it, but the client doesn't show it. `grants` has the number for some of it, such as `marches`, and nothing for the rest: a role or perk that only makes units stronger, or lets allies help more, can be chosen or used, and its `grants` are empty.
 - Tell what the server paid for quests by itself. It files a report about it, and the client has no reports yet.
+- Tell what a purchase really gave. That is in a report too.
 - VIP points in a daily reward. The base gets them, but the client doesn't tell.
+- The player's VIP level. An offer that asks for one says that it is locked until the server says otherwise.
+- Buy with real money.
 - Keep the player's secret safe enough for a released game, or take the player along to a new phone. See [installing](installing.md#in-the-game).
 - Debt after a refunded purchase. The server pays it from what comes in, so until it is paid the client counts up too early. The next read of the base puts that right.
 - A perk that was used again or replaced by an order that ended with `NO_ANSWER` or `SERVER_BUSY`. Until the base is read again, the client goes by the old perk, and tells its end when that comes first. It also tells it when the new one is over by the time of that read.

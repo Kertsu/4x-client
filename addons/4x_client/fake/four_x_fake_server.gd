@@ -22,6 +22,7 @@ const FakeMap := preload("fake_map.gd")
 const FakeMapView := preload("fake_map_view.gd")
 const FakePlayer := preload("fake_player.gd")
 const FakeSessions := preload("fake_sessions.gd")
+const FakeStore := preload("fake_store.gd")
 const FakeStreak := preload("fake_streak.gd")
 const GameDay := preload("../time/game_day.gd")
 const ItemRules := preload("../item/item_rules.gd")
@@ -39,6 +40,7 @@ const MS_PER_SECOND := 1000
 const CREATED := 201
 const FOUND := 200
 const BAD_REQUEST := 400
+const FORBIDDEN := 403
 const NOT_FOUND := 404
 const CONFLICT := 409
 
@@ -64,6 +66,7 @@ var is_busy := false:
 var answer_delay_seconds := 0.0
 
 var _pack: Pack
+var _store: FakeStore
 var _clock: Clock
 ## How far the server's time is ahead of the ticks of the clock.
 var _ahead_of_ticks_ms: int
@@ -82,7 +85,9 @@ var _is_next_answer_lost := false
 ## [param pack] is the pack to play with, the same one the client gets.
 func _init(pack: PackSource, clock: Clock = null) -> void:
 	_pack = Pack.new(pack)
-	for problem: String in _pack.problems:
+	var problems := _pack.problems.duplicate()
+	_store = FakeStore.new(_pack, pack, problems)
+	for problem: String in problems:
 		push_error("The fake server can't read the pack: %s" % problem)
 
 	_clock = clock if clock else SystemClock.new()
@@ -167,6 +172,20 @@ func set_streak(days: int) -> void:
 ## that asks for levels needs comes from [method set_level] and [method set_research].
 func set_quest_points(quest_id: String, step: int, points: int) -> void:
 	_change(func(base: FakeBase) -> void: base.quests.set_points(quest_id, step, points, _now_ms()))
+
+
+## Lets the player have bought an offer [param count] times, until its limit starts over.
+func set_purchases(offer_id: String, count: int) -> void:
+	_change(func(base: FakeBase) -> void: _store.set_purchases(base, offer_id, count, _now_ms()))
+
+
+## Puts an offer on sale in [param begins_in] seconds and ends it in [param ends_in] seconds,
+## whatever the pack says. It is one store, so this is for every player.
+func set_offer_times(offer_id: String, begins_in: float, ends_in: float = INF) -> void:
+	_store.set_times(
+		offer_id, _ms_in(begins_in), FakeStore.NEVER_MS if is_inf(ends_in) else _ms_in(ends_in)
+	)
+	doorbell_rang.emit()
 
 
 ## Lets an upgrade to the next level end in [param seconds], without asking what it costs or needs.
@@ -349,6 +368,8 @@ func _show_part(player: FakePlayer, steps: PackedStringArray) -> Answer:
 			# pieces from there on, which can show in the last digit.
 			player.base = base
 			return _give(base.quests.to_view(base, _now_ms()))
+		"store":
+			return _give(_store.to_view(base, _now_ms()))
 		_:
 			return _show(FOUND, base)
 
@@ -389,7 +410,7 @@ func _list_bases(player: FakePlayer) -> Answer:
 ## `steps` is the path under the base.
 func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray) -> Answer:
 	var order := steps[0]
-	var done := FOUND if order in ["items", "role"] else CREATED
+	var done := FOUND if order in ["items", "role", "store"] else CREATED
 	if request.key in player.results:
 		return _give(player.results[request.key])
 	if request.key in player.done_keys:
@@ -425,6 +446,8 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 			var step: int = body.step
 			var quest_id := steps[1].uri_decode()
 			refusal = _claim_quest(player, settled, quest_id, step, request.key)
+		"store":
+			refusal = _sell(settled, steps[1].uri_decode())
 		_:
 			refusal = _refuse(NOT_FOUND, "Not Found", "Route POST:%s not found" % request.path)
 	if refusal:
@@ -548,6 +571,18 @@ func _claim_quest(
 		return _refuse(status, problem, "refused for step %d of %s" % [step, quest_id])
 
 	player.results[key] = base.quests.claim(base, quest_id, step, _now_ms())
+	return null
+
+
+## Null when it was bought.
+func _sell(base: FakeBase, offer_id: String) -> Answer:
+	var problem := _store.problem(base, offer_id, _now_ms())
+	if problem:
+		var statuses := {"UNKNOWN_OFFER": BAD_REQUEST, "OFFER_LOCKED": FORBIDDEN}
+		var status: int = statuses.get(problem, CONFLICT)
+		return _refuse(status, problem, "refused for %s" % offer_id)
+
+	_store.sell(base, offer_id, _now_ms())
 	return null
 
 

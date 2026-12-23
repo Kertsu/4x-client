@@ -84,6 +84,19 @@ func moment_ms(field: String) -> int:
 	return 0
 
 
+## A moment as a content pack writes it, such as `2026-01-31T14:00:00+02:00`.
+func pack_moment_ms(field: String, if_missing: int) -> int:
+	if not has(field):
+		return if_missing
+
+	var value := text(field)
+	if IsoTime.is_valid_in_pack(value):
+		return IsoTime.pack_to_unix_ms(value)
+
+	_note(field, "a moment")
+	return if_missing
+
+
 func list(field: String, if_missing: Variant = null) -> Array:
 	var value: Variant = _read(field, if_missing)
 	if value is Array:

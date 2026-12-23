@@ -159,6 +159,35 @@ func test_shows_quests_and_claims_what_is_waiting() -> void:
 	assert_true(_is_on_screen("%Quests", "1 of 1 for 50 planks, claimed"))
 
 
+func test_sells_crates_until_the_limit_and_again_the_next_day() -> void:
+	await _until(func() -> bool: return _texts_in("%Store").contains("crate-deal, 3 of 3 left"))
+	assert_true(_is_on_screen("%Store", "Costs 2 gems. Gives 1 × food-crate"))
+	assert_true(_is_on_screen("%Store", "Missing: hall level 2"))
+
+	for left: int in [2, 1, 0]:
+		await _until(func() -> bool: return _can_press("%Store", "Buy"))
+		_press_shown("%Store", "Buy")
+		var title := "crate-deal, %d of 3 left" % left
+		await _until(func() -> bool: return _texts_in("%Store").contains(title))
+	await _until(func() -> bool: return _texts_in("%Items").contains("food-crate, 3 here"))
+	assert_true(_is_on_screen("%Store", "Missing: sold out"))
+
+	_press("Sleep 1 day")
+	await _until(func() -> bool: return _texts_in("%Store").contains("crate-deal, 3 of 3 left"))
+
+
+func test_shows_an_offer_that_begins_soon_and_what_there_is_no_room_for() -> void:
+	await _until(func() -> bool: return _texts_in("%Store").contains("harvest-deal"))
+	_press("Offer for 10 s")
+	await _until(func() -> bool: return _texts_in("%Store").contains("harvest-deal, begins in"))
+	assert_string_contains(_texts_in("%Store"), "Missing: it isn't on sale")
+
+	_press("Fill the stores")
+	await _until(func() -> bool: return _texts_in("%Store").contains("40 planks, no room for 40"))
+	_press("Sleep 1 hour")
+	await _until(func() -> bool: return _texts_in("%Store").contains("harvest-deal, over"))
+
+
 func test_lets_the_player_come_back_from_another_phone() -> void:
 	await _until(func() -> bool: return _text_of("%Status") == "Online")
 
@@ -241,6 +270,15 @@ func _press_in(part_name: String, row: int) -> void:
 	for button: Button in rows[row].find_children("*", "Button", true, false):
 		if button is not OptionButton:
 			button.pressed.emit()
+
+
+## Whether the first button in a part of the screen that says `text` isn't disabled.
+func _can_press(part_name: String, text: String) -> bool:
+	for button: Button in screen.get_node(part_name).find_children("*", "Button", true, false):
+		if button.text == text:
+			return not button.disabled
+
+	return false
 
 
 ## Presses the first button in a part of the screen that says `text` and can be seen.

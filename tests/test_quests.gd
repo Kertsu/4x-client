@@ -30,7 +30,7 @@ func test_knows_nothing_until_the_server_has_answered() -> void:
 
 	clock.advance(0)
 	assert_eq(news, ["quests"])
-	assert_eq(_ids(), ["drill", "settle-in", "onward", "homestead", "chest", "works"])
+	assert_eq(_ids(), ["drill", "settle-in", "onward", "homestead", "chest", "works", "spender"])
 
 
 func test_says_what_a_quest_is_like() -> void:
@@ -73,7 +73,7 @@ func test_what_a_game_does_with_the_list_changes_nothing() -> void:
 	_look()
 	quests.all().clear()
 
-	assert_eq(quests.all().size(), 6)
+	assert_eq(quests.all().size(), 7)
 
 
 func test_sends_nothing_while_nobody_asks() -> void:

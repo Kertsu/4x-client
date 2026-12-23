@@ -17,6 +17,7 @@
 | `daily_reward/`                       | The reward for every day in a row, a part               | `shared`, `time`, `pack`, `part`             |
 | `quest/`                              | What to do next and its rewards, a part                 | `shared`, `time`, `pack`, `part`, `order`    |
 | `map/`                                | The map around the base, a part                         | `pack`, `part`, and all that `part` uses     |
+| `store/`                              | What is on sale and what buying it needs, a part        | `shared`, `time`, `pack`, `base`, `part`, `order` |
 | `session/`                            | Signing in, and remembering the player                  | `shared`, `connection`                       |
 | `fake/`                               | The fake server                                         | all of the above but `session` and the parts |
 | `four_x_client.gd`                    | What a game can ask, do and listen to                   | all of the above but `fake`                  |
@@ -116,6 +117,8 @@ What isn't about the base itself becomes a part. Reading, joining reads, being o
 4. The folder in the table above and in `tests/architecture/dependency_rules.gd`, the same rules in the fake server, and a scenario recorded on the real engine. `tests/scenarios/transcript.gd` has to know what the client takes from the answers. Until it does, the whole answers are compared.
 
 Most answers are under the base. One that isn't gives its whole address, starting with a `/`. A part whose answers come and go gives one up with `let_go()`, and `stopped` on its keeper says when the player has left. If it has so many that they can't all be read at once, it decides itself: `is_due()` says whether one may be old, and `read_again()` reads it.
+
+A part whose answers go together with the base, such as the store, whose prices are paid from it, gets the base of this moment from `find_base()` and the time from `now_ms()`.
 
 A part whose answers depend on what the player does, such as the progress of quests, sets `follows_base` on its keeper. It is old then after every order, also one of another part, and after every job that ends. `base_keeper.gd` is the one place that knows all of these, and its signal `moved_on` says so. It says so again 5 seconds and a minute after a job has ended, because another server may be a little behind and not count the job before then.
 

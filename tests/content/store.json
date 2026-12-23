@@ -1,0 +1,67 @@
+[
+    {
+        "id": "crate-deal",
+        "currency": "gems",
+        "price": 1,
+        "reward": { "items": { "food-crate": 1 } },
+        "limit": 2,
+        "limitResets": "daily"
+    },
+    {
+        "id": "weekly-planks",
+        "currency": "wood",
+        "price": 20,
+        "reward": { "resources": { "planks": 30 } },
+        "limit": 1,
+        "limitResets": "weekly"
+    },
+    {
+        "id": "monthly-gems",
+        "currency": "food",
+        "price": 10,
+        "reward": { "resources": { "gems": 2 } },
+        "limit": 1,
+        "limitResets": "monthly"
+    },
+    {
+        "id": "first-steps",
+        "currency": "gems",
+        "price": 2,
+        "reward": { "resources": { "food": 5000, "gems": 1 }, "items": { "permit": 2 } },
+        "limit": 1
+    },
+    {
+        "id": "permit-trade",
+        "currency": "permit",
+        "price": 1,
+        "reward": { "items": { "speed-up": 3 } }
+    },
+    {
+        "id": "builders-deal",
+        "currency": "wood",
+        "price": 10,
+        "reward": { "items": { "build-speed-up": 1 } },
+        "requires": {
+            "levels": [
+                { "buildingId": "storehouse", "level": 1 },
+                { "anyOf": [{ "buildingId": "barracks", "level": 1 }, { "researchId": "archery", "level": 1 }] }
+            ]
+        }
+    },
+    {
+        "id": "patron-deal",
+        "currency": "gems",
+        "price": 1,
+        "reward": { "resources": { "wood": 50 } },
+        "requires": { "levels": [{ "buildingId": "storehouse", "level": 1 }], "vipLevel": 1 }
+    },
+    {
+        "id": "night-sale",
+        "currency": "wood",
+        "price": 5,
+        "reward": { "resources": { "planks": 5 } },
+        "limit": 1,
+        "availableFrom": "2026-01-01T01:00:00Z",
+        "availableUntil": "2026-01-01T03:30:00.5+01:00"
+    }
+]

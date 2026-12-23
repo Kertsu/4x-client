@@ -165,7 +165,8 @@ func _step_to_view(base: FakeBase, quest: QuestDefinition, index: int, now_ms: i
 		view["points"] = progress.points.get(index, 0)
 	else:
 		view["reach"] = step.reach.map(
-			func(requirement: Requirement) -> Dictionary: return _to_view(requirement.any_of)
+			func(requirement: Requirement) -> Dictionary:
+				return requirement_to_view(requirement.any_of)
 		)
 		view["unmet"] = _unmet_to_view(base, step.reach)
 	return view
@@ -201,11 +202,12 @@ func _unmet(base: FakeBase, asked: Array[Requirement]) -> Array[FourXMissing]:
 
 func _unmet_to_view(base: FakeBase, asked: Array[Requirement]) -> Array:
 	return _unmet(base, asked).map(
-		func(missing: FourXMissing) -> Dictionary: return _to_view(missing.any_of)
+		func(missing: FourXMissing) -> Dictionary: return requirement_to_view(missing.any_of)
 	)
 
 
-func _to_view(any_of: Array[FourXLevelRequirement]) -> Dictionary:
+## As the engine writes a requirement that any of these meets.
+static func requirement_to_view(any_of: Array[FourXLevelRequirement]) -> Dictionary:
 	var options := any_of.map(
 		func(option: FourXLevelRequirement) -> Dictionary:
 			var view := {"%sId" % option.kind: option.id, "level": option.level}

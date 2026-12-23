@@ -12,6 +12,7 @@ const QuestList := preload("quest_list.gd")
 const ResearchRow := preload("research_row.gd")
 const RoleRow := preload("role_row.gd")
 const ServerPanel := preload("server_panel.gd")
+const StoreList := preload("store_list.gd")
 const UnitRow := preload("unit_row.gd")
 const Wording := preload("wording.gd")
 
@@ -27,6 +28,7 @@ var _resource_labels: Dictionary[String, Label] = {}
 var _rows: Array[OrderRow] = []
 var _daily_reward_row: DailyRewardRow
 var _quest_list: QuestList
+var _store_list: StoreList
 var _news: PackedStringArray = []
 
 @onready var _server_panel: ServerPanel = %ServerPanel
@@ -38,6 +40,7 @@ var _news: PackedStringArray = []
 @onready var _daily_reward: Container = %DailyReward
 @onready var _quests: Container = %Quests
 @onready var _role: Container = %Role
+@onready var _store: Container = %Store
 @onready var _jobs: Label = %Jobs
 @onready var _items: Container = %Items
 @onready var _buildings: Container = %Buildings
@@ -72,6 +75,7 @@ func _play_on(connection: FourXConnection) -> void:
 	_client.perk_ended.connect(_on_perk_ended)
 	_client.daily_reward.changed.connect(_redraw)
 	_client.quests.changed.connect(_redraw)
+	_client.store.changed.connect(_redraw)
 	_client.connection_lost.connect(_tell.bind("The connection is gone."))
 	_client.connection_restored.connect(_tell.bind("The connection is back."))
 	_client.session_ended.connect(_on_session_ended)
@@ -149,6 +153,9 @@ func _add_rows() -> void:
 	_quest_list = QuestList.new(_client)
 	_quest_list.told.connect(_tell)
 	_quests.add_child(_quest_list)
+	_store_list = StoreList.new(_client)
+	_store_list.told.connect(_tell)
+	_store.add_child(_store_list)
 
 	for role_id: String in _client.role_ids():
 		_add_row(RoleRow.new(_client, role_id), _role)
@@ -180,10 +187,12 @@ func _clear_rows() -> void:
 	if _daily_reward_row:
 		_daily_reward_row.queue_free()
 		_quest_list.queue_free()
+		_store_list.queue_free()
 	_resource_labels.clear()
 	_rows.clear()
 	_daily_reward_row = null
 	_quest_list = null
+	_store_list = null
 
 
 func _redraw() -> void:
@@ -197,6 +206,7 @@ func _redraw() -> void:
 	if _daily_reward_row:
 		_daily_reward_row.redraw()
 		_quest_list.redraw()
+		_store_list.redraw()
 	for row: OrderRow in _rows:
 		row.redraw()
 

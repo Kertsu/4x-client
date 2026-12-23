@@ -1,0 +1,26 @@
+[
+    {
+        "id": "crate-deal",
+        "currency": "gems",
+        "price": 2,
+        "reward": { "items": { "food-crate": 1 } },
+        "limit": 3,
+        "limitResets": "daily"
+    },
+    {
+        "id": "builders-deal",
+        "currency": "gems",
+        "price": 5,
+        "reward": { "resources": { "wood": 200 }, "items": { "speed-up": 3 } },
+        "limit": 1,
+        "requires": { "levels": [{ "buildingId": "hall", "level": 2 }] }
+    },
+    {
+        "id": "harvest-deal",
+        "currency": "food",
+        "price": 50,
+        "reward": { "resources": { "planks": 40 } },
+        "availableFrom": "2026-01-01T00:00:00Z",
+        "availableUntil": "2030-01-01T00:00:00Z"
+    }
+]

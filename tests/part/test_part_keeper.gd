@@ -43,6 +43,17 @@ func before_each() -> void:
 	answers = []
 
 
+func test_knows_the_base_and_its_time_while_somebody_is_in() -> void:
+	assert_null(keeper.find_base())
+	assert_eq(keeper.now_ms(), 0)
+	keeper.start(base)
+	assert_eq(keeper.find_base(), base.state)
+	assert_eq(keeper.now_ms(), base.now_ms())
+
+	keeper.stop()
+	assert_null(keeper.find_base())
+
+
 func test_several_answers_get_old_by_themselves() -> void:
 	var lasting := keeper.keep("lasting", _count)
 	var passing := keeper.keep("passing", _count_for_a_while)

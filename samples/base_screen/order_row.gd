@@ -40,7 +40,7 @@ func _init(client: FourXClient, order_name: String) -> void:
 func _show_order(title: String, cost: FourXCost, missing: Array[FourXMissing]) -> void:
 	_title.text = title
 	_cost.text = Wording.cost(cost)
-	_cost.visible = cost.seconds > 0 or not cost.resources.is_empty()
+	_cost.visible = cost.seconds > 0 or not (cost.resources.is_empty() and cost.items.is_empty())
 	_missing.text = Wording.missing(missing)
 
 
