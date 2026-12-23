@@ -119,10 +119,10 @@ func _init(pack: PackSource, clock: Clock = null) -> void:
 	_ahead_of_ticks_ms = _clock.wall_ms() - _clock.ticks_ms()
 	_map = FakeMap.new(_pack.map)
 	_spawns = FakeSpawns.new(_pack)
-	_nodes = FakeNodes.new(_pack)
 	_profiles = FakeProfiles.new(_pack)
 	_items = FakeItems.new(_pack, _profiles, _drops)
 	_alliances = FakeAlliances.new(_pack, _profiles)
+	_nodes = FakeNodes.new(_pack, _alliances.are_allied, _profiles.to_report)
 	_alliance_orders = FakeAllianceOrders.new(_alliances)
 	_map_view = FakeMapView.new(_pack, _map, _spawns, _nodes, _profiles)
 	_last_player = FakePlayer.new(_pack, _events)
@@ -371,6 +371,7 @@ func set_profile(
 		push_error("The fake server has no base %s." % base_id)
 		return
 
+	_nodes.settle_to(_now_ms())
 	_profiles.dress(base_id, avatar, frame, motto, alliance_tag)
 	doorbell_rang.emit()
 
@@ -390,6 +391,7 @@ func add_alliance(
 		push_error("The fake server refuses the alliance %s: %s." % [alliance_name, problem])
 		return ""
 
+	_nodes.settle_to(_now_ms())
 	if _alliances.find_of(leader_id):
 		_alliances.leave(leader_id, _now_ms())
 	var alliance := _alliances.found(leader_id, alliance_name, tag, _now_ms())
@@ -403,6 +405,7 @@ func add_alliance(
 ## With an empty [param alliance_id] they only leave theirs, as if somebody had put them out. A new
 ## member gets the lowest rank, see [method set_alliance_rank].
 func set_alliance(base_id: String, alliance_id: String) -> void:
+	_nodes.settle_to(_now_ms())
 	var problem := _alliances.put(base_id, alliance_id, _now_ms())
 	if problem:
 		push_error(problem)
@@ -460,11 +463,25 @@ func beat_spawn(spawn_id: String, seconds: float) -> void:
 
 
 ## Leaves [param left] in a place to gather from. [param occupied_by] is the id of another base that
-## is gathering there, or empty. It stays until you call this again, and whoever arrives finds the
-## place taken. A march that is gathering there goes on, but leaves with what it has when another
-## base gets the place. For a place that is empty and fills up again, use [method empty_node].
+## is gathering there, or empty. It never leaves by itself, but it has no units there: a march of an
+## ally finds the place taken, and anybody else's gets it for good, without a loss. For a march that
+## fights, use [method add_march]. A march that is gathering there goes on, but leaves with what it
+## has, as if it was called back, when another base gets the place. For a place that is empty and
+## fills up again, use [method empty_node].
 func set_node(node_id: String, left: float, occupied_by: String = "") -> void:
 	_map_view.set_node(node_id, left, occupied_by, _now_ms())
+	doorbell_rang.emit()
+
+
+## Lets a march of another player get to a place to gather from in [param seconds], by the id from
+## [method add_player]. It fights whoever is there, unless they are allies, and the winner gathers
+## and leaves by the server's rules. So with many units it drives the player's march off, and with
+## few it is beaten. Put it there first to let the player's march fight for the place. These units
+## belong to no base, and nothing makes them stronger.
+func add_march(
+	base_id: String, node_id: String, army: Dictionary[String, int], seconds: float = 0.0
+) -> void:
+	_map_view.add_march(base_id, node_id, army, _ms_in(seconds), _now_ms())
 	doorbell_rang.emit()
 
 
@@ -648,8 +665,10 @@ func _show_part(player: FakePlayer, steps: PackedStringArray) -> Answer:
 
 
 ## The engine does this in its maintenance. Here it is done when somebody asks for something. The
-## base stays on the map, and nobody plays it any more.
+## base stays on the map, and nobody plays it any more. Until then it was in its alliance, so what
+## happened at the nodes comes first.
 func _delete_due_accounts() -> void:
+	_nodes.settle_to(_now_ms())
 	for guest_secret: String in _players.keys():
 		var player := _players[guest_secret]
 		if not _sessions.is_deletion_due(player, _now_ms()):

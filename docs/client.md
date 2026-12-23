@@ -516,14 +516,39 @@ Client.marches.gathered.connect(func(march: FourXMarch) -> void:
 
 - **Three signals tell of it,** in this order: `arrived`, `gathered` when it leaves the node, and `returned`. Each comes once, also when all of it happened in one sleep. For a march to a node `node_id` is set, and `spawn_id` is empty.
 - **It may find nothing to gather.** When the node is empty, `arrived` has the outcome `NO_TARGET`, and when another march of the player or of an ally is there, `OCCUPIED`. Then it comes home with nothing, and `gathered` doesn't come.
-- **Sending an army to another player's node attacks them.** On the server, the two marches fight when it arrives, unless the players are allies. So look at `occupied_by` of the node first, and warn the player. When the march doesn't win, `arrived` has the outcome `LOST` or `DRAW` with the `losses`, and it comes home. When it wins, it gathers, and its `losses` are known once it leaves. The [fake server](fake-server.md) has no such fights, so try this on the real one.
+- **Sending an army to another player's node attacks them.** The two marches fight when it arrives, unless the players are allies at that moment. So look at `occupied_by` of the node first, and warn the player. See [below](#two-players-at-one-node).
 - **How long it stays is known when it is there.** Until then `returns_ms` leaves the time at the node out. Without a connection, a march that has arrived stays `OUTBOUND`, with 0 seconds left, until the server has said that it gathers.
-- **It can leave sooner than it says,** when it is called back or another player drives it off. The client sees the second one with its next read of the base.
+- **It can leave sooner than it says,** when it is called back or somebody fights it for the node.
 - **What it can carry and how fast it gathers is fixed when it leaves.** A role or a level that comes later changes neither.
-- **`gathered_by()` is worked out by the client** until the march has left its node, because the server doesn't say it. For a march sent from here it is right. It can be off when such a level came in before the client heard of the march: when another phone sent it, after a restart, or when the first answer to the order got lost. After that it is what the march really took.
+- **`gathered_by()` is worked out by the client** until the march has left its node, because the server doesn't say it. For a march sent from here it is right. It can be off when such a level came in before the client heard of the march: when another phone sent it, after a restart, or when the first answer to the order got lost. A fight can take some of it, too. After the march has left it is what it really took.
 - **An army can be sent that carries nothing.** The server doesn't refuse it, and it turns around at once. So warn the player when `capacity_of()` is 0.
 - **A full store takes less,** and the rest is lost. The [report](#reports) of the kind `march.gathered` has both in its `payload`: all that was gathered in `result.gathered`, and what came in as `reward`. Quests and events count all of it.
 - **The node loses it when the march leaves.** Until then `left` on the [map](#the-map) stays the same, and `occupied_by` says who is there. Both are right soon after `arrived` and `gathered`.
+
+### Two players at one node
+
+Whoever arrives first has the node. When another player's march arrives, the two fight, and the winner has it and goes on with the units that are left:
+
+```gdscript
+Client.marches.arrived.connect(func(march: FourXMarch) -> void:
+	if march.node_id and march.outcome in [FourXMarch.LOST, FourXMarch.DRAW]:
+		show_beaten_off(march.losses))                          # it doesn't get the node
+
+Client.marches.gathered.connect(func(march: FourXMarch) -> void:
+	if march.losses == march.army:
+		show_driven_off(march.node_id)                          # nobody walks home
+	elif not march.losses.is_empty():
+		show_fallen(march.losses))                              # it won, and brings what they carry
+```
+
+- **While a march gathers, the server doesn't say whether it had to fight.** Its `outcome` and `losses` are empty then, and `army` stays what left the base. Both are known when it leaves the node, so don't show it as unharmed before that.
+- **The player hears of it a little later.** Nobody tells the client when somebody else arrives. So it reads the base every half minute while a march gathers, and at once when the [map](#the-map) shows somebody else at the node, or nobody. That takes about 10 seconds for a screen that shows the node. After a sleep or without a connection it comes with the next answer, and only once.
+- **A march that won can carry less.** `time_left()` gets shorter with the next read of the base. `gathered_by()` can go down then, because whoever is left drops what is too much for them, and leaves at once. It never says more than the army could carry when it left.
+- **A march that is driven off brings nothing.** `gathered` comes with an empty `reward`, and `returned` when it would have been home.
+- **A draw leaves the node to the one who was there first.** When nobody of them is left either, it is free.
+- **What makes units stronger counts from the moment they leave,** for both sides. The one who arrives attacks.
+- **Allies don't fight.** What counts is whether they are in one alliance when the second one arrives. That one finds the node `OCCUPIED`.
+- **The inbox has every fight.** The one who was at the node gets a report of the kind `march.attacked` for each, dated the fight. `players` has the attacker, and `payload` the `result` of the fight, seen from the attacker, and what was dropped as `lost`. Its `id` is that of the attacker's march. The other one's report comes when the march is home: `march.fought`, or `march.gathered` when it won. All of them are plain [reports](#reports), so who was only [wounded](#the-wounded) is in the `payload` of the last two, as `wounded`.
 
 ## Formations
 
@@ -579,7 +604,7 @@ for unit_id in report.losses:                # of a FourXMarchReport
 	show_fallen(unit_id, wounded, report.losses[unit_id] - wounded)    # the rest died
 ```
 
-- **Who is wounded** is decided when the march is home, with the hospital of that moment. So one that is finished while the units walk still helps them. When `returned` comes, `wounded_of()` has them. Only the [report](#reports) says whom this march brought, a moment later.
+- **Who is wounded** is decided when the march is home, with the hospital of that moment. So one that is finished while the units walk still helps them. When `returned` comes, `wounded_of()` has them. Only the [report](#reports) says whom this march brought, a moment later. For a march to a node that is a plain one, with `wounded` in its `payload`.
 - **`losses` has them all,** dead and wounded. So don't add `wounded` to it.
 - **How many** is a percent of each unit's losses, rounded down, so a single one that falls is dead unless that is 100. [What a level gives](#what-a-level-gives) says it as `wounded_percent`. When the hospital gets full, the units come in the order of their ids, and the rest die.
 - **The wounded aren't in `units_of()`.** They can't march until they are [healed](#healing).

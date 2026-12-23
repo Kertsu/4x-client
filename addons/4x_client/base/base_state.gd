@@ -215,6 +215,15 @@ func find_march(march_id: String) -> FourXMarch:
 	return null
 
 
+## Whether a march gathers at `now_ms`, as far as the answer says. Until it leaves its node,
+## somebody can come and drive it off.
+func is_gathering_at(now_ms: int) -> bool:
+	return _marches.any(
+		func(march: FourXMarch) -> bool:
+			return march.phase == FourXMarch.GATHERING and march.leaves_ms > now_ms
+	)
+
+
 ## One for every march that might be sent at the moment of the answer. Only to be read.
 func formations() -> Array[Formation]:
 	return _formations

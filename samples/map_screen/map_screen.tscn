@@ -86,6 +86,12 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "Let somebody gather"
 
+[node name="Fight" type="Button" parent="Margin/Page/States"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "A neighbour sends as many guards as the box says to the chosen place, or to where yours gather"
+text = "Let somebody fight for it"
+
 [node name="EmptyPlace" type="Button" parent="Margin/Page/States"]
 unique_name_in_owner = true
 layout_mode = 2

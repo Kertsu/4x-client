@@ -35,6 +35,8 @@ func _describe(march: FourXMarch) -> String:
 			return "there in %d s"
 		FourXMarch.GATHERING:
 			return "gathering, has %s, leaves in %%d s" % haul
+	if march.losses == march.army:
+		return "nobody is left, over in %d s"
 	return "back in %%d s with %s" % haul if march.node_id else "back in %d s"
 
 

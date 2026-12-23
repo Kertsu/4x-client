@@ -492,11 +492,64 @@ func test_tells_that_a_march_left_its_node_when_the_server_forgot_it() -> void:
 
 ## A server says at the very moment of the arrival that it gathers. That is no reason to ask again.
 func test_does_not_ask_again_before_a_march_leaves_its_node() -> void:
-	keeper.adopt(_answer({"marches": [BaseViews.node_march("m1", "meadow", 0, 60)]}))
-	clock.advance(59.9)
+	keeper.adopt(_answer({"marches": [BaseViews.node_march("m1", "meadow", 0, 25)]}))
+	clock.advance(24.9)
 	assert_eq(connection.pending_count(), 0)
 	clock.advance(0.1)
 	assert_eq(connection.pending_count(), 1)
+
+
+## Somebody can have come for the node, and nobody tells.
+func test_looks_every_half_minute_while_a_march_gathers() -> void:
+	var gathering := [BaseViews.node_march("m1", "meadow", 0, 600)]
+	keeper.adopt(_answer({"marches": gathering}))
+	clock.advance(29.9)
+	assert_eq(connection.sent.size(), 0)
+	clock.advance(0.1)
+	assert_eq(connection.sent.size(), 1)
+
+	# As long as that one is under way, there is no other.
+	clock.advance(75)
+	assert_eq(connection.sent.size(), 1)
+	connection.answer(200, _later(gathering, 105))
+	clock.advance(29)
+	assert_eq(connection.sent.size(), 1)
+	clock.advance(1)
+	assert_eq(connection.sent.size(), 2)
+
+
+func test_goes_on_looking_after_a_refused_look() -> void:
+	keeper.adopt(_answer({"marches": [BaseViews.node_march("m1", "meadow", 0, 600)]}))
+	for looks: int in [1, 2, 3]:
+		clock.advance(29.9)
+		assert_eq(connection.sent.size(), looks - 1)
+		clock.advance(0.1)
+		assert_eq(connection.sent.size(), looks)
+		connection.answer(403, {"error": "FORBIDDEN"})
+
+
+## Whoever has just read the base has looked.
+func test_every_answer_counts_as_a_look() -> void:
+	var gathering := [BaseViews.node_march("m1", "meadow", 0, 600)]
+	keeper.adopt(_answer({"marches": gathering}))
+	clock.advance(20)
+	keeper.adopt(_answer(_later(gathering, 20)))
+	clock.advance(29)
+	assert_eq(connection.sent.size(), 0)
+	clock.advance(1.1)
+	assert_eq(connection.sent.size(), 1)
+
+
+func test_looks_at_no_march_that_does_not_gather() -> void:
+	var marches := [
+		BaseViews.node_march("out", "meadow", 600, 600),
+		BaseViews.node_march("back", "meadow", -900, 600, 5),
+		BaseViews.march("m1", "den", 600, 700),
+	]
+	marches[1]["phase"] = "returning"
+	keeper.adopt(_answer({"marches": marches}))
+	clock.advance(599)
+	assert_eq(connection.sent.size(), 0)
 
 
 ## Nobody knows how it went before the server says so.
@@ -545,6 +598,11 @@ func _listen_to_marches() -> void:
 
 func _view_with(marches: Array) -> Dictionary:
 	return BaseViews.EMPTY.merged({"marches": marches}, true)
+
+
+func _later(marches: Array, seconds: float) -> Dictionary:
+	var as_of := IsoTime.from_unix_ms(BaseViews.AS_OF_MS + int(seconds * 1000))
+	return _view_with(marches).merged({"asOf": as_of}, true)
 
 
 ## As it is when it has come home since.

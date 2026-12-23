@@ -184,6 +184,16 @@ func test_a_game_leaves_with_the_first_of_two_results() -> void:
 	assert_eq(line.sent, [])
 
 
+## The base is read every half minute then.
+func test_a_march_gathers() -> void:
+	server.answer_delay_seconds = 0
+	server.set_units("guard", 20)
+	assert_true((await client.marches.send_to_node("quarry", {"guard": 20})).ok)
+	clock.advance(10)
+	assert_eq(client.marches.all()[0].phase, FourXMarch.GATHERING)
+	_expect_silence()
+
+
 func _leave() -> void:
 	if is_instance_valid(client):
 		client.free()

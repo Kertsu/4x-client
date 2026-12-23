@@ -50,6 +50,12 @@ const LONGEST_LIMIT_DELAY_SECONDS := 60.0
 ## that has arrived. So things move on once more after each of these times.
 const RECOUNTS_MS: Array[int] = [5_000, 60_000]
 
+## While a march gathers, the base is read this long after the last answer. Nobody tells when
+## another player comes for the node, and then the march can be driven off or have fewer units. It
+## is no shorter because a march can gather for hours, and whoever watches its node on the map hears
+## of it sooner, see `map_pieces.gd`.
+const LOOK_AFTER_MS := 30_000
+
 var state := BaseState.new()
 ## Reads the base.
 var reader: Reader
@@ -82,6 +88,9 @@ var _moves: Array[MarchMoves.Move] = []
 var _limit_read_ms := BaseState.NEVER_MS
 var _earliest_limit_read_ms := 0
 var _limit_backoff := Backoff.new(LONGEST_LIMIT_DELAY_SECONDS)
+
+## When the last look at a march that gathers was due.
+var _looked_ms := 0
 
 ## When things move on once more because of a job that ended or a march that moved.
 var _recounts_ms: Array[int] = []
@@ -395,7 +404,7 @@ func _set_alarm() -> void:
 		return
 
 	var next_ms := mini(state.next_end_after(_checked_ms), mini(_limit_read_ms, _next_payment_ms()))
-	next_ms = mini(next_ms, state.next_move_after(_checked_ms))
+	next_ms = mini(next_ms, mini(state.next_move_after(_checked_ms), _next_look_ms()))
 	for recount_ms: int in _recounts_ms:
 		next_ms = mini(next_ms, recount_ms)
 	var seconds := (next_ms - now_ms()) / MS_PER_SECOND
@@ -410,6 +419,7 @@ func _on_alarm() -> void:
 	var has_ended := state.next_end_after(_checked_ms) <= now or has_march_moved
 	var has_reached_limit := _limit_read_ms <= now
 	var is_paid := _next_payment_ms() <= now
+	var is_look_due := _next_look_ms() <= now
 	var has_recount := _recounts_ms.any(func(moment_ms: int) -> bool: return moment_ms <= now)
 	var has_slept := _awake.has_jumped()
 	_checked_ms = now
@@ -422,6 +432,8 @@ func _on_alarm() -> void:
 		moved_on.emit()
 	if is_paid:
 		_is_payment_awaited = true
+	if is_look_due:
+		_looked_ms = now
 	if has_slept:
 		_awake = Stopwatch.new(_clock)
 
@@ -432,7 +444,9 @@ func _on_alarm() -> void:
 		_tell([])
 	else:
 		_set_alarm()
-	if has_ended or has_reached_limit or is_paid or has_slept:
+	# A read that is still under way, such as without a connection, is look enough.
+	var is_look_missing := is_look_due and not reader.is_reading()
+	if has_ended or has_reached_limit or is_paid or has_slept or is_look_missing:
 		read_again()
 
 
@@ -442,6 +456,14 @@ func _next_payment_ms() -> int:
 		return BaseState.NEVER_MS
 
 	return _next_payment.call(state.as_of_ms)
+
+
+## By the time of the last answer, so that every other read counts as a look.
+func _next_look_ms() -> int:
+	if not state.is_gathering_at(now_ms()):
+		return BaseState.NEVER_MS
+
+	return maxi(state.as_of_ms, _looked_ms) + LOOK_AFTER_MS
 
 
 ## Only for the last of them: a server that counts it by then also counts those before it.

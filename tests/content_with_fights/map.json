@@ -1,0 +1,11 @@
+{
+    "width": 5,
+    "height": 5,
+    "secondsPerTile": 1,
+    "maxViewportArea": 4,
+    "nodes": [
+        { "id": "meadow", "resource": "food", "amount": 500, "ratePerHour": 3600, "x": 0, "y": 0, "respawnSeconds": 20 },
+        { "id": "pond", "resource": "food", "amount": 20, "ratePerHour": 7200, "x": 1, "y": 1, "respawnSeconds": 20 },
+        { "id": "hill", "resource": "food", "amount": 20, "ratePerHour": 3600, "x": 2, "y": 2, "respawnSeconds": 20 }
+    ]
+}

@@ -1,0 +1,4 @@
+[
+    { "id": "raider", "modifiers": [{ "stat": "atk", "percent": 45.5, "when": "attacking" }] },
+    { "id": "keeper", "modifiers": [{ "stat": "hp", "percent": 60, "when": "defending" }], "effects": [{ "type": "load", "percent": 10.1 }] }
+]

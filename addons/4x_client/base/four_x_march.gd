@@ -17,9 +17,11 @@ const HOME := "done"
 ## It beat the army there.
 const WON := "won"
 const LOST := "lost"
-## Neither side beat the other. The army is still there.
+## Neither side beat the other. The army is still there. At a node, whoever was there first keeps
+## it.
 const DRAW := "draw"
-## It was at its node, and has left it with what it gathered. That can be nothing.
+## It was at its node, and has left it with what it gathered. That can be nothing, such as when
+## another player's march has beaten it.
 const GATHERED := "gathered"
 ## Another march of the player, or one of an ally, was gathering at its node. So it didn't gather.
 const OCCUPIED := "occupied"
@@ -33,7 +35,7 @@ const MarchResult := preload("march_result.gd")
 
 ## The server's id.
 var id: String
-## The units it left with, by their id.
+## The units it left with, by their id, also when some of them fell since.
 var army: Dictionary[String, int] = {}
 ## The hostile army it goes to: the id of the place in the content pack, and which army stood there
 ## when it left. Empty for a march to a node.
@@ -56,9 +58,12 @@ var phase: String
 ## gathers, and for good if the server forgot the march before the client could read what became of
 ## it.
 var outcome: String
-## The units it lost, by their id. When it lost all, nobody is on the way home. Some of them may
-## only be wounded. That is decided when the march is home, and only its [FourXMarchReport] says
-## who.
+## The units it lost, by their id. When it lost all, which is when this is the same as
+## [member army], nobody is on the way home. While a march gathers this is empty, also when it had
+## to fight for the node, because the server only says it once the march has left. Some of them may
+## only be wounded. That is decided when the march is home, and only its report says who:
+## [member FourXMarchReport.wounded], or for a march to a node
+## [code]wounded[/code] in the [member FourXReport.payload].
 var losses: Dictionary[String, int] = {}
 ## What it carries home: after a win what the content pack promises, and from a node what it
 ## gathered. A full store takes less.
