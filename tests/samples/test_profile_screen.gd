@@ -8,11 +8,12 @@ const ScreenScript := preload("res://samples/profile_screen/profile_screen.gd")
 
 const LONGEST_WAIT_SECONDS := 5.0
 
+var screen: ScreenScript
 var cards: Array[PlayerCard]
 
 
 func before_each() -> void:
-	var screen: ScreenScript = ProfileScreen.instantiate()
+	screen = ProfileScreen.instantiate()
 	add_child_autofree(screen)
 	cards = screen._cards
 	await _until(
@@ -52,14 +53,46 @@ func test_an_item_unlocks_a_picture_to_put_on() -> void:
 	assert_true(_shows(cards[0], "veteran (locked)"))
 
 
+func test_founds_an_alliance_and_shows_its_members() -> void:
+	assert_true(_shows(cards[0], "In no alliance"))
+	_type(cards[0]._alliance._tag, "A")
+	assert_true(_shows(cards[0], "Missing: a name, a tag of at least 2 characters"))
+	_type(cards[0]._alliance._name, "The Hall")
+	_type(cards[0]._alliance._tag, "HALL")
+	assert_true(_shows(cards[0], "Nothing missing"))
+	_press(cards[0], "Found")
+	await _until(_shows.bind(cards[0], "[HALL] The Hall\nBase-"))
+	await _until(func() -> bool: return cards[1]._others.text.contains("[HALL] Base-"))
+
+	assert_string_contains(cards[0]._alliance._shown.text, "(you), recruit, leads it")
+
+	screen._add_member.pressed.emit()
+	await _until(func() -> bool: return cards[0]._alliance._shown.text.contains("is a member"))
+	await _until(func() -> bool: return cards[0]._others.text.contains("(ally)"))
+	assert_false(cards[1]._others.text.contains("(ally)"))
+
+	_type(cards[1]._alliance._name, "the hall")
+	_type(cards[1]._alliance._tag, "TWO")
+	_press(cards[1], "Found")
+	await _until(_shows.bind(cards[1], "Refused: NAME_TAKEN"))
+
+	_press(cards[0], "Leave the alliance")
+	await _until(_shows.bind(cards[0], "In no alliance"))
+	await _until(func() -> bool: return cards[0]._alliance._missing.text.contains("of patience"))
+
+
 func _until(is_so: Callable) -> void:
 	var has_come: bool = await wait_until(is_so, LONGEST_WAIT_SECONDS)
 	assert_true(has_come)
 
 
 func _type_name(card: PlayerCard, text: String) -> void:
-	card._name.text = text
-	card._name.text_changed.emit(text)
+	_type(card._name, text)
+
+
+func _type(field: LineEdit, text: String) -> void:
+	field.text = text
+	field.text_changed.emit(text)
 
 
 ## Whether anything in the card starts with `text`.

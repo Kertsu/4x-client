@@ -3,6 +3,7 @@ extends RefCounted
 ## profile of a player both come from here.
 
 const Fact := preload("fact.gd")
+const FakeAlliance := preload("fake_alliance.gd")
 const FakeBase := preload("fake_base.gd")
 const Pack := preload("../pack/pack.gd")
 const RenameRules := preload("../rename/rename_rules.gd")
@@ -33,7 +34,10 @@ class Profile:
 	## Empty for none, like the next two.
 	var frame := ""
 	var motto := ""
+	## For a base that is in no alliance, so that a game can show one with a tag anyway.
 	var alliance_tag := ""
+	## Null for a base in none.
+	var alliance: FakeAlliance
 	## What was unlocked for them, without what is free for everybody.
 	var unlocked_avatars: Array[String] = []
 	var unlocked_frames: Array[String] = []
@@ -84,6 +88,14 @@ func has_all_of(base_id: String, item: FourXItem) -> bool:
 	return item.avatar in _avatars_of(base_id) or item.frame in _frames_of(base_id)
 
 
+## `alliance` is null for none. Then the base has no tag any more, also none that it was given by
+## hand.
+func set_alliance(base_id: String, alliance: FakeAlliance) -> void:
+	_profiles[base_id].alliance = alliance
+	if not alliance:
+		_profiles[base_id].alliance_tag = ""
+
+
 func unlock(base_id: String, item: FourXItem) -> void:
 	_profiles[base_id].unlocked_avatars.append(item.avatar)
 	_profiles[base_id].unlocked_frames.append(item.frame)
@@ -110,18 +122,29 @@ func change(base: FakeBase, changes: Dictionary, now_ms: int) -> String:
 ## With the fields of the engine's answer.
 func to_view(base_id: String) -> Dictionary:
 	var profile := _profiles[base_id]
+	var alliance_tag := profile.alliance.tag if profile.alliance else profile.alliance_tag
 	return {
 		"baseId": base_id,
 		"name": profile.name,
 		"avatar": profile.avatar,
 		"frame": _or_null(profile.frame),
 		"motto": _or_null(profile.motto),
-		"allianceTag": _or_null(profile.alliance_tag),
+		"allianceTag": _or_null(alliance_tag),
 	}
 
 
 func unlocks_to_view(base_id: String) -> Dictionary:
 	return {"avatars": _avatars_of(base_id), "frames": _frames_of(base_id)}
+
+
+## Whether the pack bans it, for a name of any kind.
+func is_banned(text: String) -> bool:
+	return _banned.any(func(pattern: RegEx) -> bool: return pattern.search(text) != null)
+
+
+## Names with the same key count as one.
+func key_of(name: String) -> String:
+	return RenameRules.trimmed(name).to_lower()
 
 
 ## Empty when there is none.
@@ -152,7 +175,7 @@ func _problem_with_name(base: FakeBase, new_name: String, now_ms: int) -> String
 	var first := missing[0].reason if not missing.is_empty() else ""
 	if first in BEFORE_BANNED:
 		return first
-	if _is_banned(RenameRules.trimmed(new_name)):
+	if is_banned(RenameRules.trimmed(new_name)):
 		return "NAME_NOT_ALLOWED"
 	if first:
 		return first
@@ -172,7 +195,7 @@ func _problem_with_motto(words: String) -> String:
 		return "MOTTO_NOT_ALLOWED"
 	if words.length() > _pack.profile.longest_motto:
 		return "INVALID_MOTTO"
-	return "NAME_NOT_ALLOWED" if _is_banned(words) else ""
+	return "NAME_NOT_ALLOWED" if is_banned(words) else ""
 
 
 func _rename(base: FakeBase, new_name: String, now_ms: int) -> void:
@@ -187,27 +210,18 @@ func _rename(base: FakeBase, new_name: String, now_ms: int) -> void:
 	base.note(Fact.new("base.renamed", now_ms, {"oldName": old_name, "newName": profile.name}))
 
 
-func _is_banned(text: String) -> bool:
-	return _banned.any(func(pattern: RegEx) -> bool: return pattern.search(text) != null)
-
-
 ## Whether somebody else has it. There is one world here.
 func _is_taken(name: String, base_id: String) -> bool:
 	return _profiles.keys().any(
 		func(other_id: String) -> bool:
-			return other_id != base_id and _key_of(_profiles[other_id].name) == _key_of(name)
+			return other_id != base_id and key_of(_profiles[other_id].name) == key_of(name)
 	)
-
-
-## Names with the same key count as one.
-func _key_of(name: String) -> String:
-	return RenameRules.trimmed(name).to_lower()
 
 
 ## With less of the id when the pack bans the rest or has no room for it.
 func _first_name_of(base_id: String) -> String:
 	var length := mini(LONGEST_ID_IN_NAME, _pack.profile.longest_name - NAME_START.length())
-	while length > 1 and _is_banned(NAME_START + base_id.left(length)):
+	while length > 1 and is_banned(NAME_START + base_id.left(length)):
 		length -= 1
 	return NAME_START + base_id.left(length)
 

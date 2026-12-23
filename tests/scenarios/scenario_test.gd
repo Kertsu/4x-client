@@ -107,6 +107,28 @@ func add_event(template_id: String, begins_in: float, ends_in: float = INF) -> v
 		_fake.add_event(template_id, begins_in, ends_in)
 
 
+## Lets `joining` into the alliance that `leader` leads. The client can't ask for that yet, so on
+## the engine this sends what it needs past the transcripts.
+func let_into_alliance(joining: OtherPlayer, leader: FourXClient, leader_line: Line) -> void:
+	var alliance_id := leader.alliance.mine().id
+	var base_id := joining.sessions.find_session("line").base_id
+	if _fake:
+		_fake.set_alliance(base_id, alliance_id)
+		return
+
+	var asking := RequestScript.action(
+		"/bases/%s/alliance/request" % base_id, {"allianceId": alliance_id}
+	)
+	asking.token = joining.line.sent[-1].token
+	assert_true((await _engine.send(asking)).is_ok())
+	var leader_id := leader.alliance.mine().leader_id
+	var approval := RequestScript.action(
+		"/bases/%s/alliance/approve" % leader_id, {"baseId": base_id}
+	)
+	approval.token = leader_line.sent[-1].token
+	assert_true((await _engine.send(approval)).is_ok())
+
+
 ## Another player on the same server. Every player has a transcript of their own.
 func join() -> OtherPlayer:
 	var other := add_player(_new_transcript())

@@ -35,6 +35,8 @@ Set it up before signing in, or change it while playing, with calls such as `Cli
 | Research about to end                          | `add_research("archery", 5)`                                                  |
 | Other players on the map                       | `add_player("Ada")`, or at a tile: `add_player("Ada", Vector2i(4, 0))`        |
 | What a player shows of themselves              | `set_profile(id, "avatar", "frame", "motto", "TAG")`                          |
+| Somebody else's alliance                       | `add_alliance(id, "The Hall", "HALL", "Come in")`, which gives its id         |
+| The player or a neighbour in an alliance       | `set_alliance(id, alliance_id)`, or `set_alliance(id, "")` to put them out    |
 | A name that is taken                           | `add_player("Rex")`                                                           |
 | A beaten army on the map, back in 60 seconds   | `beat_spawn("spawn-1", 60)`                                                   |
 | How a march goes, without waiting for it       | `set_units("guard", 20)`, send it, and `skip(60)`                             |
@@ -62,7 +64,7 @@ After `sign_out()` and `sign_in()` a client is a new player, and the calls act o
 
 ## How far it goes
 
-It decides by the engine's rules and answers with the engine's codes, for everything the client can do so far: signing in as a guest, production, storage, upgrades, training, research, roles, the daily reward, quests, the map, marches against hostile armies, the store, timed events, the profile, and the items the client can use. [Tests](development.md#the-fake-server-and-the-real-engine) hold its answers to those of the real engine.
+It decides by the engine's rules and answers with the engine's codes, for everything the client can do so far: signing in as a guest, production, storage, upgrades, training, research, roles, the daily reward, quests, the map, marches against hostile armies, the store, timed events, the profile, founding and leaving an alliance, and the items the client can use. [Tests](development.md#the-fake-server-and-the-real-engine) hold its answers to those of the real engine.
 
 Quests and events count what the client can do: builds, training, research, items, purchases, new names, daily rewards, claims of quests and beaten armies. A step or a rule that counts anything else, such as gathering or a VIP level, stays where it is.
 
@@ -71,6 +73,8 @@ An event only runs when you say so with `add_event()`. There are no schedules. *
 Marches fight by the engine's rules down to the last unit, with what buildings, research, roles and perks add to them. The armies on the map belong to everybody: the marches of all players are settled in the order in which they arrive, whoever looks first. `beat_spawn()` is about the same armies.
 
 It doesn't have what the client can't show or change yet, such as VIP levels and points, wounded units, or troops at the places to gather from: nobody is there unless you say so with the calls above. What buildings, research, roles and perks give is only there for the number of queues, for marches, for fights and for the right to rename. A pack that has more still loads. An offer that asks for a VIP level stays locked.
+
+An alliance has no ranks and no requests to join here. `add_alliance()` and `set_alliance()` put any base in or out without asking, by the id from `add_player()` or `FourXMapBase.id`, and it can be the player's own. Whoever is in another alliance leaves that first, by the engine's rules for the next leader, the end of an alliance and the wait. The size in the pack holds, and so do its rules for names and tags: what the server would refuse gives an error in the log. Everybody in an alliance has its tag. The one from `set_profile()` is for a neighbour who is in none.
 
 When a VIP level of the pack could give the right to rename, everybody may do it here. `refuse_next_order("RENAME_NOT_ALLOWED")` shows the other case.
 

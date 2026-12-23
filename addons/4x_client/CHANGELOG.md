@@ -20,5 +20,6 @@ The first version. Played through against 4x-engine at commit `3e162cd`.
 - Send units against the hostile armies on the map with `client.marches`, see where they are, call them back, and hear how the fight went and when they are home. The map says which armies only a rally can fight.
 - Ask for the timed events with `client.events`: which ones come, run or are over and still pay, for how long, the player's points, what they have to reach first, and the tiers with their rewards.
 - Ask for the player's name, picture, frame and motto with `client.profile`, what of it is unlocked and what a new name still needs, and change them. Items unlock more pictures and frames.
+- Ask for the player's alliance and its members with `client.alliance`, who on the map is an ally, and what founding one still needs. Found one and leave it.
 - Listen for finished jobs, perks that ended, a changed base, and the connection going away and coming back.
 - Run on a fake server inside the game, in any state you want to see, with one player or several side by side who see each other on the map.

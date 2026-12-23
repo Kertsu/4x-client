@@ -4,6 +4,7 @@ extends RefCounted
 ## The engine checks a pack in full when it starts, so this only makes sure that everything it
 ## needs can be read. Fields and kinds it doesn't know are skipped, so a newer pack still loads.
 
+const AllianceDefinition := preload("alliance_definition.gd")
 const BuildingDefinition := preload("building_definition.gd")
 const CombatModifier := preload("combat_modifier.gd")
 const EncounterDefinition := preload("encounter_definition.gd")
@@ -53,6 +54,9 @@ var daily_rewards: RewardLadder
 ## What players can show of themselves.
 var profile: ProfileDefinition
 
+## What alliances are like.
+var alliance: AllianceDefinition
+
 ## What every world's map is like.
 var map: MapDefinition
 
@@ -95,6 +99,7 @@ func _init(source: PackSource) -> void:
 		_modifiers_of_roles[role.id] = CombatModifier.all_of(entry)
 
 	var settings := _read_settings(source, "base")
+	alliance = AllianceDefinition.new(settings)
 	grants = Grants.of(settings)
 	if not settings.has("grants"):
 		grants[Grants.MARCHES] = Grants.DEFAULT_MARCHES

@@ -4,7 +4,7 @@
 | ------------------------------------- | ------------------------------------------ |
 | Open the base screen                  | `scripts/sample.sh`                        |
 | Open the map                          | `scripts/sample.sh map_screen`             |
-| Open two players' profiles            | `scripts/sample.sh profile_screen`         |
+| Open two players' profiles, alliances | `scripts/sample.sh profile_screen`         |
 | Run every test, without a window      | `scripts/test.sh`                          |
 | Run one file of tests                 | `scripts/test.sh -gselect=test_courier.gd` |
 | Check format and lint                 | `scripts/check.sh`                         |
@@ -21,11 +21,11 @@ The tests use [GUT](https://github.com/bitwes/Gut). `scripts/test.sh` gets it th
 
 ## The samples
 
-There are three: the base screen, a map to drag around, and two players who can change their profile. All start on the fake server. The buttons at the top put that in the states a player can run into. In the first two, choose "Real engine" to play on the one from `scripts/run_engine.sh`. That one starts empty every time, so a player from before is refused with `NOT_FOUND`, and "New player" starts again.
+There are three: the base screen, a map to drag around, and two players who can change their profile and found an alliance. All start on the fake server. The buttons at the top put that in the states a player can run into. In the first two, choose "Real engine" to play on the one from `scripts/run_engine.sh`. That one starts empty every time, so a player from before is refused with `NOT_FOUND`, and "New player" starts again.
 
 The map has a content pack of its own, so its engine is `scripts/run_engine.sh ../pinned-engine samples/map_screen/pack`. Press "New player" a few times to see others on it: those from before still stand there. Tap an army to send guards against it.
 
-The profiles are only on the fake server, because both players are on it at once. Give one of them the name of the other to see it refused.
+The profiles are only on the fake server, because both players are on it at once. Give one of them the name of the other to see it refused. Once one has an alliance, "Add a member to every alliance" puts a neighbour into it, because the client can't ask to join yet.
 
 ## The tests
 

@@ -1,6 +1,8 @@
 extends VBoxContainer
-## One player: what they show of themselves, everything they can change of it, and who they see on
-## the map.
+## One player: what they show of themselves, everything they can change of it, their alliance, and
+## who they see on the map.
+
+const AllianceBox := preload("alliance_box.gd")
 
 const NO_FRAME := "no frame"
 
@@ -16,6 +18,7 @@ var _avatars: Dictionary[String, Button] = {}
 var _frames: Dictionary[String, Button] = {}
 ## A button for each item, by its id.
 var _items: Dictionary[String, Button] = {}
+var _alliance: AllianceBox
 var _others := _new_label()
 var _news := _new_label()
 
@@ -47,6 +50,8 @@ func _init(client: FourXClient) -> void:
 	set_motto.text = "Set motto"
 	set_motto.pressed.connect(_order.bind(set_motto, _give_motto))
 	add_child(_line_of([_motto, set_motto]))
+	_alliance = AllianceBox.new(client.alliance, _order)
+	add_child(_alliance)
 	add_child(_others)
 	add_child(_news)
 	add_child(HSeparator.new())
@@ -74,12 +79,20 @@ func redraw() -> void:
 		_items[item_id].text = "Use %s (%d)" % [item_id, _client.items_of(item_id)]
 		_items[item_id].tooltip_text = _describe(_client.missing_for_item(item_id))
 
+	_alliance.redraw()
 	var everywhere := Rect2i(Vector2i.ZERO, _client.map.size())
 	var names: PackedStringArray = []
 	for base: FourXMapBase in _client.map.bases_in(everywhere):
-		names.append("%s, %s" % [base.name, base.avatar])
+		var tag := "[%s] " % base.alliance_tag if base.alliance_tag else ""
+		var ally := " (ally)" if _client.alliance.is_ally(base.id) else ""
+		names.append("%s%s, %s%s" % [tag, base.name, base.avatar, ally])
 	names.sort()
 	_others.text = "On the map: %s" % "; ".join(names)
+
+
+## Null for a player in none.
+func find_alliance() -> FourXAlliance:
+	return _client.alliance.mine()
 
 
 func tell(text: String) -> void:

@@ -15,7 +15,8 @@ extends RefCounted
 ## units asked for and [member available] the most that all of them train in one order together.
 ## [br]- [code]BAD_REQUEST[/code]: [member id] is the unit or item, [member needed] how many were
 ## asked for and [member available] the most the server takes in one order. It takes no fewer
-## than 1. For a slot below 0, [member id] is the building and [member needed] the slot.
+## than 1. For a slot below 0, [member id] is the building and [member needed] the slot. For an
+## alliance, [member id] is the name or the tag, and [member needed] how many characters it has.
 ## [br]- [code]INVALID_COUNT[/code]: [member id] is the item, [member needed] how many were asked
 ## for and [member available] is 1, because a perk, or what unlocks something, is used one at a
 ## time. For a march, [member id] is the unit of which fewer than 1 should go, or empty when nobody
@@ -46,8 +47,15 @@ extends RefCounted
 ## [br]- [code]INVALID_NAME[/code]: [member id] is the name without the spaces at its ends. When it
 ## is too short or too long, [member needed] is how many characters it has, and [member available]
 ## the fewest or the most a name can have. Both are 0 when it has a character that no name can have.
+## The name of an alliance only needs 1.
 ## [br]- [code]RENAME_COOLDOWN[/code]: [member needed] is how many seconds the player still has to
 ## wait for another name.
+## [br]- [code]ALREADY_IN_ALLIANCE[/code]: the player has to leave their alliance first.
+## [br]- [code]ALLIANCE_COOLDOWN[/code]: [member needed] is how many seconds the player still has to
+## wait for another alliance.
+## [br]- [code]INVALID_TAG[/code]: [member id] is the tag. The numbers are like those of
+## [code]INVALID_NAME[/code]. In a game without tags, [member available] is 0 and
+## [member needed] isn't.
 
 var reason: String
 var id: String
