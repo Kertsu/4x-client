@@ -15,6 +15,6 @@ The client half of [4x-engine](https://github.com/Kertsu/4x-engine): a Godot add
 
 Each file covers one topic, so read only the one you need.
 
-| Topic                                          | File                                       |
-| ---------------------------------------------- | ------------------------------------------ |
-| Code layout, naming, errors, commits, branches | [docs/conventions.md](docs/conventions.md) |
+| Topic                                                  | File                                       |
+| ------------------------------------------------------ | ------------------------------------------ |
+| Code layout, naming, errors, commits, issues, branches | [docs/conventions.md](docs/conventions.md) |
