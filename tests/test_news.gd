@@ -35,6 +35,23 @@ func test_tells_finished_training_once_when_it_ends() -> void:
 	assert_eq(client.units_of("guard"), 3)
 
 
+## The answer to the order is in, and reads that waited for the connection go on right after it.
+func test_tells_a_job_only_when_it_ends_that_was_ordered_before_waiting_reads() -> void:
+	client.quests.is_known()
+	clock.advance(1)
+	line.is_cut = true
+	client.notification(NOTIFICATION_APPLICATION_RESUMED)
+	client.quests.is_known()
+	clock.advance(1.2)
+	line.is_cut = false
+	await client.train("guard", 3)
+	assert_eq(finished(), [])
+	assert_eq(client.time_left(client.trainings()[0]), 15.0)
+
+	clock.advance(15)
+	assert_eq(finished(), ["3 guard"])
+
+
 func test_tells_finished_research_once_when_it_ends() -> void:
 	await client.research("archery")
 	clock.advance(59.9)

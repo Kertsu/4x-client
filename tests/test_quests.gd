@@ -223,6 +223,16 @@ func test_claims_a_step() -> void:
 	assert_eq(body, {"step": 0})
 
 
+## The store has room for a hair less than 110, and only whole amounts count.
+func test_does_not_round_up_what_a_store_took() -> void:
+	await _open_the_drill()
+	server.set_quest_points("drill", 1, 9)
+	server.set_amount("food", client.storage_of("food") - 110 + 2e-13)
+	var claim := await quests.claim("drill", 1)
+
+	assert_eq(claim.reward.resources, {"gems": 2, "food": 109})
+
+
 func test_everything_is_up_to_date_when_the_claim_gives_its_result() -> void:
 	server.set_level("storehouse", 1)
 	server.set_level("barracks", 1)

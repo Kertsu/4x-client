@@ -17,13 +17,19 @@ var given: Array[Answer]
 class QuickConnection:
 	extends FourXConnection
 	var is_silent := false
+	## The server fails on this path, and only on it.
+	var broken_path := ""
+	var sent_paths: Array[String] = []
 
 	func address() -> String:
 		return "quick"
 
 	func send(request: Request) -> Answer:
+		sent_paths.append(request.path)
 		if is_silent:
 			return Answer.none()
+		if request.path == broken_path:
+			return Answer.of(500, JSON.stringify({"error": "INTERNAL"}))
 		return Answer.of(200, JSON.stringify({"for": request.path}))
 
 
@@ -309,6 +315,71 @@ func test_a_read_that_the_server_fails_to_answer_lets_the_others_go_first() -> v
 	_start(Request.read("/fine"), INF)
 
 	assert_eq(_sent_paths(), ["/broken", "/fine"])
+
+
+## The others say nothing about it, so it isn't tried any sooner because they work.
+func test_a_read_that_keeps_failing_waits_longer_each_time_while_others_work() -> void:
+	var quick := QuickConnection.new()
+	quick.broken_path = "/broken"
+	courier = Courier.new(quick, clock)
+	_start(Request.read("/broken"), INF)
+	var tried_at: Array[int] = [0]
+	for tenth: int in 590:
+		_start(Request.read("/fine"))
+		clock.advance(0.1)
+		if quick.sent_paths.count("/broken") > tried_at.size():
+			tried_at.append(roundi((tenth + 1) / 10.0))
+
+	assert_eq(tried_at, [0, 1, 3, 7, 15, 30, 45])
+	assert_eq(quick.sent_paths.count("/fine"), 590)
+
+
+## The server knows best when it has time again.
+func test_a_read_waits_as_long_as_a_busy_server_asks_every_time() -> void:
+	_start(Request.read("/a"), INF)
+	for busy: int in 5:
+		connection.answer(503, {"error": "SERVER_BUSY"}, "2")
+		clock.advance(2)
+
+	assert_eq(connection.sent.size(), 6)
+
+
+func test_a_read_that_keeps_failing_is_tried_at_once_when_somebody_asks_for_it() -> void:
+	var broken := Request.read("/broken")
+	_start(broken, INF)
+	connection.answer(500, {"error": "INTERNAL"})
+	clock.advance(1)
+	connection.answer(500, {"error": "INTERNAL"})
+	courier.hurry()
+	assert_eq(connection.sent.size(), 2)
+
+	courier.hurry(broken)
+	assert_eq(connection.sent.size(), 3)
+
+
+## Now an order needs it, so it is as urgent as that.
+func test_a_read_that_keeps_failing_no_longer_waits_when_an_order_needs_it() -> void:
+	var broken := Request.read("/broken")
+	_start(broken, INF)
+	for seconds: int in [1, 2, 4]:
+		connection.answer(500, {"error": "INTERNAL"})
+		clock.advance(seconds)
+	connection.answer(500, {"error": "INTERNAL"})
+	broken.is_awaited = true
+	_start(Request.action("/action"))
+	connection.answer(200)
+
+	assert_eq(_sent_paths().slice(-2), ["/action", "/broken"])
+
+
+func test_an_action_that_keeps_failing_stays_before_the_next_one() -> void:
+	_start(Request.action("/a"))
+	connection.answer(500, {"error": "INTERNAL"})
+	_start(Request.action("/b"))
+	assert_eq(_sent_paths(), ["/a", "/a"])
+
+	connection.answer(200)
+	assert_eq(_sent_paths(), ["/a", "/a", "/b"])
 
 
 ## How long the connection was gone doesn't count, or the other one would wait for as long again.

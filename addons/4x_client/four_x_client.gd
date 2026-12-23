@@ -480,14 +480,15 @@ func _enter_base() -> FourXResult:
 	if not _pack.problems.is_empty():
 		return FourXResult.refusal(FourXResult.PACK_UNREADABLE, "\n".join(_pack.problems))
 
+	# Made first, so that it notices when the phone sleeps while the base is on its way.
+	var keeper := BaseKeeper.new(
+		_courier, _clock, QuestResets.next_ms.bind(_pack), _pack.perk_group_of
+	)
 	var entry := SignIn.new(_courier, _sessions, _connection.address())
 	var result := await entry.run()
 	if not result.ok:
 		return result
 
-	var keeper := BaseKeeper.new(
-		_courier, _clock, QuestResets.next_ms.bind(_pack), _pack.perk_group_of
-	)
 	var problem := keeper.adopt(entry.base)
 	if problem:
 		return FourXResult.refusal(FourXResult.ANSWER_UNREADABLE, problem)
