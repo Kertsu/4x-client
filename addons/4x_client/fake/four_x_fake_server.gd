@@ -18,6 +18,7 @@ const BaseState := preload("../base/base_state.gd")
 const Clock := preload("../time/clock.gd")
 const Fact := preload("fact.gd")
 const FakeBase := preload("fake_base.gd")
+const FakeEvents := preload("fake_events.gd")
 const FakeMap := preload("fake_map.gd")
 const FakeMapView := preload("fake_map_view.gd")
 const FakeMarch := preload("fake_march.gd")
@@ -70,6 +71,7 @@ var answer_delay_seconds := 0.0
 
 var _pack: Pack
 var _store: FakeStore
+var _events: FakeEvents
 var _clock: Clock
 ## How far the server's time is ahead of the ticks of the clock.
 var _ahead_of_ticks_ms: int
@@ -92,6 +94,7 @@ func _init(pack: PackSource, clock: Clock = null) -> void:
 	_pack = Pack.new(pack)
 	var problems := _pack.problems.duplicate()
 	_store = FakeStore.new(_pack, pack, problems)
+	_events = FakeEvents.new(pack, problems)
 	for problem: String in problems:
 		push_error("The fake server can't read the pack: %s" % problem)
 
@@ -100,7 +103,7 @@ func _init(pack: PackSource, clock: Clock = null) -> void:
 	_map = FakeMap.new(_pack.map)
 	_spawns = FakeSpawns.new(_pack)
 	_map_view = FakeMapView.new(_pack, _map, _spawns)
-	_last_player = FakePlayer.new(_pack)
+	_last_player = FakePlayer.new(_pack, _events)
 
 
 ## It forgets everybody when the game is closed.
@@ -192,6 +195,34 @@ func set_offer_times(offer_id: String, begins_in: float, ends_in: float = INF) -
 		offer_id, _ms_in(begins_in), FakeStore.NEVER_MS if is_inf(ends_in) else _ms_in(ends_in)
 	)
 	doorbell_rang.emit()
+
+
+## Lets an event of the pack begin in [param begins_in] seconds and end in [param ends_in] seconds,
+## and gives its id. Without an end it runs for as long as the pack says. Both can be below 0, to
+## see one that is under way or over. It is for every player. If the pack has no such event, or
+## it would end before it begins, nothing begins and the id is empty.
+func add_event(template_id: String, begins_in: float = 0.0, ends_in: float = INF) -> String:
+	var template := _events.find_template(template_id)
+	if not template:
+		push_error("The fake server's pack has no event %s." % template_id)
+		return ""
+	if ends_in <= begins_in:
+		push_error("The event %s has to end after it begins." % template_id)
+		return ""
+
+	var begins_ms := _ms_in(begins_in)
+	var ends_ms := begins_ms + template.duration_seconds * MS_PER_SECOND
+	if not is_inf(ends_in):
+		ends_ms = _ms_in(ends_in)
+	var event_id := _events.add(template, begins_ms, ends_ms)
+	doorbell_rang.emit()
+	return event_id
+
+
+## Gives the player this many points in an event, by the id from [method add_event] or
+## [member FourXEvent.id].
+func set_event_points(event_id: String, points: int) -> void:
+	_change(func(base: FakeBase) -> void: base.event_points[event_id] = points)
 
 
 ## Lets an upgrade to the next level end in [param seconds], without asking what it costs or needs.
@@ -374,6 +405,8 @@ func _show_part(player: FakePlayer, steps: PackedStringArray) -> Answer:
 			# pieces from there on, which can show in the last digit.
 			player.base = base
 			return _give(base.quests.to_view(base, _now_ms()))
+		"events":
+			return _give(_events.to_view(base, _now_ms()))
 		"store":
 			return _give(_store.to_view(base, _now_ms()))
 		_:
@@ -386,7 +419,7 @@ func _sign_in(request: Request) -> Answer:
 	var is_new := guest_secret not in _players
 	if is_new:
 		var is_first := _players.is_empty()
-		_players[guest_secret] = _last_player if is_first else FakePlayer.new(_pack)
+		_players[guest_secret] = _last_player if is_first else FakePlayer.new(_pack, _events)
 
 	_last_player = _players[guest_secret]
 	return _sessions.sign_in(_last_player, is_new, _now_ms())

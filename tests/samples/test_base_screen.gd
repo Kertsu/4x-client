@@ -188,6 +188,38 @@ func test_shows_an_offer_that_begins_soon_and_what_there_is_no_room_for() -> voi
 	await _until(func() -> bool: return _texts_in("%Store").contains("harvest-deal, over"))
 
 
+func test_shows_an_event_that_begins_and_scores_in_it() -> void:
+	await _until(func() -> bool: return _text_of("%Events") == "none")
+	_press("Event for 30 s")
+	await _until(
+		func() -> bool: return _text_of("%Events").begins_with("building-spree, begins in")
+	)
+	assert_string_contains(_text_of("%Events"), "    5 points for 20 planks\n")
+	_press("Job that ends in 5 s")
+	await _until(func() -> bool: return _text_of("%Jobs").begins_with("5 × guard"))
+
+	# The job was ordered after the event, so it ends after that has begun.
+	await _until(func() -> bool: return _text_of("%Events").contains("ends in 0:"))
+	await _until(func() -> bool: return _text_of("%Events").contains(": 5 points\n"))
+	assert_string_contains(_text_of("%Events"), "5 points for 20 planks, reached")
+	_press("Sleep 1 hour")
+	await _until(func() -> bool: return _text_of("%Events") == "none")
+
+
+func test_says_in_what_state_an_event_is() -> void:
+	var event := FourXEvent.new()
+	event.template_id = "sprint"
+	event.points = 7
+	event.state = FourXEvent.ENDED
+	assert_eq(Wording.event(event, 60), "sprint, over, pays in 1:00: 7 points")
+	event.state = FourXEvent.UPCOMING
+	event.missing = [FourXMissing.new("PREREQUISITE_NOT_MET")]
+	event.missing[0].any_of = [
+		FourXLevelRequirement.new(FourXLevelRequirement.BUILDING, "farm", 3, 1)
+	]
+	assert_eq(Wording.event(event, 5), "sprint, begins in 0:05: 7 points. Missing: farm level 3")
+
+
 func test_lets_the_player_come_back_from_another_phone() -> void:
 	await _until(func() -> bool: return _text_of("%Status") == "Online")
 

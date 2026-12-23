@@ -138,6 +138,32 @@ static func quest_step(step: FourXQuestStep) -> String:
 	return text
 
 
+static func all_events(client: FourXClient) -> String:
+	if not client.events.is_known():
+		return "Asking the server…"
+
+	var lines: PackedStringArray = []
+	for content: FourXEvent in client.events.all():
+		lines.append(event(content, client.events.time_left(content)))
+		for tier: FourXEventTier in content.tiers:
+			var reached := ", reached" if tier.is_reached else ""
+			lines.append("    %d points for %s%s" % [tier.points, reward(tier.reward), reached])
+
+	return "none" if lines.is_empty() else "\n".join(lines)
+
+
+## A game has a name for each of its events, by the template, and says how to score in it.
+static func event(content: FourXEvent, time_left: float) -> String:
+	var ends := {
+		FourXEvent.UPCOMING: "begins in %s",
+		FourXEvent.ACTIVE: "ends in %s",
+		FourXEvent.ENDED: "over, pays in %s",
+	}
+	var countdown: String = ends[content.state] % time(time_left)
+	var text := "%s, %s: %d points" % [content.template_id, countdown, content.points]
+	return text if content.missing.is_empty() else "%s. %s" % [text, missing(content.missing)]
+
+
 static func offer_title(client: FourXClient, content: FourXOffer) -> String:
 	var parts: PackedStringArray = [content.id]
 	if content.limit != FourXOffer.UNLIMITED:

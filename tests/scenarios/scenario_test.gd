@@ -99,6 +99,14 @@ func set_busy(is_busy: bool) -> void:
 		_fake.is_busy = is_busy
 
 
+## An operator lets an event of the pack run. Without `ends_in` it takes as long as the pack says.
+func add_event(template_id: String, begins_in: float, ends_in: float = INF) -> void:
+	if _engine:
+		await _engine.add_event(template_id, begins_in, ends_in)
+	else:
+		_fake.add_event(template_id, begins_in, ends_in)
+
+
 ## Another player on the same server. Every player has a transcript of their own.
 func join() -> OtherPlayer:
 	var other := add_player(_new_transcript())

@@ -27,6 +27,9 @@ Set it up before signing in, or change it while playing, with calls such as `Cli
 | A quest with something to claim                | `set_quest_points("daily-work", 0, 3)`, or `set_level()` for one about levels |
 | An offer that is sold out                      | `set_purchases("crate-deal", 3)`, until its limit starts over                 |
 | An offer that begins or ends soon              | `set_offer_times("weekend-deal", 5, 60)`: from in 5 seconds to in a minute    |
+| An event that begins or ends soon              | `add_event("building-spree", 5, 60)`: from in 5 seconds to in a minute        |
+| An event that is over and still pays           | `add_event("building-spree", -60, -1)`                                        |
+| Points in an event                             | `set_event_points(id, 20)`, with the id from `add_event()`                    |
 | A job about to end                             | `add_build("hall", 5)`, `add_training("guard", 10, 5)`: they end in 5 seconds |
 | A perk about to end                            | `add_perk("second-builder", 5)`                                               |
 | Research about to end                          | `add_research("archery", 5)`                                                  |
@@ -52,15 +55,17 @@ Every client that signs in is a player with a base, a session and orders of thei
 
 A map with one base on it looks empty. `add_player()` fills it without a second client: it puts a base on the map that only stands there, and gives its id. Use it to see a map with neighbours, a name, a tag. For a player who builds and trains, connect a second client. Without a tile, the base gets a free place like any new one: at the edge of the map first, and inside when that is full. Without a name, it is called `Base-` and the start of its id. When there is no free place, or no base can stand at the tile, you get an error in the log and an empty id. A new player who signs in then gets `MAP_FULL`.
 
-The calls that change a base, an order or a session, such as `set_amount()`, `add_research()`, `set_streak()` and `end_session()`, act on **the player who signed in last**. Before anybody has signed in, they act on the next new player. A client that goes on with a session it still has, such as after a restart in a test, doesn't sign in anew, so it changes nothing about that. The rest is the same for everybody, because it is one server: the map, the offers and their times, `is_reachable`, `is_busy`, `answer_delay_seconds`, `lose_next_answer()` and `skip()`.
+The calls that change a base, an order or a session, such as `set_amount()`, `add_research()`, `set_streak()` and `end_session()`, act on **the player who signed in last**. Before anybody has signed in, they act on the next new player. A client that goes on with a session it still has, such as after a restart in a test, doesn't sign in anew, so it changes nothing about that. The rest is the same for everybody, because it is one server: the map, the offers and their times, the events, `is_reachable`, `is_busy`, `answer_delay_seconds`, `lose_next_answer()` and `skip()`.
 
 After `sign_out()` and `sign_in()` a client is a new player, and the calls act on that one.
 
 ## How far it goes
 
-It decides by the engine's rules and answers with the engine's codes, for everything the client can do so far: signing in as a guest, production, storage, upgrades, training, research, roles, the daily reward, quests, the map, marches against hostile armies, the store, and the items the client can use. [Tests](development.md#the-fake-server-and-the-real-engine) hold its answers to those of the real engine.
+It decides by the engine's rules and answers with the engine's codes, for everything the client can do so far: signing in as a guest, production, storage, upgrades, training, research, roles, the daily reward, quests, the map, marches against hostile armies, the store, timed events, and the items the client can use. [Tests](development.md#the-fake-server-and-the-real-engine) hold its answers to those of the real engine.
 
-Quests count what the client can do: builds, training, research, items, purchases, daily rewards, claims of quests and beaten armies. A step that counts anything else, such as gathering or a VIP level, stays where it is.
+Quests and events count what the client can do: builds, training, research, items, purchases, daily rewards, claims of quests and beaten armies. A step or a rule that counts anything else, such as gathering or a VIP level, stays where it is.
+
+An event only runs when you say so with `add_event()`. There are no schedules. **It doesn't pay yet:** when the time to claim is over, the engine gives the base every reward that was reached and not claimed, and the fake server gives nothing.
 
 Marches fight by the engine's rules down to the last unit, with what buildings, research, roles and perks add to them. The armies on the map belong to everybody: the marches of all players are settled in the order in which they arrive, whoever looks first. `beat_spawn()` is about the same armies.
 
