@@ -21,6 +21,7 @@ const Reader := preload("../connection/reader.gd")
 const Stopwatch := preload("../time/stopwatch.gd")
 
 const MS_PER_SECOND := 1000.0
+const UNTOUCHED_MS := -1
 
 ## Reads that the server refuses get further apart, up to this.
 const LONGEST_RETRY_DELAY_SECONDS := 60.0
@@ -42,6 +43,9 @@ var _base: BaseKeeper
 var _state: PartState
 
 var _is_outdated := false
+## When something last happened that can have changed it, in ticks, or `UNTOUCHED_MS` when the state
+## has all of that.
+var _touched_ms := UNTOUCHED_MS
 ## Runs since something last asked for a read, to notice a sleep.
 var _awake: Stopwatch
 ## For the read that somebody has just asked for.
@@ -85,6 +89,7 @@ func stop() -> void:
 	_base = null
 	_state = null
 	_is_outdated = false
+	_touched_ms = UNTOUCHED_MS
 	_wait_no_more()
 
 
@@ -118,9 +123,16 @@ func is_due() -> bool:
 	return _needs_read() and _clock.ticks_ms() >= _earliest_read_ms
 
 
+## Whether something happened that can have changed it and that the state may not have yet. Its age
+## alone is no such thing. While `taken` comes, this is still about the state before.
+func is_outdated() -> bool:
+	return _touched_ms != UNTOUCHED_MS
+
+
 ## Says that it may be old now. It is read when somebody asks.
 func outdate() -> void:
 	_is_outdated = true
+	_touched_ms = _clock.ticks_ms()
 	_wait_no_more()
 	if _base and reader.is_reading():
 		read_again()
@@ -168,6 +180,8 @@ func _take(answer: Answer) -> void:
 	_is_outdated = false
 	_wait_no_more()
 	taken.emit(newer)
+	if answer.sent_ticks_ms >= _touched_ms:
+		_touched_ms = UNTOUCHED_MS
 	changed.emit()
 
 

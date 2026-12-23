@@ -5,8 +5,8 @@ const JsonRecord := preload("../shared/json_record.gd")
 const ReportList := preload("report_list.gd")
 const ReportReader := preload("report_reader.gd")
 
-## Nothing tells when somebody else does something to the base, or when the server pays for an
-## event. So a screen that stays open asks again after this time.
+## Nothing tells when somebody else does something to the base. So a screen that stays open asks
+## again after this time.
 const LONGEST_MS := 60_000
 
 ## In the server's order: the newest first, and those of one moment by their ids.
@@ -14,7 +14,7 @@ var reports: Array[FourXReport] = []
 
 
 ## `at_ms` is when the server said so. `next_payment` gives the first moment after another at which
-## the server may pay for quests by itself, `func(after_ms: int) -> int`. It files a report then.
+## the server may pay something by itself, `func(after_ms: int) -> int`. It files a report then.
 static func of(answer: JsonRecord, at_ms: int, next_payment: Callable) -> ReportList:
 	var list := ReportList.new()
 	var next_payment_ms: int = next_payment.call(at_ms)

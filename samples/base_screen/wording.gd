@@ -178,6 +178,8 @@ static func all_events(client: FourXClient) -> String:
 		lines.append(event(content, client.events.time_left(content)))
 		for tier: FourXEventTier in content.tiers:
 			var reached := ", reached" if tier.is_reached else ""
+			if tier.is_claimed:
+				reached = ", claimed"
 			lines.append("    %d points for %s%s" % [tier.points, reward(tier.reward), reached])
 
 	return "none" if lines.is_empty() else "\n".join(lines)
@@ -193,6 +195,10 @@ static func event(content: FourXEvent, time_left: float) -> String:
 	var countdown: String = ends[content.state] % time(time_left)
 	var text := "%s, %s: %d points" % [content.template_id, countdown, content.points]
 	return text if content.missing.is_empty() else "%s. %s" % [text, missing(content.missing)]
+
+
+static func event_claim(content: FourXEvent, tier: FourXEventTier, time_left: float) -> String:
+	return "Claim %s of %s, %s left" % [reward(tier.reward), content.template_id, time(time_left)]
 
 
 ## The payload has what a report is about, by the engine's names. The date is in UTC.

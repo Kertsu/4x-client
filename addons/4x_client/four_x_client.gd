@@ -68,6 +68,7 @@ const BaseState := preload("base/base_state.gd")
 const Clock := preload("time/clock.gd")
 const Courier := preload("connection/courier.gd")
 const Deletion := preload("account/deletion.gd")
+const EventStanding := preload("event/event_standing.gd")
 const ItemRules := preload("item/item_rules.gd")
 const Pack := preload("pack/pack.gd")
 const PackSource := preload("pack/pack_source.gd")
@@ -123,6 +124,8 @@ var _courier: Courier
 var _wardrobe: Wardrobe
 ## The player's VIP level, for the parts whose rules ask for it.
 var _vip_standing: VipStanding
+## The events, also for the base, because the server pays for them by itself.
+var _event_standing: EventStanding
 var _deletion: Deletion
 
 ## Null until signed in.
@@ -176,8 +179,10 @@ func _init(
 	store_keeper.ordered.connect(_vip_standing.read_again)
 	marches = FourXMarches.new(_new_part_keeper(), _pack)
 	formations = FourXFormations.new(_new_part_keeper(), _pack)
-	events = FourXEvents.new(_new_part_keeper())
-	reports = FourXReports.new(_new_part_keeper(), QuestResets.next_ms.bind(_pack))
+	var events_keeper := _new_part_keeper()
+	_event_standing = EventStanding.new(events_keeper)
+	events = FourXEvents.new(events_keeper, _event_standing)
+	reports = FourXReports.new(_new_part_keeper(), _next_payment_ms)
 	var alliance_keeper := _new_part_keeper()
 	alliance = FourXAlliances.new(alliance_keeper, _pack, _clock, map_keeper.outdate)
 	# The map shows its tag, and the alliance shows the name and the picture of every member.
@@ -593,9 +598,7 @@ func _enter_base() -> FourXResult:
 		return FourXResult.refusal(FourXResult.PACK_UNREADABLE, "\n".join(_pack.problems))
 
 	# Made first, so that it notices when the phone sleeps while the base is on its way.
-	var keeper := BaseKeeper.new(
-		_courier, _clock, QuestResets.next_ms.bind(_pack), _pack.perk_group_of
-	)
+	var keeper := BaseKeeper.new(_courier, _clock, _next_payment_ms, _pack.perk_group_of)
 	var entry := SignIn.new(_courier, _sessions, _connection.address())
 	var result := await entry.run()
 	if not result.ok:
@@ -638,6 +641,11 @@ func _end_session(refusal: Answer) -> void:
 	if was_signed_in and not is_asked_for:
 		var reason := str(refusal.body.get("reason", refusal.code()))
 		session_ended.emit(reason)
+
+
+## The first moment after another at which the server pays into the base by itself.
+func _next_payment_ms(after_ms: int) -> int:
+	return mini(QuestResets.next_ms(after_ms, _pack), _event_standing.next_payment_ms(after_ms))
 
 
 func _new_part_keeper() -> PartKeeper:

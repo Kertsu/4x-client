@@ -325,6 +325,22 @@ func test_shows_an_event_that_begins_and_scores_in_it() -> void:
 	await _until(func() -> bool: return _text_of("%Events") == "none")
 
 
+func test_claims_a_tier_of_an_event() -> void:
+	await _until(func() -> bool: return _texts_in("%EventClaims") == "Rewards waiting: 0")
+	_press("Event for 30 s")
+	await _until(func() -> bool: return _text_of("%Events").contains("begins in"))
+	_press("Job that ends in 5 s")
+	await _until(func() -> bool: return _text_of("%Events").contains("ends in 0:"))
+	await _until(func() -> bool: return _texts_in("%EventClaims") == "Rewards waiting: 1")
+	assert_lt(_width_needed(), _width_of_the_window(), "the page still fits")
+
+	_press_in("%EventClaims", 0)
+	await _until(func() -> bool: return _text_of("%News").contains("You got 20 planks."))
+	await _until(func() -> bool: return _text_of("%Events").contains("20 planks, claimed"))
+	assert_eq(_texts_in("%EventClaims"), "Rewards waiting: 0")
+	assert_false(_can_press_shown("%EventClaims"))
+
+
 func test_says_in_what_state_an_event_is() -> void:
 	var event := FourXEvent.new()
 	event.template_id = "sprint"
@@ -524,6 +540,12 @@ func _can_press(part_name: String, text: String) -> bool:
 			return not button.disabled
 
 	return false
+
+
+func _can_press_shown(part_name: String) -> bool:
+	return screen.get_node(part_name).find_children("*", "Button", true, false).any(
+		func(button: Button) -> bool: return button.is_visible_in_tree()
+	)
 
 
 ## Presses the first button in a part of the screen that says `text` and can be seen.

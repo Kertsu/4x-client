@@ -29,7 +29,7 @@ var _marks: ReadMarks
 var _told: ReportList
 
 
-## [param next_payment] says when the server pays for quests by itself. See `report_list.gd`.
+## [param next_payment] says when the server pays something by itself. See `report_list.gd`.
 func _init(keeper: PartKeeper, next_payment: Callable) -> void:
 	super(keeper)
 	keeper.follows_base = true

@@ -1,8 +1,5 @@
 extends "scenario_test.gd"
 ## Timed events: when they begin and end, and what scores in them.
-##
-## No scenario goes on after an event is gone in which something was reached. The engine pays for
-## that by itself then, and the fake server doesn't yet.
 
 
 func test_an_event_comes_runs_ends_and_goes() -> void:

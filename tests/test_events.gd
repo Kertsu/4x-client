@@ -31,6 +31,14 @@ func test_knows_nothing_until_the_server_has_answered() -> void:
 	assert_eq(events.all().size(), 1)
 
 
+func test_the_list_fits_a_typed_variable_also_when_nothing_is_known() -> void:
+	var before_the_answer := events.all()
+	assert_eq(before_the_answer.size(), 0)
+	client.sign_out()
+	var signed_out: Array[FourXEvent] = events.all()
+	assert_eq(signed_out.size(), 0)
+
+
 func test_says_what_an_event_is_like() -> void:
 	var event_id := server.add_event("busy-hands", 0, 100)
 	server.set_event_points(event_id, 45)

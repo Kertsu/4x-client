@@ -4,12 +4,17 @@ extends RefCounted
 ##
 ## It is one account. After that was deleted, the same phone is another player.
 
+const Answer := preload("../connection/answer.gd")
 const FakeBase := preload("fake_base.gd")
 const FakeEvents := preload("fake_events.gd")
 const FakeReports := preload("fake_reports.gd")
 const Pack := preload("../pack/pack.gd")
 const Request := preload("../connection/request.gd")
 const Uuid := preload("../shared/uuid.gd")
+
+const BAD_REQUEST := 400
+const NOT_FOUND := 404
+const CONFLICT := 409
 
 const NEVER_MS := 9_223_372_036_854_775_807
 
@@ -51,3 +56,20 @@ func mark_reports_read(settled: FakeBase, request: Request) -> bool:
 	base.reports.mark_read(ids)
 	results[request.key] = base.reports.to_view()
 	return true
+
+
+## Claims a tier of the event that `request` names. Null when `settled` has its reward.
+func claim_event(events: FakeEvents, settled: FakeBase, request: Request, now_ms: int) -> Answer:
+	var event_id := request.path.get_slice("/", 4).uri_decode()
+	var tier: int = request.body.tier
+	var problem := events.problem(settled, event_id, tier, now_ms)
+	if problem:
+		var statuses := {
+			"BAD_REQUEST": BAD_REQUEST, "UNKNOWN_TIER": BAD_REQUEST, "UNKNOWN_EVENT": NOT_FOUND
+		}
+		var status: int = statuses.get(problem, CONFLICT)
+		var refusal := {"error": problem, "message": "refused for tier %d of an event" % tier}
+		return Answer.of(status, JSON.stringify(refusal))
+
+	results[request.key] = events.claim(settled, event_id, tier)
+	return null

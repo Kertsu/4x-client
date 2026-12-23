@@ -30,8 +30,8 @@ Set it up before signing in, or change it while playing, with calls such as `Cli
 | An offer that is sold out                      | `set_purchases("crate-deal", 3)`, until its limit starts over                 |
 | An offer that begins or ends soon              | `set_offer_times("weekend-deal", 5, 60)`: from in 5 seconds to in a minute    |
 | An event that begins or ends soon              | `add_event("building-spree", 5, 60)`: from in 5 seconds to in a minute        |
-| An event that is over and still pays           | `add_event("building-spree", -60, -1)`                                        |
-| Points in an event                             | `set_event_points(id, 20)`, with the id from `add_event()`                    |
+| An event that is over and still pays           | `add_event("building-spree", -60, -1)`, and points in it to have a reward     |
+| Points in an event, and rewards to claim       | `set_event_points(id, 20)`, with the id from `add_event()`                    |
 | A new report of any kind                       | `add_report("base.attacked", payload)`, with what the engine writes about it  |
 | A job about to end                             | `add_build("hall", 5)`, `add_training("guard", 10, 5)`: they end in 5 seconds |
 | A perk about to end                            | `add_perk("second-builder", 5)`                                               |
@@ -74,9 +74,9 @@ It decides by the engine's rules and answers with the engine's codes, for everyt
 
 Quests and events count what the client can do: builds, training, research, items, purchases, new names, daily rewards, VIP levels that were reached and rewards claimed for one, claims of quests and beaten armies. A step or a rule that counts anything else, such as gathering, stays where it is.
 
-An event only runs when you say so with `add_event()`. There are no schedules. **It doesn't pay yet:** when the time to claim is over, the engine gives the base every reward that was reached and not claimed, and the fake server gives nothing.
+An event only runs when you say so with `add_event()`. There are no schedules. When the time to claim is over, the base gets every reward that was reached and not claimed, with the report about it. To see that, call `add_event(id, 0, 10)` with the event's id in the pack, give points with `set_event_points()`, and `skip()` its time to claim and 10 seconds more. It pays nothing for what an alliance reached, and that report never names one.
 
-The inbox has a report for everything that the fake server can do and the engine writes one for: marches that came home, purchases, daily rewards, VIP levels that were reached, rewards claimed for one and what was paid for quests. So it has none of other players, and none of an event, unless you put one in with `add_report()`. Each is new until the player marks it as read.
+The inbox has a report for everything that the fake server can do and the engine writes one for: marches that came home, purchases, daily rewards, VIP levels that were reached, rewards claimed for one and what was paid for quests and events. So it has none of other players, unless you put one in with `add_report()`. Each is new until the player marks it as read.
 
 Marches fight by the engine's rules down to the last unit, with what buildings, research, roles, perks and VIP levels add to them. The armies on the map belong to everybody: the marches of all players are settled in the order in which they arrive, whoever looks first. `beat_spawn()` is about the same armies.
 

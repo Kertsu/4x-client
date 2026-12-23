@@ -692,6 +692,8 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 			var step: int = body.step
 			var quest_id := steps[1].uri_decode()
 			refusal = _claim_quest(player, settled, quest_id, step, request.key)
+		"events":
+			refusal = player.claim_event(_events, settled, request, _now_ms())
 		"store":
 			refusal = _sell(settled, steps[1].uri_decode())
 		"reports" when steps.size() == 2 and steps[1] == "read":

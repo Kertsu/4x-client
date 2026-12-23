@@ -10,7 +10,7 @@ extends RefCounted
 const UPCOMING := "upcoming"
 ## It is running, so what the player does can score.
 const ACTIVE := "active"
-## It is over, but its rewards aren't paid out yet.
+## It is over, but its rewards can still be claimed.
 const ENDED := "ended"
 
 ## This one run of the event, for telling it from others of the same template. It can be any text,
@@ -25,6 +25,9 @@ var state: String
 ## the next one, or gone after [constant ENDED]. An event that leaves no time to claim is gone right
 ## after [constant ACTIVE]. [method FourXEvents.time_left] says how long still.
 var changes_ms: int
+## The moment it is gone, by the same clock. Until then its rewards can be claimed, and then the
+## server pays the rest by itself. [method FourXEvents.time_to_claim] says how long still.
+var closes_ms: int
 
 ## What the player has scored, as the server last counted it.
 var points: int
