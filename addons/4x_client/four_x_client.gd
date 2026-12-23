@@ -283,6 +283,36 @@ func find_role(role_id: String) -> FourXRole:
 	return _pack.roles.get(role_id)
 
 
+## How far a building goes. 0 for one the pack doesn't have.
+func last_level_of(building_id: String) -> int:
+	return _pack.buildings[building_id].last_level() if building_id in _pack.buildings else 0
+
+
+## What one building of this kind gives at a level, to show it before the player pays for it. It is
+## all that the level gives, not what it adds to the one before. Null for a level the pack doesn't
+## have, and for level 0, which is nothing yet.
+func what_building_gives(building_id: String, level: int) -> FourXBuildingBonus:
+	if building_id not in _pack.buildings:
+		return null
+
+	var found := _pack.buildings[building_id].find_level(level)
+	return found.gives if found else null
+
+
+## How far a research goes. 0 for one the pack doesn't have.
+func last_research_level_of(research_id: String) -> int:
+	return _pack.research[research_id].last_level() if research_id in _pack.research else 0
+
+
+## What a research gives at a level. It is like [method what_building_gives].
+func what_research_gives(research_id: String, level: int) -> FourXBonus:
+	if research_id not in _pack.research:
+		return null
+
+	var found := _pack.research[research_id].find_level(level)
+	return found.gives if found else null
+
+
 ## What the base has now. It goes up to the storage limit and down to zero. The server rounds its
 ## amounts down, so this can be one less than the server counts with, but not more. When a job ends
 ## without a connection, the rates from before it count on until the base can be read again.

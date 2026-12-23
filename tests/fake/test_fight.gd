@@ -1,7 +1,6 @@
 extends GutTest
 ## Every number here is what the engine's `resolveCombat` gives for the same armies.
 
-const CombatModifier := preload("res://addons/4x_client/pack/combat_modifier.gd")
 const Fight := preload("res://addons/4x_client/fake/fight.gd")
 const JsonRecord := preload("res://addons/4x_client/shared/json_record.gd")
 const Pack := preload("res://addons/4x_client/pack/pack.gd")
@@ -116,5 +115,5 @@ func _unit(id: String, stats: Dictionary, unit_class: Variant = null) -> Diction
 	return {"id": id, "trainSeconds": 1, "trainedIn": "hall", "class": unit_class, "stats": stats}
 
 
-func _modifiers(entries: Array) -> Array[CombatModifier]:
-	return CombatModifier.all_of(JsonRecord.of({"modifiers": entries}, "", []))
+func _modifiers(entries: Array) -> Array[FourXModifier]:
+	return FourXModifier.all_of(JsonRecord.of({"modifiers": entries}, "", []))

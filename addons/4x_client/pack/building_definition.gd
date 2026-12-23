@@ -15,13 +15,18 @@ var slots: Array[BuildingSlot] = []
 var _levels: Array[BuildingLevel] = []
 
 
-func _init(entry: JsonRecord) -> void:
+## `trains` is whether the pack has a unit that is trained here.
+func _init(entry: JsonRecord, trains: bool) -> void:
 	id = entry.text("id")
 	starting_level = entry.whole_number("startingLevel", 0)
 	for slot: JsonRecord in entry.records("slots", [{}]):
 		slots.append(BuildingSlot.new(slot))
 	for level: JsonRecord in entry.records("levels"):
-		_levels.append(BuildingLevel.new(level))
+		_levels.append(BuildingLevel.new(level, trains))
+
+
+func last_level() -> int:
+	return _levels.size()
 
 
 ## Null for level 0, which is nothing yet, and above the last level.

@@ -65,6 +65,49 @@ A requirement can ask for several buildings of one kind. Each entry of `missing.
 
 Nothing counts by itself. A screen asks again when it wants to show something newer, for example four times a second with a `Timer`. Don't do it in every frame: that costs battery and shows nothing new.
 
+## What a level gives
+
+Before a player pays for the next level, show what it brings. The content pack says it, so this works at any time, also before signing in:
+
+```gdscript
+var level := Client.level_of("farm")
+var now := Client.what_building_gives("farm", level)         # null for level 0
+var next := Client.what_building_gives("farm", level + 1)    # null after the last level
+if next:
+	var made: float = now.production_per_hour.get("food", 0) if now else 0.0
+	show_change(made, next.production_per_hour.get("food", 0))    # 3,600 → 7,200
+
+Client.last_level_of("farm")                      # how far it goes
+Client.what_research_gives("archery", 2)
+Client.last_research_level_of("archery")
+Client.vip.what_level_gives(3)                    # with its daily_reward
+```
+
+All of these are a `FourXBonus`, and so are a [role](#choose-a-role) and a [perk](#perks). One function of a game can show them all:
+
+```gdscript
+func show_bonus(bonus: FourXBonus) -> void:
+	for grant in bonus.grants:                      # such as {"buildQueues": 1}
+		add_line(NAMES.get(grant, grant), bonus.grants[grant])
+	for modifier in bonus.modifiers:                # stronger units: "+10 % atk for cavalry when attacking"
+		add_modifier(modifier.stat, modifier.percent, modifier.unit_class, modifier.when)
+	for effect in bonus.effects:                    # "+20 % gatherSpeed for food"
+		add_effect(effect.type, effect.percent, effect.resource_id)
+	add_help(bonus.build_help_bonus_seconds)        # more from every help of an ally
+```
+
+A building has more, in a `FourXBuildingBonus`: `production_per_hour`, `consumption_per_hour`, `storage`, `protected` (what an attacker can't take), `train_capacity`, `hospital_capacity` and `wounded_percent`. What a level doesn't have is 0 or empty.
+
+- **A level says all that it gives,** not what it adds to the one before. Only the level that the base has counts, so a level can also give less of something. Go through the names of both levels to find what is gone.
+- **It is about one building.** Several of one kind add up, see [below](#several-buildings-of-one-kind). Only of `wounded_percent` the highest counts.
+- **`production_per_hour` is what the level makes while it runs,** whatever its inputs and the stores are like. What the whole base makes right now is `rate_of()`.
+- **No limit isn't 0.** A level that trains units without a limit has `FourXBuildingBonus.UNLIMITED` as its `train_capacity`, a number bigger than any order. A sum with it in is bigger still, so compare with `>=`. A building that trains nobody has 0. A level without a hospital has a `hospital_capacity` of 0 and takes nobody.
+- **Some grants are limits.** `marchSize`, `rallySize`, `garrisonCapacity` and `transferLoad` have no limit until something gives one. So the first of these takes something away: before it, a march could have any size.
+- **`transferTax`** is an effect that costs. Its percents are points on top of the tax, so less is better.
+- **Names the game doesn't know.** A grant, a modifier or an effect of a newer engine is there by its name, so have words for that case. One without a percent has 0. Only a grant that isn't a number is left out.
+- **Only read what you get.** Its dictionaries and lists are the pack's own, and read-only. Work on a copy from `duplicate()`. Only the `daily_reward` of a VIP level is a copy already.
+- **After an update** the server can have more levels than the game's pack. A base can then be on a level for which this gives null.
+
 ## Several buildings of one kind
 
 A pack can let a base have three farms or two barracks, each with a level of its own. Each stands in a slot, and slots count from 0. A screen goes through them:
@@ -143,7 +186,10 @@ for perk in Client.perks():                        # the running ones, oldest fi
 var item := Client.find_item("second-builder")
 item.seconds                                       # how long it works
 item.grants                                        # what it gives, such as {"buildQueues": 1}
+item.modifiers                                     # how much stronger it makes units
 ```
+
+It gives the same kinds of things as [a level](#what-a-level-gives).
 
 What a perk grants counts from the moment it starts to the moment it ends, also without a connection. After a sleep, the first answer of the server brings the time up to date. Jobs that are running when a perk ends go on, but new ones have to wait until there is room again.
 
@@ -159,18 +205,19 @@ if running:
 
 ## Choose a role
 
-A role is a class that a player picks once, for good: the server can't change it later. So show what each one gives, and let the player confirm it:
+A role is a class that a player picks once, for good: the server can't change it later. So show what each one gives, and let the player confirm it. That is the same kinds of things as for [a level](#what-a-level-gives):
 
 ```gdscript
 for role_id in Client.role_ids():
-	show_role(role_id, Client.find_role(role_id).grants)    # such as {"buildQueues": 1}
+	add_title(NAMES[role_id])
+	show_bonus(Client.find_role(role_id))    # its grants, modifiers and effects
 
 Client.role()                         # "" before they chose
 Client.missing_for_role("mason")      # empty when it can be chosen
 await Client.choose_role("mason")
 ```
 
-`grants` are capacities, by the engine's names, and they add up. The client counts `buildQueues`, `trainingQueues`, `researchQueues`, `marches`, `marchSize` and `rename` in what it says about orders from the moment the role is chosen. Everything else a role gives works on the server and [isn't shown yet](#what-it-doesnt-do-yet).
+`grants` are capacities, by the engine's names, and they add up. The client counts `buildQueues`, `trainingQueues`, `researchQueues`, `marches`, `marchSize` and `rename` in what it says about orders from the moment the role is chosen. Everything else a role gives works on the server. The client says what it is, and [not what it comes to](#what-it-doesnt-do-yet).
 
 What a role is called and how it reads to a player is the game's own, by its id. A pack without roles gives no ids.
 
@@ -245,7 +292,7 @@ var result := await vip.claim()                 # ok, or a reason such as "ALREA
 
 - **A level is told once,** whatever the screen shows, and a moment after the result of the order that brought it. Only while `vip.claim()` is under way too can it come before the result of a purchase or of the daily reward. When one order skips some levels, it is told once with the last one. When the answer to the order got lost, it is told as soon as the client can read again. What was reached while the game was closed or the player was signed out isn't told, but a [report](#reports) of the kind `VIP_LEVEL` says so. When only the read of the level fails, or the connection was gone for long right after signing in, a level can be told late or not at all.
 - **It reads by itself.** For that, the client reads the level when the player signs in, and after every purchase, every claimed daily reward, every item that gives points and every `vip.claim()`. Other orders cost nothing, and a game without VIP reads nothing. A new day alone reads nothing either: only `is_waiting()` does then, and only while the level gives something.
-- **What a level gives** counts at once in what the client says about orders: queues, marches, the right to a new name, and offers of the store that ask for a level. Only the current level counts, so a level can also give less of something than the one before.
+- **What a level gives,** also one that the player doesn't have yet, is in [`vip.what_level_gives()`](#what-a-level-gives). The one that the player has counts at once in what the client says about orders: queues, marches, the right to a new name, and offers of the store that ask for a level. Levels don't add up, so one can also give less of something than the one before.
 - **A reward every day.** Many levels give one. It waits until the player claims it, and a day that was missed is gone. A new day starts like that of the daily reward, and `is_waiting()` turns true by itself for a screen that keeps asking. The level at the moment of the claim counts: a new level changes what waits, and gives nothing more once a day was claimed.
 - **What came in** isn't in the result of `claim()`, because the server only answers with the base. It can be less than `daily_reward()` says, because stores have a limit. The [report](#reports) of the kind `VIP_DAILY_REWARD` has it a moment later.
 - **The server's level counts.** After an update, its ladder can be another one than that of the game's pack. `level()`, `points()` and the points for the next level are always the server's. The other numbers of `points_for()` come from the pack, moved where they wouldn't fit. So `points()` is never outside of a bar like the one above. `daily_reward()` is from the game's pack too. When that has none for the level, it is null and `is_waiting()` is false, although the server may give one: `claim()` gets it all the same. When only the game's pack has one, `is_waiting()` stays true and `claim()` is refused with `NO_VIP_DAILY_REWARD`.
@@ -646,9 +693,8 @@ Besides:
 - Tell what a rally gets for beating an army. The content pack has `rallyReward` for that.
 - Tell how a march went that the server forgot before the client could read it. The server keeps the last five that came home, and drops the oldest when a new one leaves. Both signals still come, with an empty `outcome`. Its [report](#reports) has it.
 - Items other than crates of resources, speed-ups, perks, VIP points and what unlocks a picture or a frame. See [above](#use-items).
-- What research, roles, perks and VIP levels improve in fights and in an alliance. The server counts it, but the client doesn't show it. `grants` has the number for some of it, such as `shield`, and nothing for the rest: a role or perk that only makes units stronger, or lets allies help more, can be chosen or used, and its `grants` are empty.
+- Say what the base has in all from its buildings, research, role, perks and VIP level, such as how strong its units are or how fast they gather. The server counts it. The client only says [what each of them gives](#what-a-level-gives).
 - Claim the rewards of a timed event, or show anything of an alliance in one, or a ranking.
-- What each VIP level gives before the player has it.
 - Sign out on every phone without deleting anything, or tell Apple that an account made with Sign in with Apple is gone. There are only guests so far.
 - Buy with real money.
 - Keep the player's secret safe enough for a released game, or take the player along to a new phone. See [installing](installing.md#in-the-game).

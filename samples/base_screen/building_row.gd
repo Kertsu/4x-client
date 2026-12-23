@@ -1,6 +1,8 @@
 extends "order_row.gd"
 ## A building, and the order to upgrade it. One that a base can have several of has a row for each.
 
+const BonusWording := preload("bonus_wording.gd")
+
 var _building_id: String
 var _slot: int
 
@@ -16,6 +18,12 @@ func redraw() -> void:
 		"%s, level %d" % [Wording.building(_building_id, _slot), _level()],
 		_client.cost_of_upgrade(_building_id, _slot),
 		_client.missing_for_upgrade(_building_id, _slot)
+	)
+	_show_gain(
+		BonusWording.next_level(
+			_client.what_building_gives(_building_id, _level()),
+			_client.what_building_gives(_building_id, _level() + 1)
+		)
 	)
 
 

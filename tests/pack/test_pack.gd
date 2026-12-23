@@ -127,9 +127,9 @@ func test_finds_the_levels_of_research() -> void:
 	assert_eq(pack.problems, [])
 	assert_null(archery.find_level(0))
 	assert_eq(archery.find_level(1).cost, {"food": 5.0})
-	assert_eq(archery.find_level(1).grants, {})
+	assert_eq(archery.find_level(1).gives.grants, {})
 	assert_eq(archery.find_level(2).research_seconds, 2)
-	assert_eq(archery.find_level(2).grants, {"researchQueues": 1})
+	assert_eq(archery.find_level(2).gives.grants, {"researchQueues": 1})
 	assert_null(archery.find_level(3))
 
 
@@ -160,7 +160,7 @@ func test_reads_every_grant_that_is_a_number() -> void:
 	var kinds := GOOD.merged({"buildings": [{"id": "hall", "levels": [level]}]}, true)
 	var pack := Pack.new(PackInMemory.new(kinds))
 	assert_eq(pack.problems, [])
-	assert_eq(pack.buildings["hall"].find_level(1).grants, {"marches": 2, "buildQueues": 1})
+	assert_eq(pack.buildings["hall"].find_level(1).gives.grants, {"marches": 2, "buildQueues": 1})
 
 	grants["buildQueues"] = "two"
 	assert_eq(Pack.new(PackInMemory.new(kinds)).problems.size(), 1)
@@ -314,7 +314,7 @@ func test_knows_the_vip_levels() -> void:
 	assert_eq(pack.problems, [])
 	assert_eq(pack.vip.last_level(), 2)
 	assert_eq(pack.vip.grants(), [{}, {"rename": 1}, {}])
-	assert_eq([pack.vip.levels[2].points, pack.vip.levels[2].modifiers[0].percent], [9, 5.0])
+	assert_eq([pack.vip.levels[2].points, pack.vip.levels[2].gives.modifiers[0].percent], [9, 5.0])
 	assert_eq(
 		[0, 4, 5, 8, 9, 99].map(func(points: int) -> int: return pack.vip.level_at(points)),
 		[0, 0, 1, 1, 2, 2]

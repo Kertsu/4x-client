@@ -17,7 +17,8 @@
             {
                 "cost": { "food": 80 },
                 "researchSeconds": 20,
-                "requires": [{ "buildingId": "barracks", "level": 1 }]
+                "requires": [{ "buildingId": "barracks", "level": 1 }],
+                "modifiers": [{ "stat": "atk", "percent": 10 }]
             }
         ]
     }
