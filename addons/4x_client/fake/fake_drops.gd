@@ -4,14 +4,24 @@ extends RefCounted
 ## Only a server has these tables. So they are read here, and the pack that the client plays with
 ## knows nothing of them.
 
+const Answer := preload("../connection/answer.gd")
 const FakeBase := preload("fake_base.gd")
 const JsonRecord := preload("../shared/json_record.gd")
+const JsonText := preload("../shared/json_text.gd")
 const PackSource := preload("../pack/pack_source.gd")
 
 const SHARED := "shared"
 
 ## Without a guarantee.
 const NEVER := 0
+
+## Of a chance in percent, as players see it.
+const CHANCE_DECIMALS := 4
+## From a share to that many decimals of a percent.
+const CHANCE_DIGITS := 2 + CHANCE_DECIMALS
+
+const FOUND := 200
+const NOT_FOUND := 404
 
 const BITS_OF_RANDI := 32
 ## Leaves the sign out, so that two random numbers make one that is never below 0.
@@ -37,12 +47,16 @@ class Table:
 	## One of `guaranteed` comes up in so many rolls in a row, or `NEVER`.
 	var within := NEVER
 	var guaranteed: Picks
+	var guaranteed_ids: Array
 	## Whether everything that rolls on the table counts together.
 	var is_shared: bool
+	## Whether players may see the chances, the guarantee and the counts.
+	var shows_odds: bool
+	var weights: Array[int] = []
 
 	func _init(entry: JsonRecord) -> void:
 		id = entry.text("id")
-		var weights: Array[int] = []
+		shows_odds = entry.flag("showOdds", true)
 		for each: JsonRecord in entry.records("entries"):
 			entry_ids.append(each.text("id"))
 			weights.append(each.whole_number("weight"))
@@ -53,11 +67,12 @@ class Table:
 
 		if entry.has("guarantee"):
 			var guarantee := entry.record("guarantee")
-			var named := guarantee.list("entries")
+			guaranteed_ids = guarantee.list("entries")
 			within = guarantee.whole_number("within")
 			is_shared = guarantee.text("count", "separate") == SHARED
 			guaranteed = Picks.new(
-				all.filter(func(index: int) -> bool: return entry_ids[index] in named), weights
+				all.filter(func(index: int) -> bool: return entry_ids[index] in guaranteed_ids),
+				weights
 			)
 
 
@@ -129,13 +144,84 @@ func open(base: FakeBase, item_id: String, count: int, decided: Array[String]) -
 	return {"drop": table.id, "entries": entries, "reward": credited}
 
 
+## The engine's answer about the chances of a table, with its guarantee beside them.
+func answer(table_id: String) -> Answer:
+	if table_id not in _tables:
+		return _refuse("UNKNOWN_DROP", "unknown drop table %s" % table_id)
+	var table := _tables[table_id]
+	if not table.shows_odds:
+		return _refuse("ODDS_HIDDEN", "the drop table %s hides its chances" % table_id)
+
+	var entries: Array[Dictionary] = []
+	for index: int in table.entry_ids.size():
+		var reward := table.rewards[index]
+		(
+			entries
+			. append(
+				{
+					"entryId": table.entry_ids[index],
+					"reward": {"resources": reward.resources, "items": reward.items},
+					"chance": percent_of(table.weights[index], table.picks.total()),
+				}
+			)
+		)
+	var guarantee: Variant = null
+	if table.within != NEVER:
+		guarantee = {"within": table.within, "entries": table.guaranteed_ids}
+	var content := {"drop": table_id, "entries": entries, "guarantee": guarantee}
+	return Answer.of(FOUND, JsonText.of(content, true))
+
+
+## The rolls in a row of `base` that missed what each table guarantees, also when there are none. A
+## table that hides its chances isn't in it, and neither is one that nothing rolls on.
+func counts_to_view(base: FakeBase) -> Array[Dictionary]:
+	var counts: Array[Dictionary] = []
+	for table: Table in _tables.values():
+		if not table.shows_odds or table.within == NEVER:
+			continue
+
+		var item_ids: Array = _table_ids.keys().filter(
+			func(item_id: String) -> bool: return _table_ids[item_id] == table.id
+		)
+		if table.is_shared and not item_ids.is_empty():
+			item_ids = [null]
+		for item_id: Variant in item_ids:
+			var misses: int = base.drop_misses.get(_counter(table, str(item_id)), 0)
+			(
+				counts
+				. append(
+					{
+						"drop": table.id,
+						"itemId": item_id,
+						"count": misses,
+						"guaranteedIn": maxi(1, table.within - misses),
+					}
+				)
+			)
+	return counts
+
+
+## `weight` out of `total` in percent, rounded half up. It goes digit by digit, because the weights
+## can be too big to be multiplied by all of it at once.
+static func percent_of(weight: int, total: int) -> float:
+	var digits := weight / total
+	var rest := weight % total
+	for place: int in CHANCE_DIGITS:
+		rest *= 10
+		digits = digits * 10 + rest / total
+		rest %= total
+	if rest * 2 >= total:
+		digits += 1
+	return digits / pow(10, CHANCE_DECIMALS)
+
+
 ## How often each entry came up. The base counts the rolls in a row that missed the guarantee.
 func _roll(
 	base: FakeBase, table: Table, item_id: String, count: int, decided: Array[String]
 ) -> PackedInt32Array:
 	var times: PackedInt32Array = []
 	times.resize(table.entry_ids.size())
-	var counter := "shared by %s" % table.id if table.is_shared else item_id
+	var counter := _counter(table, item_id)
 	var misses: int = base.drop_misses.get(counter, 0)
 
 	for roll: int in count:
@@ -162,6 +248,15 @@ func _below(limit: int) -> int:
 		return number
 
 	return ((randi() & HIGH_BITS) << BITS_OF_RANDI | randi()) % limit
+
+
+## What the base counts the misses by.
+func _counter(table: Table, item_id: String) -> String:
+	return "shared by %s" % table.id if table.is_shared else item_id
+
+
+func _refuse(code: String, message: String) -> Answer:
+	return Answer.of(NOT_FOUND, JSON.stringify({"error": code, "message": message}))
 
 
 func _table_of(item_id: String) -> Table:

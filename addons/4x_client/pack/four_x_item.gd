@@ -16,6 +16,7 @@ const UNLOCK := "unlock"
 ## It gives [member vip_points], see [member FourXClient.vip].
 const VIP_POINTS := "vipPoints"
 ## It gives something by chance, and what [method FourXClient.use_item] gives says what it was.
+## [member FourXClient.drops] has the chances.
 const DROP := "drop"
 
 const ANY_QUEUE := "any"
@@ -55,6 +56,11 @@ var frame: String:
 var vip_points: int:
 	get:
 		return _vip_points
+## The id of the server's table that it rolls on. Items with the same one have the same chances, see
+## [member FourXClient.drops]. Empty for any other effect.
+var drop: String:
+	get:
+		return _drop
 
 var _id: String
 var _effect: String
@@ -64,6 +70,7 @@ var _group: String
 var _avatar: String
 var _frame: String
 var _vip_points: int
+var _drop: String
 ## The engine's name for the jobs that a speed-up works on, or `ANY_QUEUE`.
 var _queue: String
 
@@ -88,6 +95,8 @@ func _init(entry: JsonRecord) -> void:
 		_frame = details.text("frame", "")
 	elif effect == VIP_POINTS:
 		_vip_points = details.whole_number("amount")
+	elif effect == DROP:
+		_drop = details.text("drop", "")
 
 
 ## Whether [method FourXClient.use_item] can use it. The base can have other items too. They can be

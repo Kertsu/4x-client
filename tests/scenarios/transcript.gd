@@ -18,6 +18,7 @@ extends FourXConnection
 const AccountStatus := preload("res://addons/4x_client/account/account_status.gd")
 const BaseState := preload("res://addons/4x_client/base/base_state.gd")
 const DailyRewardStatus := preload("res://addons/4x_client/daily_reward/daily_reward_status.gd")
+const DropTable := preload("res://addons/4x_client/drop/drop_table.gd")
 const EventList := preload("res://addons/4x_client/event/event_list.gd")
 const JsonRecord := preload("res://addons/4x_client/shared/json_record.gd")
 const MapPiece := preload("res://addons/4x_client/map/map_piece.gd")
@@ -27,6 +28,7 @@ const OfferList := preload("res://addons/4x_client/store/offer_list.gd")
 const QuestBoard := preload("res://addons/4x_client/quest/quest_board.gd")
 const ReportList := preload("res://addons/4x_client/report/report_list.gd")
 const RequestList := preload("res://addons/4x_client/alliance/request_list.gd")
+const RollCounts := preload("res://addons/4x_client/drop/roll_counts.gd")
 const ShownProfile := preload("res://addons/4x_client/profile/shown_profile.gd")
 const Transcript := preload("transcript.gd")
 const Unlocks := preload("res://addons/4x_client/profile/unlocks.gd")
@@ -197,6 +199,12 @@ static func _take(request: Request, content: JsonRecord) -> Object:
 
 	if request.path.begins_with("/map?"):
 		return MapPiece.of(content, content.moment_ms("asOf"), _pack, "")
+
+	if request.path.begins_with("/drops/"):
+		return DropTable.of(content, 0)
+
+	if request.path.ends_with("/drops"):
+		return RollCounts.of(content, 0)
 
 	if request.path.ends_with("/store"):
 		return OfferList.of(content, 0)

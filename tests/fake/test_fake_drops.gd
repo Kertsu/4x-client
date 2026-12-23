@@ -1,6 +1,7 @@
 extends "../support/client_test.gd"
 ## The drop tables of the fake server: its rolls by chance, and those that a game decides.
 
+const FakeDrops := preload("res://addons/4x_client/fake/fake_drops.gd")
 const PackInMemory := preload("res://tests/support/pack_in_memory.gd")
 
 ## The engine takes no heavier table.
@@ -153,6 +154,58 @@ func test_says_what_it_can_not_read() -> void:
 	await _play_with([{"id": "dust", "weight": "heavy", "reward": {}}])
 
 	assert_push_error("drops[0].entries[0].weight should be a number")
+
+
+## With the numbers that the engine's `chancePercent` gives.
+func test_rounds_a_chance_half_up_like_the_engine() -> void:
+	for sample: Array in [
+		[1, 3, 33.3333],
+		[2, 3, 66.6667],
+		[1, 1, 100.0],
+		[1, 7, 14.2857],
+		[1, 2_000_000, 0.0001],
+		[1, 2_000_001, 0.0],
+		[3, 2_000_000, 0.0002],
+		[1_999_999, 2_000_000, 100.0],
+		[140_737_488_355, 281_474_976_710_655, 0.05],
+		[140_737_488, 281_474_976_000_000, 0.0001],
+		[140_737_487, 281_474_976_000_000, 0.0],
+		[MOST_WEIGHT - 1, MOST_WEIGHT, 100.0],
+		[MOST_WEIGHT / 2, MOST_WEIGHT, 50.0],
+		[123_456_789_012_345, MOST_WEIGHT, 43.8607],
+	]:
+		var weight: int = sample[0]
+		var total: int = sample[1]
+		var percent: float = sample[2]
+		assert_eq(FakeDrops.percent_of(weight, total), percent, "%d of %d" % [weight, total])
+
+
+func test_counts_only_what_players_may_see() -> void:
+	server.set_items("iron-key", 1)
+	server.decide_next_roll("iron-key", "rust")
+	await client.sign_in()
+	await client.use_item("iron-key")
+
+	assert_eq(
+		server._drops.counts_to_view(server._base_now()),
+		[
+			{"drop": "wheel", "itemId": "red-ticket", "count": 0, "guaranteedIn": 4},
+			{"drop": "wheel", "itemId": "blue-ticket", "count": 0, "guaranteedIn": 4},
+			{"drop": "chest", "itemId": null, "count": 1, "guaranteedIn": 2},
+			{"drop": "vault", "itemId": null, "count": 0, "guaranteedIn": 3},
+		]
+	)
+
+
+func test_a_guarantee_that_was_passed_over_is_still_the_next_one() -> void:
+	server.set_items("iron-key", 5)
+	await client.sign_in()
+	for roll: int in 5:
+		server.decide_next_roll("iron-key", "rust")
+	await client.use_item("iron-key", 5)
+
+	var chest := server._drops.counts_to_view(server._base_now())[2]
+	assert_eq(chest, {"drop": "chest", "itemId": null, "count": 5, "guaranteedIn": 1})
 
 
 ## Signs in on a server with 10,000 boxes and a table for them with these entries, or without one.

@@ -14,15 +14,14 @@ extends FourXConnection
 ##
 ## All of them stand on one map. [method add_player] puts somebody else there without a client.
 
-const BaseState := preload("../base/base_state.gd")
 const Clock := preload("../time/clock.gd")
-const Fact := preload("fact.gd")
 const FakeAllianceOrders := preload("fake_alliance_orders.gd")
 const FakeAlliances := preload("fake_alliances.gd")
 const FakeBase := preload("fake_base.gd")
 const FakeDrops := preload("fake_drops.gd")
 const FakeEvents := preload("fake_events.gd")
 const FakeHealing := preload("fake_healing.gd")
+const FakeItems := preload("fake_items.gd")
 const FakeJoinRequests := preload("fake_join_requests.gd")
 const FakeMap := preload("fake_map.gd")
 const FakeMapView := preload("fake_map_view.gd")
@@ -37,7 +36,6 @@ const FakeVip := preload("fake_vip.gd")
 const Formation := preload("../base/formation.gd")
 const FormationRules := preload("../formation/formation_rules.gd")
 const GameDay := preload("../time/game_day.gd")
-const ItemRules := preload("../item/item_rules.gd")
 const JsonText := preload("../shared/json_text.gd")
 const MarchRules := preload("../march/march_rules.gd")
 const Mistakes := preload("mistakes.gd")
@@ -84,6 +82,7 @@ var _pack: Pack
 var _store: FakeStore
 var _events: FakeEvents
 var _drops: FakeDrops
+var _items: FakeItems
 var _clock: Clock
 ## How far the server's time is ahead of the ticks of the clock.
 var _ahead_of_ticks_ms: int
@@ -120,6 +119,7 @@ func _init(pack: PackSource, clock: Clock = null) -> void:
 	_map = FakeMap.new(_pack.map)
 	_spawns = FakeSpawns.new(_pack)
 	_profiles = FakeProfiles.new(_pack)
+	_items = FakeItems.new(_pack, _profiles, _drops)
 	_alliances = FakeAlliances.new(_pack, _profiles)
 	_alliance_orders = FakeAllianceOrders.new(_alliances)
 	_map_view = FakeMapView.new(_pack, _map, _spawns, _profiles)
@@ -537,6 +537,8 @@ func _show_to_everybody(request: Request) -> Answer:
 		return null
 	if request.path.begins_with("/map?"):
 		return _map_view.answer(request.path.get_slice("?", 1), _now_ms())
+	if request.path.begins_with("/drops/"):
+		return _drops.answer(request.path.trim_prefix("/drops/").uri_decode())
 	if request.path.begins_with("/alliances/"):
 		return _show_alliance(request.path.trim_prefix("/alliances/").uri_decode())
 	if request.path.begins_with("/bases/") and request.path.ends_with("/profile"):
@@ -612,6 +614,8 @@ func _show_part(player: FakePlayer, steps: PackedStringArray) -> Answer:
 			part = _events.to_view(base, _now_ms())
 		"store":
 			part = _store.to_view(base, _now_ms())
+		"drops":
+			return _give(_drops.counts_to_view(base))
 		_:
 			return _show(FOUND, base)
 
@@ -713,7 +717,7 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 		"formations" when request.method == Request.PUT and steps.size() == 2:
 			refusal = _save_formation(settled, steps[1], body)
 		"items":
-			refusal = _use_item(player, settled, steps[1], body, request.key)
+			refusal = _items.use(player, settled, steps[1], request, _now_ms())
 		"role":
 			var role_id: String = body.roleId
 			refusal = _choose_role(settled, role_id)
@@ -853,49 +857,6 @@ func _save_formation(base: FakeBase, slot_text: String, body: Dictionary) -> Ans
 	return null
 
 
-## Null when it has been used.
-func _use_item(
-	player: FakePlayer, base: FakeBase, item_id: String, body: Dictionary, key: String
-) -> Answer:
-	var count: int = body.count
-	var state := base.to_state()
-	var job := _find_target(state, body)
-	var item := _pack.items[item_id] if item_id in _pack.items else null
-	var is_unlocked := item != null and _profiles.has_all_of(base.id, item)
-	var missing := ItemRules.missing(_pack, state, item_id, count, job, _now_ms(), is_unlocked)
-	if not missing.is_empty():
-		return _refuse_for(missing[0])
-	if item.effect == FourXItem.DROP and not _drops.has_table_for(item_id):
-		push_error("The fake server's pack has no drop table for %s." % item_id)
-		return _refuse(NOT_FOUND, "UNKNOWN_DROP", "no drop table for %s" % item_id)
-
-	base.pay({}, {item_id: 1}, count)
-	base.credit(item.resources, count)
-	if item.effect == FourXItem.SPEED_UP:
-		base.speed_up(job.id, item.seconds * count)
-	elif item.effect == FourXItem.PERK:
-		base.start_perk(item_id, _now_ms(), _ms_in(item.seconds))
-	elif item.effect == FourXItem.UNLOCK:
-		_profiles.unlock(base.id, item)
-	elif item.effect == FourXItem.VIP_POINTS:
-		FakeVip.award(_pack, base, item.vip_points * count, _now_ms())
-	elif item.effect == FourXItem.DROP:
-		player.open_drop(_drops, base, item_id, count, key)
-	base.note(Fact.new("item.used", _now_ms(), {"itemId": item_id, "count": count}))
-	return null
-
-
-## The job an item is for: its queue and its id both have to be right. Null without one.
-func _find_target(base: BaseState, body: Dictionary) -> FourXJob:
-	if "target" not in body:
-		return null
-
-	var target: Dictionary = body.target
-	var job_id: String = target.jobId
-	var job := base.find_job(job_id)
-	return job if job and job.queue() == target.queue else null
-
-
 ## Null when it is the player's.
 func _choose_role(base: FakeBase, role_id: String) -> Answer:
 	var missing := RoleRules.missing(_pack, base.to_state(), role_id)
@@ -977,7 +938,7 @@ func _sell(base: FakeBase, offer_id: String) -> Answer:
 
 
 ## With every digit, like the engine. What a store took can be a hair less than a whole number.
-func _give(content: Dictionary, status: int = FOUND) -> Answer:
+func _give(content: Variant, status: int = FOUND) -> Answer:
 	return Answer.of(status, JsonText.of(content, true))
 
 

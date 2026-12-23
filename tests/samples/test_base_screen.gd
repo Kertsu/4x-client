@@ -156,7 +156,10 @@ func test_opens_a_crate_and_speeds_a_job_up() -> void:
 
 func test_opens_an_egg_and_shows_what_was_in_it() -> void:
 	await _until(func() -> bool: return _text_of("%Status") == "Online")
-	assert_true(_is_on_screen("%Items", "Gives something by chance"))
+	assert_string_contains(_texts_in("%Items"), "Gives one of these by chance")
+	await _until(func() -> bool: return _texts_in("%Items").contains("For sure within"))
+	assert_string_contains(_texts_in("%Items"), "20.0 % hurry: 2 × speed-up")
+	assert_string_contains(_texts_in("%Items"), "For sure within 20 more: helping-hand")
 
 	_press("5 of every item")
 	await _until(func() -> bool: return _texts_in("%Items").contains("lucky-egg, 5 here"))
@@ -166,6 +169,11 @@ func test_opens_an_egg_and_shows_what_was_in_it() -> void:
 	assert_string_contains(_text_of("%News"), "You got 5 gems, 1 × second-builder.")
 	assert_string_contains(_texts_in("%Items"), "lucky-egg, 4 here")
 	assert_string_contains(_texts_in("%Items"), "second-builder, 6 here")
+	assert_string_contains(_texts_in("%Items"), "For sure within 20 more")
+	# Decided too, because an egg can have another egg in it.
+	_press("Rare egg next")
+	_press_in("%Items", 5)
+	await _until(func() -> bool: return _texts_in("%Items").contains("lucky-egg, 3 here"))
 	assert_lt(_width_needed(), _width_of_the_window(), "the page still fits")
 
 

@@ -95,7 +95,7 @@ static func effect(client: FourXClient, item: FourXItem, count: int, target: Fou
 		return "Gives %d VIP points" % (item.vip_points * count)
 
 	if item.effect == FourXItem.DROP:
-		return "Gives something by chance"
+		return "Gives one of these by chance:\n%s" % chances(client.drops, item.id)
 
 	return "Gives %s" % "; ".join(_gains(client, item.resources, count))
 
@@ -146,6 +146,30 @@ static func reward(content: FourXReward, vip_points: int = 0) -> String:
 		parts.append("%d VIP points" % vip_points)
 
 	return "nothing" if parts.is_empty() else ", ".join(parts)
+
+
+## The chances as the server gives them, and beside them when something good comes for sure.
+static func chances(part: FourXDrops, item_id: String) -> String:
+	var refusal := part.refusal_of(item_id)
+	if refusal:
+		return "The server doesn't tell the chances: %s" % refusal
+
+	var parts: PackedStringArray = []
+	var guaranteed: PackedStringArray = []
+	for chance: FourXChance in part.chances_of(item_id):
+		parts.append("%s %% %s: %s" % [chance.percent, chance.entry_id, reward(chance.reward)])
+		if chance.is_guaranteed:
+			guaranteed.append(chance.entry_id)
+	if parts.is_empty():
+		return "Asking the server…"
+
+	var text := "\n".join(parts)
+	var within := part.guaranteed_in(item_id)
+	if within > 0:
+		text += "\nFor sure within %d more: %s" % [within, " or ".join(guaranteed)]
+	elif not guaranteed.is_empty():
+		text += "\nFor sure after some more: %s" % " or ".join(guaranteed)
+	return text
 
 
 ## A game has words and a show for each entry of its tables. This screen makes do with the ids.

@@ -188,6 +188,8 @@ else:
 	show_message(opening.reason)
 ```
 
+What can come out, and how likely it is, is under [the chances](#the-chances).
+
 - **The base has it already** when the result comes, so start the show from the result and not from `base_changed`, which comes just before. An animation can take as long as it likes.
 - **`entries`** has the ids from the server's table, in the order of the table, and how often each came up. One that gives nothing is there too. The game needs its own words and pictures for them, and something to show for an id it doesn't know, because the server's table can be newer.
 - **`reward` can be less than what came up.** Resources first pay what the base owes after a refunded purchase, and that is in `debt_paid`. Then they stop at the storage limit. What a full store turned away is lost, and the server doesn't say how much it was. Items always arrive in full.
@@ -195,7 +197,40 @@ else:
 - **An egg out of an egg** stays in the base until the player opens it.
 - **Every other item** gives a `FourXOpening` too. It is a `FourXResult`, and nothing is in its `entries`, its `reward` or its `debt_paid`. To put the result of another order into the same variable later, write `var result: FourXResult = await Client.use_item(...)`. With `:=` it only takes openings, and Godot says so only when the game gets there.
 
-The tables are in `drops.json`, or a folder `drops/`, in the server's content pack. **They belong on servers only:** they can hold chances that players aren't meant to see. The client never reads them, and a pack that has them loads as well, so [leave them out](installing.md#in-the-game) of the game you export. Only the [fake server](fake-server.md) needs them.
+### The chances
+
+Both app stores ask a game to show the chances of what it sells for money. `drops` is the [part](#beside-the-base) that has them, for every item with the `effect` `FourXItem.DROP`, and how long it is until something good comes for sure:
+
+```gdscript
+var drops := Client.drops
+
+drops.changed.connect(redraw)
+for chance in drops.chances_of("golden-egg"):      # in the order of the server's table
+	add_line(NAMES.get(chance.entry_id, "?"), "%s %%" % chance.percent, chance.reward)
+	if chance.is_guaranteed:
+		mark_line(chance.entry_id)
+
+var within := drops.guaranteed_in("golden-egg")    # 0 without a guarantee
+if within > 0:
+	show_guarantee(within)                           # "a hero within 12 more", and 1 is the next one
+
+if not drops.refusal_of("golden-egg").is_empty():
+	hide_buy_button()                                # nobody can say the chances
+elif not drops.is_known("golden-egg"):
+	show_loading_sign()                              # the chances, or only the guarantee, are on their way
+```
+
+- **The chances come before the guarantee.** So for a moment, or for as long as only the second read fails, `chances_of()` has them, `is_known()` is false and `guaranteed_in()` is 0. `is_guaranteed` marks its entries by then, so a game can say that there is a guarantee and that its count isn't known yet.
+- **No chances have a reason.** While the first answer is on its way, `chances_of()` is empty, `is_known()` is false and `refusal_of()` is empty. Then `refusal_of()` says why it stays empty: `ODDS_HIDDEN` for a table that hides its chances, `UNKNOWN_DROP` for one that the server doesn't have, and after half a minute without an answer why the read failed, such as `NO_ANSWER`. On a slow line, a very long list can take that long too. Don't sell an item for money while there is one. The client goes on trying after a failed read, for as long as a screen asks. What it knew before stays there.
+- **Show `percent` as it is.** It has up to 4 decimals, and the server has rounded it. With fewer, something rare would show as 0, and what the player reads would no longer be what the server says. Because of the rounding, the sum can be a hair off 100.
+- **A guarantee isn't in the chances.** They are those of an ordinary roll. So show the guarantee beside them: `is_guaranteed` marks the entries it is about, and one of these comes within `guaranteed_in()` more. When any of them comes up sooner by luck, the count starts again.
+- **It is right after every opening.** Once a game has asked for a count, every opening reads the counts again before it gives its result. So the result comes one answer later, but `guaranteed_in()` fits it. `base_changed` comes before that. A game that never asks reads nothing, and neither does an opening when the game has only asked about tables without a guarantee.
+- **Some items count together,** when the server's table says so: then a small key brings the big one closer, too.
+- **`reward`** is what comes up, before a debt or a full store takes something of it.
+- **A list of crates can ask at every redraw.** One request goes out for every table, and its answer holds for 5 minutes. Only an update of the server's pack changes it.
+- **The game's pack says which table an item rolls on.** When an update of the server lets it roll on another one, a game with the old pack shows the chances of the old one. So update both together.
+
+The tables are in `drops.json`, or a folder `drops/`, in the server's content pack. **They belong on servers only:** they can hold chances that players aren't meant to see. The client never reads them from the pack, and one that has them loads as well, so [leave them out](installing.md#in-the-game) of the game you export. Only the [fake server](fake-server.md) needs them.
 
 ### Perks
 
@@ -812,7 +847,6 @@ Besides:
 - Tell how a fight would go before the units leave, or what a full store has turned away.
 - Tell what a rally gets for beating an army. The content pack has `rallyReward` for that.
 - Tell how a march went that the server forgot before the client could read it. The server keeps the last five that came home, and drops the oldest when a new one leaves. Both signals still come, with an empty `outcome`. Its [report](#reports) has it.
-- Show the chances of a random reward, or how long it is until a guaranteed one.
 - Say what the base has in all from its buildings, research, role, perks and VIP level, such as how strong its units are or how fast they gather. The server counts it. Queues, marches and the room in the hospital are the exceptions. The client only says [what each of them gives](#what-a-level-gives).
 - Show or claim what an alliance reaches in a timed event, or show a ranking.
 - Sign out on every phone without deleting anything, or tell Apple that an account made with Sign in with Apple is gone. There are only guests so far.

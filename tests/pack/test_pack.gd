@@ -426,6 +426,15 @@ func test_knows_what_an_item_unlocks() -> void:
 	assert_eq([items["edge"].avatar, items["edge"].frame], ["", "f"])
 
 
+func test_knows_the_table_that_an_item_rolls_on() -> void:
+	var items := _items_with(
+		{"egg": {"type": "drop", "drop": "nest"}, "medal": {"type": "vipPoints", "amount": 5}}
+	)
+
+	assert_eq([items["egg"].effect, items["egg"].drop], [FourXItem.DROP, "nest"])
+	assert_eq(items["medal"].drop, "")
+
+
 func test_knows_the_vip_points_of_an_item() -> void:
 	var items := _items_with(
 		{"medal": {"type": "vipPoints", "amount": 5}, "chest": {"type": "drop", "amount": 5}}

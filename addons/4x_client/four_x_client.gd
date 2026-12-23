@@ -24,7 +24,7 @@ extends Node
 ## What isn't about the base itself has a [FourXPart] of its own, such as
 ## [member daily_reward], [member quests], [member map], [member store], [member marches],
 ## [member formations], [member events], [member reports], [member profile], [member alliance],
-## [member vip] and [member account].
+## [member vip], [member drops] and [member account].
 
 ## There is news about the base: from an order, a job that ended, a march that moved, or a read. Ask
 ## again for what the screen shows.
@@ -71,6 +71,7 @@ const Clock := preload("time/clock.gd")
 const Courier := preload("connection/courier.gd")
 const Deletion := preload("account/deletion.gd")
 const EventStanding := preload("event/event_standing.gd")
+const Guarantees := preload("drop/guarantees.gd")
 const HealingRules := preload("healing/healing_rules.gd")
 const ItemRules := preload("item/item_rules.gd")
 const Pack := preload("pack/pack.gd")
@@ -115,6 +116,8 @@ var alliance: FourXAlliances
 ## The VIP ladder: the player's points and level, what the next one takes, and what the level gives
 ## every day.
 var vip: FourXVip
+## The chances of what items give by chance, and how long it is until something good comes for sure.
+var drops: FourXDrops
 ## The player's account, and deleting it.
 var account: FourXAccount
 
@@ -129,6 +132,8 @@ var _wardrobe: Wardrobe
 var _vip_standing: VipStanding
 ## The events, also for the base, because the server pays for them by itself.
 var _event_standing: EventStanding
+## How far the player is from what random rewards guarantee, for the items that are opened.
+var _guarantees: Guarantees
 var _deletion: Deletion
 
 ## Null until signed in.
@@ -191,6 +196,9 @@ func _init(
 	# The map shows its tag, and the alliance shows the name and the picture of every member.
 	alliance_keeper.ordered.connect(map_keeper.outdate)
 	profile_keeper.ordered.connect(alliance_keeper.outdate_for_order)
+	var drops_keeper := _new_part_keeper()
+	_guarantees = Guarantees.new(drops_keeper)
+	drops = FourXDrops.new(drops_keeper, _pack, _guarantees)
 	_deletion = Deletion.new(_courier)
 	_deletion.worked.connect(_leave_base)
 	account = FourXAccount.new(_new_part_keeper(), _deletion)
@@ -602,7 +610,8 @@ func research(research_id: String) -> FourXResult:
 ##
 ## What came out by chance is in the [FourXOpening], and the base has it by then. The server rolls
 ## once, so it is the same when the answer got lost and the client had to ask again. What comes out
-## can be an item to open, too, and that one stays in the base until the player uses it.
+## can be an item to open, too, and that one stays in the base until the player uses it. Its chances
+## are in [member drops].
 ##
 ## Refusals, besides those of every order (see [method upgrade]). After
 ## [constant FourXResult.NO_ANSWER], [code]SERVER_BUSY[/code] or
@@ -637,6 +646,12 @@ func use_item(item_id: String, count: int = 1, job: FourXJob = null) -> FourXOpe
 	# Only the server knows what an item does that isn't in the game's pack.
 	if not item or item.effect == FourXItem.VIP_POINTS:
 		_vip_standing.read_again()
+	if content.has("opened"):
+		await _guarantees.catch_up()
+	elif not result.ok:
+		# It may have run without an answer. After a clear refusal this is one read too many, and only
+		# when somebody asks.
+		_guarantees.outdate()
 	return FourXOpening.of(result, content)
 
 

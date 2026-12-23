@@ -13,6 +13,7 @@ The first version. Played through against 4x-engine at commit `3e162cd`.
 - Have several buildings of one kind: ask for, build and upgrade each in its own slot, and hear which one is finished.
 - Ask for the items of the pack, what they do, how many the base has and what is missing for using one. Open crates of resources, and end builds, training and research sooner with speed-ups.
 - Open items that give something by chance, up to 10,000 at once, and get what came up, how often, and what the base really got of it as the result of `use_item()`, also after a lost answer. On the fake server, decide what the next one gives with `decide_next_roll()`.
+- Ask for the chances of what an item gives by chance with `client.drops`, in percent and with the rewards, and within how many more something good comes for sure. When the server doesn't tell the chances, it says why.
 - Ask for the daily reward and the days in a row, and claim it with `client.daily_reward`.
 - Ask for the quests, how far the player is and how many rewards wait, and claim them with `client.quests`. The base also has what the server pays by itself at the end of a day or a week.
 - Ask for the map around the base with `client.map`: other players' bases, hostile armies with their reward, and places to gather from, for any area a camera shows.
