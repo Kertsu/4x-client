@@ -2,7 +2,7 @@
 
 `FourXClient` is the one class a game talks to. This page shows how its parts fit together. Every method, signal and reason is described in Godot's own help: press F1 and search for `FourXClient`.
 
-[samples/base_screen](../samples/base_screen) is a whole screen made this way, [samples/map_screen](../samples/map_screen) a map to drag around, and [samples/profile_screen](../samples/profile_screen) two players who change their profiles, found alliances, join each other's, lead them, give out ranks and write to all members.
+[samples/base_screen](../samples/base_screen) is a whole screen made this way, [samples/map_screen](../samples/map_screen) a map to drag around, and [samples/profile_screen](../samples/profile_screen) two players who change their profiles, found alliances, join each other's, lead them, give out ranks and titles that pay, and write to all members.
 
 ## Set it up
 
@@ -904,7 +904,33 @@ await alliance.set_title(base_id, "quartermaster")   # "" takes it away
 - **`RANK_FULL` and `TITLE_FULL`** have in `needed` how many members have it, and in `available` the most that can. A rank whose `cap` is `NO_CAP` has room for any number. Nothing is missing for what a member has already.
 - **`RANK_TOO_LOW`** has in `id` the lowest rank that the title needs, its `min_rank_id`. Whoever gets a lower rank than that loses the title.
 - **Another leader** has neither a rank nor a title. After `hand_over_to()`, the old one gets the rank that the new one had, without a title.
+- **What they pay** is below, in [What a rank or a title pays](#what-a-rank-or-a-title-pays).
 - **A member who was given one** sees it within 30 seconds while a screen asks for the alliance, and `changed` comes. The server tells nobody.
+
+### What a rank or a title pays
+
+A content pack can let a rank or a title pay whoever has it, again and again. The player claims what has come together:
+
+```gdscript
+var officer := alliance.find_rank("officer")          # and the same of find_title()
+if officer.reward:                                    # null when it pays nothing
+	show_pay(officer.reward, officer.reward_interval_seconds)
+
+for payout in alliance.rewards():                     # what runs out first comes first
+	add_payout(payout.rank_id, payout.title_id, payout.reward, alliance.time_to_claim(payout))
+
+var claim := await alliance.claim_rewards()           # all of them
+if claim.ok:
+	show_gains(claim.reward)                            # what the base really got
+```
+
+- **It is there for a player in no alliance, too.** The members, the requests and the announcements are empty for them, but what was earned stays after leaving, after being sent away and after the end of the alliance. So show the button wherever `rewards()` isn't empty, and don't look at `mine()` for it.
+- **One payout for every whole interval.** A rank and a title count for themselves. With another one the time starts anew, and what had begun is lost. The same one given again changes nothing. The leader has neither, and gets nothing.
+- **Each waits for a time that the content pack sets,** and then it is lost. `time_to_claim()` says for how long still. At that moment it is gone from the list, also without a connection. `changed` doesn't tell of that, so keep asking while the list is on the screen.
+- **When the next one comes, nobody says.** The server doesn't tell since when somebody has a rank. A game can say how often a rank pays, and not when. While a screen asks for `rewards()`, the client reads them every 30 seconds, so a new one can take that long to show. A sign on the main screen asks the same, a few times a second.
+- **A claim takes all.** `claim.reward` is what came in: a full store takes less, and the rest is lost for good. So show what is waiting next to how full the store is. When nothing waits, the claim is ok and its reward is empty.
+- **50 are listed at most,** those that run out first. More can be waiting behind them, and the claim takes those, too. When one of the 50 runs out, the next moves up with the next read. Until then there are fewer, so the number alone doesn't say whether more are waiting.
+- **No report** in the inbox tells of a payout or a claim. The result of the claim is the only word about it.
 
 ### Announcements
 
@@ -976,7 +1002,8 @@ Besides:
 ## What it doesn't do yet
 
 - Find an alliance without its id, or invite somebody.
-- Change an alliance's name or tag, chat with its members, or claim what a rank or a title pays.
+- Change an alliance's name or tag, or chat with its members.
+- Claim a single payout of a rank or a title, or say when the next one comes.
 - Tell of a new announcement without a question. The engine sends no news of them.
 - Count the troops of allies in the garrison, or tell of an attack on the base.
 - Everything else the engine has: attacks on other bases, rallies and so on. An order the client doesn't know can't be given through it.

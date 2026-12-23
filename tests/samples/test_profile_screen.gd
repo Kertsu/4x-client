@@ -198,6 +198,29 @@ func test_a_leader_gives_a_rank_and_a_title() -> void:
 	await _until(func() -> bool: return cards[1]._alliance._shown.text.contains("a member, novice"))
 
 
+func test_claims_what_a_title_pays() -> void:
+	await _let_the_other_one_in()
+	assert_true(cards[1]._alliance._leading.visible)
+	assert_string_contains(cards[1]._alliance._leading._describe_seats(), "5 gems every 30 seconds")
+	var box := cards[1]._alliance._rewards
+	assert_false(box._claim.visible)
+	_press(cards[0], "Title: herald")
+	await _until(_shows.bind(cards[0], "Title: none"))
+	_skip_until_heard()
+	await _until(func() -> bool: return box._claim.visible)
+	# The list can be there before the base, which says how far the server has skipped.
+	await _until(func() -> bool: return box._waiting.text.contains("5 gems for herald, for 2"))
+	assert_lte(screen._players.get_combined_minimum_size().x, ROOM_ON_A_PHONE)
+
+	# It stays without the alliance.
+	_press(cards[1], "Leave the alliance")
+	await _until(_shows.bind(cards[1], "In no alliance"))
+	assert_true(box._claim.visible)
+	_press(cards[1], "Claim it all")
+	await _until(_shows.bind(cards[1], "Claimed 5 gems"))
+	await _until(func() -> bool: return not box._claim.visible)
+
+
 func test_says_what_a_member_lacks() -> void:
 	await _let_the_other_one_in()
 	assert_true(_shows(cards[1], "Rank novice\nRank elder, may approveRequests\nRank officer, at"))

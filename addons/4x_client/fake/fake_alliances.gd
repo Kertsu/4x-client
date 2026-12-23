@@ -6,6 +6,7 @@ const FakeAlliance := preload("fake_alliance.gd")
 const FakeFeed := preload("fake_feed.gd")
 const FakeJoinRequests := preload("fake_join_requests.gd")
 const FakeProfiles := preload("fake_profiles.gd")
+const FakeStints := preload("fake_stints.gd")
 const FoundingRules := preload("../alliance/founding_rules.gd")
 const JoiningRules := preload("../alliance/joining_rules.gd")
 const LeadingRules := preload("../alliance/leading_rules.gd")
@@ -21,11 +22,14 @@ var _alliances: Array[FakeAlliance] = []
 var _requests := FakeJoinRequests.new()
 ## When each base left an alliance last, by its id.
 var _left_ms: Dictionary[String, int] = {}
+## Since when everybody has their rank and title. Every change of one goes through `follow`.
+var _stints: FakeStints
 
 
 func _init(pack: Pack, profiles: FakeProfiles) -> void:
 	_pack = pack
 	_profiles = profiles
+	_stints = FakeStints.new(pack)
 
 
 ## Null for a base in none.
@@ -141,6 +145,7 @@ func join(alliance: FakeAlliance, base_id: String, now_ms: int) -> void:
 	alliance.joined_ms[base_id] = now_ms
 	var is_leader := base_id == alliance.leader_id
 	alliance.set_seat(base_id, "" if is_leader else _pack.alliance.lowest_rank_id())
+	_stints.follow(alliance, now_ms)
 	_profiles.set_alliance(base_id, alliance)
 
 
@@ -181,6 +186,7 @@ func leave(base_id: String, now_ms: int) -> void:
 	elif alliance.leader_id == base_id:
 		alliance.leader_id = _next_leader_of(alliance)
 		alliance.set_seat(alliance.leader_id, "")
+	_stints.follow(alliance, now_ms)
 
 
 ## The code that the base is refused with when it describes its alliance like this, or empty.
@@ -240,21 +246,24 @@ func problem_with_title(base_id: String, member_id: String, title_id: String) ->
 
 
 ## A title that needs a higher rank is lost.
-func set_rank(member_id: String, rank_id: String) -> void:
+func set_rank(member_id: String, rank_id: String, now_ms: int) -> void:
 	var alliance := find_of(member_id)
 	var title_id := alliance.hierarchy.title_ids[member_id]
 	var keeps_title := RankRules.is_high_enough(_pack, rank_id, title_id)
 	alliance.set_seat(member_id, rank_id, title_id if keeps_title else "")
+	_stints.follow(alliance, now_ms)
 
 
-func set_title(member_id: String, title_id: String) -> void:
-	find_of(member_id).hierarchy.title_ids[member_id] = title_id
+func set_title(member_id: String, title_id: String, now_ms: int) -> void:
+	var alliance := find_of(member_id)
+	alliance.hierarchy.title_ids[member_id] = title_id
+	_stints.follow(alliance, now_ms)
 
 
 ## Gives a member this rank and this title without its leader's word. Gives the code that the server
 ## would refuse the leader with, and changes nothing then, or an empty text. No leader can take a
 ## rank away, but on the engine a member from before the pack had ranks is without one.
-func put_at_rank(base_id: String, rank_id: String, title_id: String) -> String:
+func put_at_rank(base_id: String, rank_id: String, title_id: String, now_ms: int) -> String:
 	var alliance := find_of(base_id)
 	if not alliance:
 		return "NOT_IN_ALLIANCE"
@@ -275,6 +284,7 @@ func put_at_rank(base_id: String, rank_id: String, title_id: String) -> String:
 		return refusal
 
 	alliance.set_seat(base_id, rank_id, title_id)
+	_stints.follow(alliance, now_ms)
 	return ""
 
 
@@ -320,11 +330,22 @@ func announcements_to_view(base_id: String, cursor: String) -> Dictionary:
 	return alliance.feed.page_to_view(alliance.id, FakeFeed.find_end(cursor))
 
 
+## The engine's answer about what a base can claim for its ranks and titles, in an alliance or not.
+func rewards_to_view(base_id: String, now_ms: int) -> Dictionary:
+	return _stints.to_view(base_id, now_ms)
+
+
+## Takes all of that from what waits. Null when there is nothing.
+func take_rewards(base_id: String, now_ms: int) -> FourXReward:
+	return _stints.take_all(base_id, now_ms)
+
+
 ## The new leader has no rank and no title. The old one gets that rank, without a title.
-func hand_over(alliance: FakeAlliance, member_id: String) -> void:
+func hand_over(alliance: FakeAlliance, member_id: String, now_ms: int) -> void:
 	alliance.set_seat(alliance.leader_id, alliance.hierarchy.rank_ids[member_id])
 	alliance.set_seat(member_id, "")
 	alliance.leader_id = member_id
+	_stints.follow(alliance, now_ms)
 
 
 ## Takes everybody out of an alliance, so that it is gone.

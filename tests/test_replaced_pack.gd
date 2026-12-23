@@ -104,6 +104,7 @@ func _ask_everything(player: FourXClient) -> void:
 	player.profile.name()
 	player.profile.missing_for_rename("Rex")
 	player.alliance.missing_for_founding("The Hall", "HALL")
+	player.alliance.rewards()
 	player.marches.capacity_of({"guard": 1})
 	player.marches.missing_for_spawn("den", {"guard": 1})
 	player.marches.missing_for_node("meadow", {"guard": 1})

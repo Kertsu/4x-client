@@ -17,3 +17,11 @@ static func of(entry: JsonRecord) -> FourXReward:
 		reward.resources[resource_id] = floori(amounts[resource_id])
 	reward.items = entry.whole_numbers("items", {})
 	return reward
+
+
+## Another one with the same in it, to change without changing this one.
+func copy() -> FourXReward:
+	var other := FourXReward.new()
+	other.resources = resources.duplicate()
+	other.items = items.duplicate()
+	return other

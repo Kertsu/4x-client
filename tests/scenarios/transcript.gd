@@ -29,6 +29,7 @@ const OfferList := preload("res://addons/4x_client/store/offer_list.gd")
 const QuestBoard := preload("res://addons/4x_client/quest/quest_board.gd")
 const ReportList := preload("res://addons/4x_client/report/report_list.gd")
 const RequestList := preload("res://addons/4x_client/alliance/request_list.gd")
+const RewardList := preload("res://addons/4x_client/alliance/reward_list.gd")
 const RollCounts := preload("res://addons/4x_client/drop/roll_counts.gd")
 const ShownProfile := preload("res://addons/4x_client/profile/shown_profile.gd")
 const Transcript := preload("transcript.gd")
@@ -222,6 +223,12 @@ static func _take(request: Request, content: JsonRecord) -> Object:
 		if request.is_action():
 			return FourXAnnouncement.of(content)
 		return AnnouncementPage.of(content, 0)
+
+	if request.path.ends_with("/alliance/rewards"):
+		return RewardList.of(content, 0)
+
+	if request.path.ends_with("/alliance/rewards/claim"):
+		return FourXReward.of(content)
 
 	if request.path.begins_with("/map?"):
 		return MapPiece.of(content, content.moment_ms("asOf"), _pack, "")

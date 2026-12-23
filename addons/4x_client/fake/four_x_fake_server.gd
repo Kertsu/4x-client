@@ -415,7 +415,7 @@ func set_alliance(base_id: String, alliance_id: String) -> void:
 ## What is left out, they don't have, and an empty [param rank_id] is for a member from before the
 ## game had ranks. If the server would refuse the leader, nothing happens.
 func set_alliance_rank(base_id: String, rank_id: String, title_id: String = "") -> void:
-	var problem := _alliances.put_at_rank(base_id, rank_id, title_id)
+	var problem := _alliances.put_at_rank(base_id, rank_id, title_id, _now_ms())
 	if problem:
 		push_error("The fake server refuses %s the rank %s: %s." % [base_id, rank_id, problem])
 		return
@@ -640,7 +640,7 @@ func _show_profile(base_id: String) -> Answer:
 func _show_part(player: FakePlayer, steps: PackedStringArray) -> Answer:
 	var base := player.base.settled_to(_now_ms())
 	var where := "/".join(steps)
-	var about_alliance := _alliance_views.answer(base.id, where)
+	var about_alliance := _alliance_views.answer(base.id, where, _now_ms())
 	if about_alliance:
 		return about_alliance
 

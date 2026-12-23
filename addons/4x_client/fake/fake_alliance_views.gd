@@ -31,7 +31,7 @@ func look_up(alliance_id: String) -> Answer:
 
 
 ## `where` is the path under the base. Null for one that isn't about its alliance.
-func answer(base_id: String, where: String) -> Answer:
+func answer(base_id: String, where: String, now_ms: int) -> Answer:
 	match where.get_slice("?", 0):
 		"alliance":
 			return _give(_alliances.to_view(base_id))
@@ -42,6 +42,8 @@ func answer(base_id: String, where: String) -> Answer:
 			return _give(_alliances.requests_to_view(alliance))
 		"alliance/announcements":
 			return _show_announcements(base_id, where)
+		"alliance/rewards":
+			return _give(_alliances.rewards_to_view(base_id, now_ms))
 	return null
 
 

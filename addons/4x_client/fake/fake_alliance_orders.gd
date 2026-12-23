@@ -30,6 +30,7 @@ var _orders: Dictionary[String, Callable] = {
 	"POST alliance/title": _set_title,
 	"POST alliance/disband": _disband,
 	"POST alliance/announcements": _announce,
+	"POST alliance/rewards/claim": _claim,
 }
 
 
@@ -154,32 +155,32 @@ func _kick(player: FakePlayer, request: Request, now_ms: int) -> String:
 	return ""
 
 
-func _hand_over(player: FakePlayer, request: Request, _now_ms: int) -> String:
+func _hand_over(player: FakePlayer, request: Request, now_ms: int) -> String:
 	var member_id: String = request.body.baseId
 	var problem := _alliances.problem_with_heir(player.base.id, member_id)
 	if problem:
 		return problem
 
 	var alliance := _alliances.find_of(player.base.id)
-	_alliances.hand_over(alliance, member_id)
+	_alliances.hand_over(alliance, member_id, now_ms)
 	player.results[request.key] = _alliances.alliance_to_view(alliance)
 	return ""
 
 
-func _set_rank(player: FakePlayer, request: Request, _now_ms: int) -> String:
+func _set_rank(player: FakePlayer, request: Request, now_ms: int) -> String:
 	var member_id: String = request.body.baseId
 	var rank_id: String = request.body.rankId
 	var problem := _alliances.problem_with_rank(player.base.id, member_id, rank_id)
 	if problem:
 		return problem
 
-	_alliances.set_rank(member_id, rank_id)
+	_alliances.set_rank(member_id, rank_id, now_ms)
 	var alliance := _alliances.find_of(player.base.id)
 	player.results[request.key] = _alliances.alliance_to_view(alliance)
 	return ""
 
 
-func _set_title(player: FakePlayer, request: Request, _now_ms: int) -> String:
+func _set_title(player: FakePlayer, request: Request, now_ms: int) -> String:
 	var member_id: String = request.body.baseId
 	# Null takes it away.
 	var title: Variant = request.body.titleId
@@ -188,7 +189,7 @@ func _set_title(player: FakePlayer, request: Request, _now_ms: int) -> String:
 	if problem:
 		return problem
 
-	_alliances.set_title(member_id, title_id)
+	_alliances.set_title(member_id, title_id, now_ms)
 	var alliance := _alliances.find_of(player.base.id)
 	player.results[request.key] = _alliances.alliance_to_view(alliance)
 	return ""
@@ -211,4 +212,15 @@ func _announce(player: FakePlayer, request: Request, now_ms: int) -> String:
 		return problem
 
 	player.results[request.key] = _alliances.announce(player.base.id, text, now_ms)
+	return ""
+
+
+## The base only changes, and is only saved, when it gets something.
+func _claim(player: FakePlayer, request: Request, now_ms: int) -> String:
+	var credited := {"resources": {}, "items": {}}
+	var reward := _alliances.take_rewards(player.base.id, now_ms)
+	if reward:
+		player.base = player.base.settled_to(now_ms)
+		credited = player.base.give(reward)
+	player.results[request.key] = credited
 	return ""

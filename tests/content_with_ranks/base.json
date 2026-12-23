@@ -14,7 +14,12 @@
     ],
     "allianceTitles": [
         { "id": "herald", "seats": 1, "reward": { "intervalSeconds": 60, "resources": { "food": 1 } } },
-        { "id": "quartermaster", "seats": 1, "minRank": "elder" }
+        {
+            "id": "quartermaster",
+            "seats": 1,
+            "minRank": "elder",
+            "reward": { "intervalSeconds": 90, "resources": { "food": 2 }, "items": { "permit": 1 } }
+        }
     ],
     "allianceRewardExpirySeconds": 86400
 }

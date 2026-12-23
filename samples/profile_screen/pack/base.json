@@ -6,10 +6,11 @@
     "allianceRanks": [
         { "id": "novice" },
         { "id": "elder", "permissions": ["approveRequests"] },
-        { "id": "officer", "cap": 1, "permissions": ["approveRequests", "kick", "postAnnouncements"] }
+        { "id": "officer", "cap": 1, "permissions": ["approveRequests", "kick", "postAnnouncements"], "reward": { "intervalSeconds": 60, "resources": { "gems": 10 } } }
     ],
     "allianceTitles": [
-        { "id": "herald", "seats": 1 },
+        { "id": "herald", "seats": 1, "reward": { "intervalSeconds": 30, "resources": { "gems": 5 } } },
         { "id": "quartermaster", "seats": 1, "minRank": "elder" }
-    ]
+    ],
+    "allianceRewardExpirySeconds": 300
 }
