@@ -156,9 +156,12 @@ func _describe(tile: Rect2i) -> String:
 		var state := (
 			"Here now" if spawn.is_there else "Back in %d s" % ceili(spawn.seconds_until_back)
 		)
+		var promise := "The winner gets %s." % spawn.reward.resources
+		if spawn.is_rally_only:
+			promise = "Only a rally can fight it."
 		return (
-			"%s level %d: %s. %s. The winner gets %s."
-			% [spawn.encounter_id, spawn.level, spawn.army, state, spawn.reward.resources]
+			"%s level %d: %s. %s. %s"
+			% [spawn.encounter_id, spawn.level, spawn.army, state, promise]
 		)
 	for node: FourXMapNode in _client.map.nodes_in(tile):
 		var state := "Nobody is there"

@@ -87,7 +87,21 @@ func test_shows_what_the_server_and_the_pack_know() -> void:
 	assert_eq([quarry.occupied_by, quarry.seconds_until_full], ["", 0.0])
 
 	assert_eq(client.map.nodes_in(Rect2i(0, 0, 1, 5)).size(), 0, "only what is in the area")
-	assert_eq(client.map.spawns_in(Rect2i(1, 0, 2, 5)).size(), 0)
+	assert_eq(client.map.spawns_in(Rect2i(1, 0, 1, 5)).size(), 0)
+
+
+func test_shows_which_army_only_a_rally_can_fight() -> void:
+	await client.sign_in()
+	_look_at(ALL, 1)
+	for spawn: FourXMapSpawn in client.map.spawns_in(ALL):
+		assert_eq(spawn.is_rally_only, spawn.id == "lair", spawn.id)
+
+	server.beat_spawn("lair", 60)
+	client.notification(NOTIFICATION_APPLICATION_RESUMED)
+	_look_at(ALL, 1)
+	var lair := client.map.spawns_in(Rect2i(2, 2, 1, 1))[0]
+	assert_false(lair.is_there)
+	assert_true(lair.is_rally_only, "also while it is gone")
 
 
 func test_a_question_neither_sends_nor_tells() -> void:
@@ -336,7 +350,7 @@ func test_there_is_nothing_outside_of_the_map() -> void:
 	var beyond := Rect2i(-100, -100, 1000, 1000)
 	_look_at(beyond, 1)
 	assert_true(client.map.is_known(beyond))
-	assert_eq(client.map.spawns_in(beyond).size(), 2)
+	assert_eq(client.map.spawns_in(beyond).size(), 3)
 	assert_eq(_columns_and_rows_sent().size(), 4)
 	for request: FourXConnection.Request in line.sent:
 		assert_false(request.path.contains("=-"), "asks for nothing outside")

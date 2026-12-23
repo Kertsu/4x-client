@@ -18,10 +18,12 @@ var encounter_id: String
 var level: int
 ## The units that defend it, by their id.
 var army: Dictionary[String, int] = {}
-## What an ordinary march gets for a win, as the content pack promises it. A full store takes less.
-## The content pack can let only a rally fight a level. The add-on doesn't tell that yet, nor what a
-## rally gets.
+## What a march gets for a win, as the content pack promises it. A full store takes less. The add-on
+## doesn't tell yet what a rally gets.
 var reward := FourXReward.new()
+## Whether it is too strong for one player, so that only a rally can fight it. A march against it is
+## refused.
+var is_rally_only: bool
 ## False while the army is beaten and not back yet.
 var is_there: bool
 ## How long until it is back. 0 while it is there.
@@ -47,6 +49,7 @@ static func of(entry: JsonRecord, pack: Pack) -> FourXMapSpawn:
 	if definition:
 		spawn.army = definition.army
 		spawn.reward = definition.reward
+		spawn.is_rally_only = definition.is_rally_only
 	return spawn
 
 
@@ -62,6 +65,7 @@ func seen_at(now_ms: int) -> FourXMapSpawn:
 	seen.level = level
 	seen.army = army
 	seen.reward = reward
+	seen.is_rally_only = is_rally_only
 	seen.is_there = now_ms >= _back_ms
 	seen.seconds_until_back = maxi(0, _back_ms - now_ms) / MS_PER_SECOND
 	return seen

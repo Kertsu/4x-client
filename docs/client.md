@@ -268,6 +268,7 @@ Client.map.is_known(area)         # false until all of the area was read once
 - **Keep asking while the map is on the screen,** at least twice a second. What other players do shows after about 10 seconds, when the client has read the piece again. A map that nobody asks for sends nothing.
 - **An area can reach over the edge of the map.** There is nothing, and nothing to wait for.
 - **What comes back by the clock isn't told.** A beaten army has `seconds_until_back` and an empty node `seconds_until_full`. When that time is over the next question has it back, also without a connection. So draw the map a few times a second even when nobody moves it.
+- **Some armies only a rally can fight.** `is_rally_only` says so before the player picks units. The add-on has no rallies yet.
 - **What you get is how it was when you asked.** The army of a spawn, its reward and what a full node holds are in it too. They come from the content pack, so only read them.
 
 `is_known()` without an area is about `home()`, so a loading screen can ask it like any other part.
@@ -313,7 +314,7 @@ The answer to a purchase doesn't say what it really gave. The server files a rep
 
 - Everything else the engine has: marches and so on. An order the client doesn't know can't be given through it.
 - Send anything to a place on the map, tell how long the way there takes, or show the map of another world.
-- Tell that only a rally can fight an army on the map, or what a rally gets for it. The content pack has `rallyOnly` and `rallyReward` for that.
+- Tell what a rally gets for beating an army. The content pack has `rallyReward` for that.
 - Items other than crates of resources, speed-ups and perks. See [above](#use-items).
 - What research, roles and perks improve in fights, on marches and in an alliance. The server counts it, but the client doesn't show it. `grants` has the number for some of it, such as `marches`, and nothing for the rest: a role or perk that only makes units stronger, or lets allies help more, can be chosen or used, and its `grants` are empty.
 - Tell what the server paid for quests by itself. It files a report about it, and the client has no reports yet.
