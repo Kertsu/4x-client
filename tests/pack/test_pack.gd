@@ -306,7 +306,7 @@ func test_knows_the_vip_levels() -> void:
 	var levels := [
 		{"points": 0},
 		{"points": 5, "grants": {"rename": 1}},
-		{"points": 9, "modifiers": [modifier], "dailyReward": {}},
+		{"points": 9, "modifiers": [modifier], "dailyReward": {"items": {"key": 2}}},
 	]
 	var ladder := {"levels": levels, "pointsPerPremiumSpent": {"gems": 3}}
 	var pack := Pack.new(PackInMemory.new(GOOD.merged({"vip": ladder})))
@@ -319,6 +319,8 @@ func test_knows_the_vip_levels() -> void:
 		[0, 4, 5, 8, 9, 99].map(func(points: int) -> int: return pack.vip.level_at(points)),
 		[0, 0, 1, 1, 2, 2]
 	)
+	assert_eq(pack.vip.daily_reward_at(2).items, {"key": 2})
+	assert_eq([pack.vip.daily_reward_at(1), pack.vip.daily_reward_at(3)], [null, null])
 	assert_eq(pack.vip.points_for_purchase("gems", 4), 12)
 	assert_eq(pack.vip.points_for_purchase("food", 4), 0)
 
@@ -327,6 +329,7 @@ func test_has_no_vip_levels_unless_it_says_so() -> void:
 	var ladder := Pack.new(PackInMemory.new(GOOD)).vip
 
 	assert_eq([ladder.levels.size(), ladder.last_level(), ladder.level_at(9)], [0, 0, 0])
+	assert_null(ladder.daily_reward_at(0))
 
 
 func test_skips_what_it_does_not_know() -> void:

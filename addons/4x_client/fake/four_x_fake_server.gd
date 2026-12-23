@@ -35,6 +35,7 @@ const GameDay := preload("../time/game_day.gd")
 const ItemRules := preload("../item/item_rules.gd")
 const JsonText := preload("../shared/json_text.gd")
 const MarchRules := preload("../march/march_rules.gd")
+const Mistakes := preload("mistakes.gd")
 const Pack := preload("../pack/pack.gd")
 const PackSource := preload("../pack/pack_source.gd")
 const ResearchRules := preload("../research/research_rules.gd")
@@ -188,7 +189,7 @@ func set_streak(days: int) -> void:
 
 
 ## Puts the player on a VIP level, with [param more_points] beyond what it takes. Nothing counts it
-## as a level that was reached here.
+## as a level that was reached here. Its daily reward waits, unless the player claimed one today.
 func set_vip_level(level: int, more_points: int = 0) -> void:
 	if level < 0 or level >= _pack.vip.levels.size():
 		push_error("The fake server's pack has no VIP level %d." % level)
@@ -549,7 +550,7 @@ func _show_part(player: FakePlayer, steps: PackedStringArray) -> Answer:
 		"alliance":
 			part = _alliances.to_view(base.id)
 		"vip":
-			part = FakeVip.to_view(_pack, base)
+			part = FakeVip.to_view(_pack, base, _now_ms())
 		"alliance/requests":
 			var alliance := _alliances.find_of(base.id)
 			if not alliance:
@@ -633,7 +634,7 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 	var order := steps[0]
 	var is_recall := order == "marches" and steps.size() > 1
 	var is_founding := order == "alliance" and steps.size() == 1
-	var done := FOUND if order in ["items", "role", "store"] or is_recall else CREATED
+	var done := FOUND if order in ["items", "role", "store", "vip"] or is_recall else CREATED
 	if request.key in player.results:
 		return _give(player.results[request.key], CREATED if is_founding else FOUND)
 	if request.key in player.done_keys:
@@ -681,6 +682,8 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 			refusal = _decide(player, asking_id, steps[1] == "approve", request.key)
 		"sign-in":
 			refusal = _claim_daily_reward(player, settled, request.key)
+		"vip" when steps.slice(1) == PackedStringArray(["daily"]):
+			refusal = _claim_vip_reward(settled)
 		"quests":
 			var step: int = body.step
 			var quest_id := steps[1].uri_decode()
@@ -934,6 +937,17 @@ func _claim_daily_reward(player: FakePlayer, base: FakeBase, key: String) -> Ans
 
 
 ## Null when it was given.
+func _claim_vip_reward(base: FakeBase) -> Answer:
+	var problem := FakeVip.problem(_pack, base, _now_ms())
+	if problem:
+		var status := NOT_FOUND if problem == "NO_VIP_DAILY_REWARD" else CONFLICT
+		return _refuse(status, problem, "refused for the VIP reward")
+
+	FakeVip.claim(_pack, base, _now_ms())
+	return null
+
+
+## Null when it was given.
 func _claim_quest(
 	player: FakePlayer, base: FakeBase, quest_id: String, step: int, key: String
 ) -> Answer:
@@ -975,25 +989,8 @@ func _show(status: int, base: FakeBase) -> Answer:
 
 
 func _refuse_for(missing: FourXMissing) -> Answer:
-	var is_nonsense := (
-		missing.reason
-		in [
-			"UNKNOWN_BUILDING",
-			"UNKNOWN_SLOT",
-			"UNKNOWN_UNIT",
-			"UNKNOWN_RESEARCH",
-			"UNKNOWN_ITEM",
-			"UNKNOWN_ROLE",
-			"UNKNOWN_SPAWN",
-			"UNIT_CANNOT_FIGHT",
-			"BAD_REQUEST",
-			"INVALID_TARGET",
-			"INVALID_COUNT",
-		]
-	)
-	return _refuse(
-		BAD_REQUEST if is_nonsense else CONFLICT, missing.reason, "refused for %s" % missing.id
-	)
+	var status := BAD_REQUEST if missing.reason in Mistakes.REASONS else CONFLICT
+	return _refuse(status, missing.reason, "refused for %s" % missing.id)
 
 
 func _refuse(status: int, code: String, message: String) -> Answer:

@@ -2,7 +2,8 @@ extends RefCounted
 ## One answer of the server that a part knows, and that is kept true for as long as somebody asks.
 ##
 ## It is read when somebody asks and it may be old: when nothing is known yet, from the moment that
-## the state names itself, after the phone slept, and after `outdate`.
+## the state names itself, after the phone slept, and after `outdate`. A question can name an
+## earlier moment, see `ask_until`.
 
 ## A newer state came in. It comes before `changed`, for a part that has to work it in first.
 signal taken(state: PartState)
@@ -96,6 +97,15 @@ func ask() -> PartState:
 		_alarm.rang.connect(_on_alarm)
 
 	return _state
+
+
+## The same, for a question about something that gets old sooner than the rest of the state: at
+## `old_from_ms`. When nobody asks this, that moment makes nothing read again.
+func ask_until(old_from_ms: int) -> PartState:
+	if _base and _base.now_ms() >= old_from_ms:
+		# Not by `outdate()`, which would also end the wait after a refused read.
+		_is_outdated = true
+	return ask()
 
 
 ## What is known now, or null. This reads nothing, for a part that decides itself what to read next.

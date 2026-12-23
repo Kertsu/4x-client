@@ -235,12 +235,20 @@ if vip.level() < vip.last_level():              # which is 0 for a game without 
 	bar.value = vip.points()
 
 await Client.use_item("vip-points-50")          # find_item() says how many: vip_points
+
+var reward := vip.daily_reward()                # of this level, null when it gives none
+if reward:
+	show_reward(reward.resources, reward.items)
+claim_button.disabled = not vip.is_waiting()    # whether today's can be claimed
+var result := await vip.claim()                 # ok, or a reason such as "ALREADY_CLAIMED"
 ```
 
-- **A level is told once,** whatever the screen shows, and a moment after the result of the order that brought it. When one order skips some levels, it is told once with the last one. When the answer to the order got lost, it is told as soon as the client can read again. What was reached while the game was closed or the player was signed out isn't told, but a [report](#reports) of the kind `VIP_LEVEL` says so. When only the read of the level fails, or the connection was gone for long right after signing in, a level can be told late or not at all.
-- **It reads by itself.** For that, the client reads the level when the player signs in, and after every purchase, every claimed daily reward and every item that gives points. Other orders cost nothing, and a game without VIP reads nothing.
+- **A level is told once,** whatever the screen shows, and a moment after the result of the order that brought it. Only while `vip.claim()` is under way too can it come before the result of a purchase or of the daily reward. When one order skips some levels, it is told once with the last one. When the answer to the order got lost, it is told as soon as the client can read again. What was reached while the game was closed or the player was signed out isn't told, but a [report](#reports) of the kind `VIP_LEVEL` says so. When only the read of the level fails, or the connection was gone for long right after signing in, a level can be told late or not at all.
+- **It reads by itself.** For that, the client reads the level when the player signs in, and after every purchase, every claimed daily reward, every item that gives points and every `vip.claim()`. Other orders cost nothing, and a game without VIP reads nothing. A new day alone reads nothing either: only `is_waiting()` does then, and only while the level gives something.
 - **What a level gives** counts at once in what the client says about orders: queues, marches, the right to a new name, and offers of the store that ask for a level. Only the current level counts, so a level can also give less of something than the one before.
-- **The server's level counts.** After an update, its ladder can be another one than that of the game's pack. `level()`, `points()` and the points for the next level are always the server's. The other numbers of `points_for()` come from the pack, moved where they wouldn't fit. So `points()` is never outside of a bar like the one above.
+- **A reward every day.** Many levels give one. It waits until the player claims it, and a day that was missed is gone. A new day starts like that of the daily reward, and `is_waiting()` turns true by itself for a screen that keeps asking. The level at the moment of the claim counts: a new level changes what waits, and gives nothing more once a day was claimed.
+- **What came in** isn't in the result of `claim()`, because the server only answers with the base. It can be less than `daily_reward()` says, because stores have a limit. The [report](#reports) of the kind `VIP_DAILY_REWARD` has it a moment later.
+- **The server's level counts.** After an update, its ladder can be another one than that of the game's pack. `level()`, `points()` and the points for the next level are always the server's. The other numbers of `points_for()` come from the pack, moved where they wouldn't fit. So `points()` is never outside of a bar like the one above. `daily_reward()` is from the game's pack too. When that has none for the level, it is null and `is_waiting()` is false, although the server may give one: `claim()` gets it all the same. When only the game's pack has one, `is_waiting()` stays true and `claim()` is refused with `NO_VIP_DAILY_REWARD`.
 
 ## Quests
 
@@ -423,9 +431,9 @@ for report in Client.reports.all():          # the newest first, 50 at most
 Client.reports.find(report_id)               # null when it isn't there any more
 ```
 
-- **What is reported.** Every march that is home, every purchase and daily reward, every VIP level that was reached, and what the server paid by itself for quests and events. A quest that the player claimed has no report. What came of an order is there a moment after it, for a screen that keeps asking.
+- **What is reported.** Every march that is home, every purchase and daily reward, every VIP level that was reached and every reward claimed for one, and what the server paid by itself for quests and events. A quest that the player claimed has no report. What came of an order is there a moment after it, for a screen that keeps asking.
 - **When.** `happened_ms` is the moment it happened, also when nobody looked for days. A march is reported when it is home, and not when it fights. Its report has the id of the march, so `find(march.id)` gives it a moment after `returned`.
-- **`reward` is what the base really got,** for a march against a hostile army, a purchase, a quest and an event alike. What a full store has turned away isn't in it, so a resource can have 0. The report of a daily reward doesn't say what it gave.
+- **`reward` is what the base really got,** for a march against a hostile army, a purchase, a quest, an event and the reward of a VIP level alike. What a full store has turned away isn't in it, so a resource can have 0. The report of a daily reward doesn't say what it gave.
 - **`players` has everybody else who was in it,** with their name and picture of that moment. A march against a hostile army has nobody.
 - **A kind the game doesn't know.** The server has more kinds than this version, such as an attack by another player. They are in `all()` like any other, so have words for that case. `payload` has everything the server wrote about it, by the engine's names.
 - **Keep asking while the inbox is on the screen.** The client reads it again after everything that it knows files a report, and once a minute for what others do. Without a question it reads nothing, and `changed` doesn't come.
@@ -602,7 +610,7 @@ Besides:
 - What research, roles, perks and VIP levels improve in fights and in an alliance. The server counts it, but the client doesn't show it. `grants` has the number for some of it, such as `shield`, and nothing for the rest: a role or perk that only makes units stronger, or lets allies help more, can be chosen or used, and its `grants` are empty.
 - Claim the rewards of a timed event, or show anything of an alliance in one, or a ranking.
 - Say which reports the player has read.
-- The reward that a VIP level gives every day, or what each level gives before the player has it.
+- What each VIP level gives before the player has it.
 - Sign out on every phone without deleting anything, or tell Apple that an account made with Sign in with Apple is gone. There are only guests so far.
 - Buy with real money.
 - Keep the player's secret safe enough for a released game, or take the player along to a new phone. See [installing](installing.md#in-the-game).

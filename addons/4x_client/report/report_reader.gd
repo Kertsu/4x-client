@@ -11,7 +11,9 @@ const MarchResult := preload("../base/march_result.gd")
 ## Marches, when they went to a hostile army.
 const MARCH_KINDS: Array[String] = ["march.fought", "march.no-target", "march.recalled"]
 ## Kinds that say what the base got as `{ resources, items }`.
-const REWARDING_KINDS: Array[String] = [FourXReport.PURCHASE, FourXReport.QUEST, FourXReport.EVENT]
+const REWARDING_KINDS: Array[String] = [
+	FourXReport.PURCHASE, FourXReport.QUEST, FourXReport.EVENT, FourXReport.VIP_DAILY_REWARD
+]
 
 
 static func read(entry: JsonRecord) -> FourXReport:

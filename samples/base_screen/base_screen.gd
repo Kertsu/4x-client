@@ -183,6 +183,7 @@ func _add_rows() -> void:
 		_resource_labels[resource_id] = label
 
 	_vip_row = VipRow.new(_client)
+	_vip_row.told.connect(_tell)
 	_vip.add_child(_vip_row)
 	_daily_reward_row = DailyRewardRow.new(_client)
 	_daily_reward_row.told.connect(_tell)

@@ -148,6 +148,14 @@ static func vip_level(part: FourXVip) -> String:
 	)
 
 
+static func vip_reward(part: FourXVip) -> String:
+	var daily := part.daily_reward()
+	if not daily:
+		return "Nothing every day" if part.is_known() else ""
+
+	return ("Waiting: %s" if part.is_waiting() else "Tomorrow: %s") % reward(daily)
+
+
 ## A game has a name for each of its quests. This screen makes do with the id.
 static func quest(content: FourXQuest, time_left: float) -> String:
 	var parts: PackedStringArray = [content.id]
@@ -224,6 +232,8 @@ static func report(content: FourXReport) -> String:
 			return "%s  Daily reward, day %d" % [date, content.payload.get("streak", 0)]
 		FourXReport.VIP_LEVEL:
 			return "%s  VIP level %d" % [date, content.payload.get("level", 0)]
+		FourXReport.VIP_DAILY_REWARD:
+			return "%s  Got %s for VIP level %d" % [date, gains, content.payload.get("level", 0)]
 		_:
 			# The server is newer than this screen.
 			return "%s  %s" % [date, content.kind]

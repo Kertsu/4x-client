@@ -137,8 +137,9 @@ func test_gives_the_daily_reward_and_the_next_one_a_day_later() -> void:
 
 func test_shows_the_vip_level_and_the_way_to_the_next() -> void:
 	await _until(
-		func() -> bool: return _texts_in("%Vip") == "Level 0: 0 of 50 points for the next one"
+		func() -> bool: return _is_on_screen("%Vip", "Level 0: 0 of 50 points for the next one")
 	)
+	assert_true(_is_on_screen("%Vip", "Nothing every day"))
 	await _until(func() -> bool: return _texts_in("%Store").contains("Missing: VIP level 1"))
 	_press("5 of every item")
 	await _until(func() -> bool: return _texts_in("%Items").contains("vip-points-50, 5 here"))
@@ -146,10 +147,40 @@ func test_shows_the_vip_level_and_the_way_to_the_next() -> void:
 
 	_press_in("%Items", 4)
 	await _until(func() -> bool: return _text_of("%News").contains("You reached VIP level 1."))
-	assert_eq(_texts_in("%Vip"), "Level 1: 50 of 150 points for the next one")
+	assert_true(_is_on_screen("%Vip", "Level 1: 50 of 150 points for the next one"))
 	assert_false(_texts_in("%Store").contains("VIP level"))
 	var bar: ProgressBar = screen.get_node("%Vip").find_children("*", "ProgressBar", true, false)[0]
 	assert_eq([bar.min_value, bar.value, bar.max_value], [50.0, 50.0, 150.0])
+
+
+func test_claims_what_the_vip_level_gives_every_day() -> void:
+	await _until(func() -> bool: return _is_on_screen("%Vip", "Nothing every day"))
+	_press("Claim for VIP")
+	await _until(func() -> bool: return _text_of("%News").contains("NO_VIP_DAILY_REWARD"))
+	_press("5 of every item")
+	await _until(func() -> bool: return _texts_in("%Items").contains("vip-points-50, 5 here"))
+	_press_in("%Items", 4)
+	await _until(func() -> bool: return _is_on_screen("%Vip", "Waiting: 100 food, 1 × speed-up"))
+
+	_press("Claim for VIP")
+	await _until(func() -> bool: return _text_of("%News").contains("the reward of your VIP level"))
+	assert_true(_is_on_screen("%Vip", "Tomorrow: 100 food, 1 × speed-up"))
+	var reported := "Got 100 food, 1 × speed-up for VIP level 1"
+	await _until(func() -> bool: return _text_of("%Reports").contains(reported))
+	_press("Sleep 1 day")
+	await _until(func() -> bool: return _is_on_screen("%Vip", "Waiting: 100 food, 1 × speed-up"))
+
+	for time: int in 2:
+		_press("5 of every item")
+		await _until(func() -> bool: return _texts_in("%Items").contains("vip-points-50, 5 here"))
+		for left: int in [4, 3, 2, 1]:
+			_press_in("%Items", 4)
+			var title := "vip-points-50, %d here" % left
+			await _until(func() -> bool: return _texts_in("%Items").contains(title))
+	await _until(func() -> bool: return _texts_in("%Vip").contains("Waiting: 200 food, 2 gems"))
+	_press("Claim for VIP")
+	await _until(func() -> bool: return _texts_in("%Vip").contains("Tomorrow: 200 food, 2 gems"))
+	assert_lt(_width_needed(), _width_of_the_window(), "the page still fits")
 
 
 func test_starts_over_as_a_new_player() -> void:
@@ -260,6 +291,8 @@ func test_has_words_for_every_report() -> void:
 	report.kind = FourXReport.VIP_LEVEL
 	report.payload = {"level": 2.0}
 	assert_string_ends_with(Wording.report(report), "  VIP level 2")
+	report.kind = FourXReport.VIP_DAILY_REWARD
+	assert_string_ends_with(Wording.report(report), "  Got 20 food for VIP level 2")
 	report.kind = "moon.landed"
 	assert_string_ends_with(Wording.report(report), "  moon.landed")
 

@@ -3,7 +3,8 @@ extends RefCounted
 ##
 ## It is read once after signing in, and after every order that can give points, whether or not
 ## somebody asks: a level that was reached is told at once, and that takes knowing the one before
-## it. A game whose pack has no VIP reads nothing.
+## it. A new day alone reads nothing, unless somebody asks about the daily reward. A game whose pack
+## has no VIP never reads.
 
 ## The level went up since the last answer. It comes after the news that there is a newer one.
 signal level_reached(level: int)
@@ -29,7 +30,7 @@ func _init(keeper: PartKeeper, pack: Pack) -> void:
 	if pack.vip.levels.is_empty():
 		return
 
-	_kept = keeper.keep(PATH, VipStatus.of)
+	_kept = keeper.keep(PATH, VipStatus.of.bind(pack.day_starts_at_hour))
 	_kept.changed.connect(_compare_levels)
 	keeper.stopped.connect(_forget)
 
@@ -43,6 +44,17 @@ func find_status() -> VipStatus:
 func level() -> int:
 	var status := find_status()
 	return status.level if status else 0
+
+
+## Whether today's reward was claimed. False as long as nobody knows it. This is the one question
+## that makes a new day read it again.
+func is_daily_claimed() -> bool:
+	var status := find_status()
+	if not status:
+		return false
+
+	_kept.ask_until(status.daily_old_from_ms)
+	return status.is_daily_claimed
 
 
 ## What VIP lets the base do more of. Until the server has said it, that is what every level could

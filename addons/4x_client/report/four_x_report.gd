@@ -20,6 +20,9 @@ const EVENT := "event.rewarded"
 ## The player reached a VIP level: [code]level[/code], the [code]previousLevel[/code], and the
 ## [code]points[/code] they had then. See [signal FourXVip.level_reached].
 const VIP_LEVEL := "vip.levelUp"
+## The player claimed what their VIP level gives every day: the [code]level[/code] they had then.
+## [member reward] is what came in, which [method FourXVip.claim] can't say.
+const VIP_DAILY_REWARD := "vip.dailyClaimed"
 
 ## The server's id, to find the report again with [method FourXReports.find]. It can be any text, so
 ## don't take it apart.
@@ -33,9 +36,9 @@ var happened_ms: int
 ## The other players in it, as they were at that moment. Empty when there was nobody else.
 var players: Array[FourXReportPlayer] = []
 ## What the base really got. A full store takes less than was promised, and then this has less too,
-## down to 0. It is read for a march against a hostile army, [constant PURCHASE], [constant QUEST]
-## and [constant EVENT]. For any other report it is empty, also when [member payload] says that the
-## base got something.
+## down to 0. It is read for a march against a hostile army, [constant PURCHASE], [constant QUEST],
+## [constant EVENT] and [constant VIP_DAILY_REWARD]. For any other report it is empty, also when
+## [member payload] says that the base got something.
 var reward := FourXReward.new()
 ## Everything the engine wrote about it, by the engine's names. For a kind that this version doesn't
 ## know, this is where to look. All numbers in it are floats.
