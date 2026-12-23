@@ -10,6 +10,7 @@ const FakeBase := preload("fake_base.gd")
 const FakeEvents := preload("fake_events.gd")
 const FakeMarch := preload("fake_march.gd")
 const FakeQuests := preload("fake_quests.gd")
+const FakeReports := preload("fake_reports.gd")
 const FakeSpawns := preload("fake_spawns.gd")
 const FakeStore := preload("fake_store.gd")
 const FakeStreak := preload("fake_streak.gd")
@@ -55,6 +56,7 @@ var quests: FakeQuests
 var event_points: Dictionary[String, int] = {}
 ## By offer, for those that were bought.
 var purchases: Dictionary[String, FakeStore.Purchases] = {}
+var reports := FakeReports.new()
 
 var _pack: Pack
 ## The armies on the map it stands on. Null before it is founded.
@@ -419,6 +421,7 @@ func _copy() -> FakeBase:
 	copy.quests = quests.copy()
 	copy.event_points = event_points.duplicate()
 	copy.purchases = purchases.duplicate()
+	copy.reports = reports.copy()
 	copy._pack = _pack
 	copy._timed_events = _timed_events
 	copy._as_of_ms = _as_of_ms
@@ -482,8 +485,15 @@ func _bring_home(march: FakeMarch) -> void:
 	for unit_id: String in survivors:
 		if survivors[unit_id] > 0:
 			units[unit_id] = units.get(unit_id, 0) + survivors[unit_id]
+
+	var added: Dictionary[String, float] = {}
+	var won: Dictionary[String, int] = {}
 	if march.has_won():
 		var hostile := _pack.find_army_at(march.spawn.id)
-		credit(hostile.exact_amounts, 1)
-		for item_id: String in hostile.reward.items:
-			items[item_id] = items.get(item_id, 0) + hostile.reward.items[item_id]
+		added = credit(hostile.exact_amounts, 1)
+		won = hostile.reward.items
+		for item_id: String in won:
+			items[item_id] = items.get(item_id, 0) + won[item_id]
+
+	var kind := "march.%s" % march.outcome
+	reports.file(march.id, kind, march.returns_ms, march.to_report(added, won))

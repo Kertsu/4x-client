@@ -83,10 +83,34 @@ func start_over(base: FakeBase, reset: String, ends_ms: int) -> void:
 		if quest.reset != reset:
 			continue
 		var progress := _progress_at(quest, ends_ms - 1)
+		var owed: Array[int] = []
 		for index: int in quest.steps.size():
 			if index not in progress.claimed and _is_reached(base, quest, index, ends_ms - 1):
-				base.give(quest.steps[index].reward)
+				owed.append(index)
+		if not owed.is_empty():
+			_pay(base, quest, owed, ends_ms)
 		_progress.erase(progress)
+
+
+## Gives `base` the rewards of all these steps at once, and files the report about it.
+func _pay(base: FakeBase, quest: QuestDefinition, steps: Array[int], ends_ms: int) -> void:
+	var total := FourXReward.new()
+	for index: int in steps:
+		var reward := quest.steps[index].reward
+		for resource_id: String in reward.resources:
+			var so_far: int = total.resources.get(resource_id, 0)
+			total.resources[resource_id] = so_far + reward.resources[resource_id]
+		for item_id: String in reward.items:
+			total.items[item_id] = total.items.get(item_id, 0) + reward.items[item_id]
+
+	var began_at := IsoTime.from_unix_ms(GamePeriod.start_ms(quest.reset, ends_ms))
+	var payload := {
+		"questId": quest.id,
+		"periodStart": began_at,
+		"steps": steps,
+		"reward": base.give(total),
+	}
+	base.reports.file("quest:%s:%s" % [quest.id, began_at], "quest.rewarded", ends_ms, payload)
 
 
 ## The engine's code for why a step can't be claimed, or an empty text.

@@ -44,8 +44,18 @@ static func next_end_ms(kind: String, ended_ms: int, at_ms: int) -> int:
 	if kind == MONTHLY:
 		return _month_end_ms(at_ms, ended_ms % GameDay.MS_PER_DAY / GameDay.MS_PER_HOUR)
 
-	var length_ms := GameDay.MS_PER_DAY * (WEEKDAYS.size() if kind == WEEKLY else 1)
+	var length_ms := _length_ms(kind)
 	return ended_ms + ((at_ms - ended_ms) / length_ms + 1) * length_ms
+
+
+## When the day or week that ended at `ended_ms` began.
+static func start_ms(kind: String, ended_ms: int) -> int:
+	return ended_ms - _length_ms(kind)
+
+
+## Of a day or a week. Months differ.
+static func _length_ms(kind: String) -> int:
+	return GameDay.MS_PER_DAY * (WEEKDAYS.size() if kind == WEEKLY else 1)
 
 
 static func _month_end_ms(at_ms: int, starts_at_hour: int) -> int:

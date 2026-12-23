@@ -232,6 +232,19 @@ func set_event_points(event_id: String, points: int) -> void:
 	_change(func(base: FakeBase) -> void: base.event_points[event_id] = points)
 
 
+## Puts a report into the player's inbox that is dated now, and gives its id. It can be of any kind,
+## such as [code]base.attacked[/code] or one that no engine has. [param payload] is what the engine
+## would write about it. Nothing else happens to the base. Several at one moment come in any order,
+## so call [method skip] in between to put them in one.
+func add_report(kind: String, payload: Dictionary = {}) -> String:
+	var report_id := Uuid.random()
+	_change(
+		func(base: FakeBase) -> void:
+			base.reports.file(report_id, kind, _now_ms(), payload.duplicate(true))
+	)
+	return report_id
+
+
 ## Lets an upgrade to the next level end in [param seconds], without asking what it costs or needs.
 ## It is for the first building of this kind, or for the one in [param slot].
 func add_build(building_id: String, seconds: float, slot: int = 0) -> void:
@@ -470,10 +483,15 @@ func _show_part(player: FakePlayer, steps: PackedStringArray) -> Answer:
 		"alliance":
 			part = _alliances.to_view(base.id)
 		"quests":
-			# The only question after which the engine saves the base. Amounts are added up in other
-			# pieces from there on, which can show in the last digit.
+			# After this question the engine saves the base. Amounts are added up in other pieces from
+			# there on, which can show in the last digit.
 			player.base = base
 			part = base.quests.to_view(base, _now_ms())
+		"reports":
+			# Here it only does so when there is a new report.
+			if base.reports.count() > player.base.reports.count():
+				player.base = base
+			part = base.reports.to_view()
 		"events":
 			part = _events.to_view(base, _now_ms())
 		"store":

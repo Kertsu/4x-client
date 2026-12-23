@@ -21,6 +21,7 @@
 | `map/`                                | The map around the base, a part                         | `pack`, `part`, and all that `part` uses     |
 | `store/`                              | What is on sale and what buying it needs, a part        | `shared`, `time`, `pack`, `base`, `part`, `order` |
 | `event/`                              | The timed events, a part                                | `shared`, `pack`, `base`, `part`, `order`    |
+| `report/`                             | The inbox: what happened to the base, a part            | `shared`, `base`, `part`                     |
 | `profile/`                            | How others see the player, a part                       | `rename`, `order`, and all that `map` uses   |
 | `alliance/`                           | The rules for founding, and the alliance, a part        | `shared`, `connection`, `pack`, `part`, `order`, `rename` |
 | `session/`                            | Signing in, and remembering the player                  | `shared`, `connection`                       |
@@ -131,6 +132,8 @@ Most answers are under the base. One that isn't gives its whole address, startin
 A part whose answers go together with the base, such as the store, whose prices are paid from it, gets the base of this moment from `find_base()` and the time from `now_ms()`.
 
 A part whose answers depend on what the player does, such as the progress of quests, sets `follows_base` on its keeper. It is old then after every order, also one of another part, after every job that ends, and after every arrival and return of a march. `base_keeper.gd` is the one place that knows all of these, and its signal `moved_on` says so. It says so again 5 seconds and a minute after the last of these, because another server may be a little behind and not count it before then.
+
+The inbox has all of these reasons, and two more: the moment at which the server pays for quests, and a minute, because nothing tells what others do. Both follow from the time of the answer, so they are in the `old_from_ms` of its state.
 
 When anything else makes a part old, whoever knows it calls `outdate()` on the part's keeper. It can be called at any time and costs nothing until somebody asks. When that is an order of another part, connect its keeper's `ordered`, as the client does for the map and the profile.
 

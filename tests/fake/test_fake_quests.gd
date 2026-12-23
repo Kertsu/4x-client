@@ -125,6 +125,29 @@ func test_refuses_a_claim_with_the_status_of_the_engine() -> void:
 	assert_eq(await _refusal("once", 1), [409, "STEP_NOT_REACHED"])
 
 
+## All that a quest owes is in one report, and one that owes nothing has none.
+func test_reports_what_the_steps_gave_together() -> void:
+	var rewards := [
+		{"resources": {"food": 60}, "items": {"key": 1}},
+		{"resources": {"food": 70}, "items": {"key": 2}},
+		{"items": {"key": 4}},
+	]
+	var steps := [_builds(1), _builds(1), _builds(9)]
+	for index: int in 3:
+		steps[index]["reward"] = rewards[index]
+	await _play_with([_quest("owes", steps), _quest("owes-nothing", [_builds(9)])])
+	server.set_quest_points("owes", 0, 1)
+	server.set_quest_points("owes", 1, 1)
+	server.skip(24 * 3600)
+
+	var answer := await _send(RequestScript.read(_path("/reports")))
+	var reports: Array = answer.body.reports
+	assert_eq(reports.size(), 1)
+	var payload: Dictionary = reports[0].payload
+	assert_eq([payload.questId, payload.steps], ["owes", [0.0, 1.0]])
+	assert_eq([payload.reward], [{"resources": {"food": 100.0}, "items": {"key": 3.0}}])
+
+
 ## Both end at the same moment. The build comes first, and opens what the training counts for.
 func test_jobs_that_end_together_count_in_the_order_of_the_engine() -> void:
 	await _play_with([_quest("daily", [_trainings(1)], {"requires": [_hall(2)]})])

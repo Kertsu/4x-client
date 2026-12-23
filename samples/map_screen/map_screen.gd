@@ -20,6 +20,8 @@ const GUARDS_AT_FIRST := 30
 
 const UNIT := "guard"
 
+const REPORT_LINES := 3
+
 ## What the clock changes, such as an army that comes back, shows by asking again.
 const SECONDS_BETWEEN_REDRAWS := 0.25
 
@@ -52,6 +54,7 @@ var _chosen_spawn := ""
 @onready var _missing: Label = %Missing
 @onready var _marches: Control = %Marches
 @onready var _news: Label = %News
+@onready var _reports: Label = %Reports
 
 
 func _ready() -> void:
@@ -109,6 +112,7 @@ func _play_on(connection: FourXConnection) -> void:
 	add_child(_client)
 	_client.map.changed.connect(_redraw)
 	_client.marches.changed.connect(_redraw)
+	_client.reports.changed.connect(_redraw)
 	_client.marches.arrived.connect(_tell_arrived)
 	_client.marches.returned.connect(_tell_returned)
 	_client.session_ended.connect(_on_session_ended)
@@ -130,6 +134,7 @@ func _sign_in() -> void:
 	_details.text = ""
 	_missing.text = ""
 	_news.text = ""
+	_reports.text = ""
 	_show_marches([])
 	_status.text = "Signing in…"
 
@@ -166,6 +171,7 @@ func _redraw() -> void:
 		_status.text = "Reading the map…"
 	_details.text = _describe(Rect2i(_chosen_tile, Vector2i.ONE))
 	_show_marches(_client.marches.all())
+	_show_reports()
 	_show_what_is_missing()
 
 
@@ -240,6 +246,24 @@ func _show_marches(marches: Array[FourXMarch]) -> void:
 	for index: int in out.size():
 		var row: MarchRow = _marches.get_child(index)
 		row.redraw(out[index])
+
+
+## What the last marches really brought home, the newest first.
+func _show_reports() -> void:
+	var lines := PackedStringArray()
+	for report: FourXReport in _client.reports.all():
+		if report is FourXMarchReport:
+			var march: FourXMarchReport = report
+			lines.append(_describe_report(march))
+	_reports.text = "\n".join(lines.slice(0, REPORT_LINES))
+
+
+func _describe_report(report: FourXMarchReport) -> String:
+	var fallen := "lost %s, beat %s" % [report.losses, report.enemy_losses]
+	return (
+		"Report: %s %s, %s, brought %s"
+		% [report.spawn_id, report.outcome, fallen, report.reward.resources]
+	)
 
 
 ## The button also works while something is missing, so you can see how the server refuses it.

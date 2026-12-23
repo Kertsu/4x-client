@@ -47,6 +47,7 @@ var _news: PackedStringArray = []
 @onready var _buildings: Container = %Buildings
 @onready var _units: Container = %Units
 @onready var _research: Container = %Research
+@onready var _reports: Label = %Reports
 
 
 func _ready() -> void:
@@ -78,6 +79,7 @@ func _play_on(connection: FourXConnection) -> void:
 	_client.quests.changed.connect(_redraw)
 	_client.store.changed.connect(_redraw)
 	_client.events.changed.connect(_redraw)
+	_client.reports.changed.connect(_redraw)
 	_client.connection_lost.connect(_tell.bind("The connection is gone."))
 	_client.connection_restored.connect(_tell.bind("The connection is back."))
 	_client.session_ended.connect(_on_session_ended)
@@ -204,6 +206,7 @@ func _redraw() -> void:
 	_status.text = "Online" if _client.is_online() else "No connection. Trying again…"
 	_jobs.text = Wording.all_running(_client)
 	_events.text = Wording.all_events(_client)
+	_reports.text = Wording.all_reports(_client)
 	for resource_id: String in _resource_labels:
 		_resource_labels[resource_id].text = Wording.resource(_client, resource_id)
 	if _daily_reward_row:
