@@ -50,6 +50,8 @@ var perks: Array[FourXPerk] = []
 ## Oldest first.
 var marches: Array[FakeMarch] = []
 var vip_points := 0
+## When the daily reward of a VIP level was claimed last. 0 before the first one.
+var vip_claimed_ms := 0
 ## Null before the first daily reward.
 var streak: FakeStreak
 var quests: FakeQuests
@@ -433,6 +435,7 @@ func _copy() -> FakeBase:
 		copy.marches.append(march.copy())
 	copy._spawns = _spawns
 	copy.vip_points = vip_points
+	copy.vip_claimed_ms = vip_claimed_ms
 	copy.streak = streak
 	copy.quests = quests.copy()
 	copy.event_points = event_points.duplicate()

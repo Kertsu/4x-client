@@ -5,7 +5,7 @@ const BaseViews := preload("support/base_views.gd")
 const ScriptedConnection := preload("support/scripted_connection.gd")
 
 ## The first thing that is read of a player who has come in.
-const NO_VIP := {"level": 0, "points": 0, "bonuses": {}}
+const NO_VIP := {"level": 0, "points": 0, "bonuses": {}, "dailyClaimed": false}
 
 const SECONDS_PER_DAY := 24 * 3600
 const SECONDS_TO_WAIT := 14 * SECONDS_PER_DAY

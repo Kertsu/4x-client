@@ -4,16 +4,20 @@ extends FourXPart
 ##
 ## Points come from purchases, from items and from the daily reward. The server counts them, and the
 ## client reads them a moment after such an order, also while nobody asks. Each level can give the
-## base more, such as another queue, and what the client says about orders has that already.
+## base more, such as another queue, and what the client says about orders has that already. It can
+## also give a reward every day, which waits until the player claims it. A day that was missed is
+## gone. A new day starts like that of [FourXDailyReward].
 ##
 ## The server's level counts. After an update its ladder can be another one than that of the game's
 ## pack. Then the numbers here still fit together, see [method points_for].
 
 ## The player reached a higher level. It comes once, after [signal FourXPart.changed] and after the
-## result of the order that brought it, with the last level when one order skipped some. When the
-## answer to that order got lost, it comes as soon as the client can read again. A level that the
-## player has already when the client reads it for the first time after [method FourXClient.sign_in]
-## isn't told, such as one from another phone. [constant FourXReport.VIP_LEVEL] is for those.
+## result of the order that brought it, with the last level when one order skipped some. While
+## [method claim] is under way too, it can come before the result of a purchase or of the daily
+## reward. When the answer to that order got lost, it comes as soon as the client can read again. A
+## level that the player has already when the client reads it for the first time after
+## [method FourXClient.sign_in] isn't told, such as one from another phone.
+## [constant FourXReport.VIP_LEVEL] is for those.
 signal level_reached(level: int)
 
 const Pack := preload("../pack/pack.gd")
@@ -61,6 +65,43 @@ func points_for(level_number: int) -> int:
 	if level_number == status.level + 1:
 		return status.next_level_points
 	return maxi(by_pack, status.next_level_points)
+
+
+## What the player's level gives every day, whether or not today's was claimed. It is what the
+## game's pack promises: a full store takes less. Null when the level gives nothing, and until
+## [method FourXPart.is_known]. It is also null when only the server's pack has a reward for this
+## level, before the game has the update.
+func daily_reward() -> FourXReward:
+	var status := _standing.find_status()
+	return _ladder.daily_reward_at(status.level) if status else null
+
+
+## Whether today's [method daily_reward] can be claimed. False when there is none. Once a day was
+## claimed, another level gives nothing more until the next one.
+##
+## It goes by the game's pack. If that has a reward for this level and the server's has none, this
+## stays true, and [method claim] is refused with [code]NO_VIP_DAILY_REWARD[/code].
+func is_waiting() -> bool:
+	return daily_reward() != null and not _standing.is_daily_claimed()
+
+
+## Claims today's reward of the level that the player has when the server decides. That can be
+## another one than was just shown, when an order that gives points is still under way.
+##
+## The result doesn't say what the base got, because the server doesn't. The report of the kind
+## [constant FourXReport.VIP_DAILY_REWARD] has it, a moment later. When the result comes, this part
+## and the base are up to date. Only if the connection fails right after the claim ran, its result
+## comes half a minute later without that.
+##
+## Refusals, besides those of every order (see [method FourXClient.upgrade]):
+## [br]- [code]ALREADY_CLAIMED[/code]: today's reward was claimed before, also on another level.
+## [br]- [code]NO_VIP_DAILY_REWARD[/code]: the level gives none, or the server's pack has no VIP.
+func claim() -> FourXResult:
+	var answer := await _keeper.give_order("%s/daily" % VipStanding.PATH)
+	if answer.is_ok():
+		return FourXResult.success()
+
+	return FourXResult.refusal(answer.code(), answer.message())
 
 
 ## The highest level there is. 0 for a game without VIP.

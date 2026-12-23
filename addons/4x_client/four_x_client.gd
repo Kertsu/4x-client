@@ -105,7 +105,8 @@ var reports: FourXReports
 var profile: FourXProfile
 ## The alliance the player is in, with its members and who asks to join, and the way into one.
 var alliance: FourXAlliances
-## The VIP ladder: the player's points and level, and what the next one takes.
+## The VIP ladder: the player's points and level, what the next one takes, and what the level gives
+## every day.
 var vip: FourXVip
 ## The player's account, and deleting it.
 var account: FourXAccount

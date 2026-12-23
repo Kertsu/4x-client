@@ -28,7 +28,9 @@ func test_a_reward_is_the_same_thing_in_every_kind() -> void:
 	assert_eq(march.reward.items, {"key": 2})
 
 	var written := {"resources": {"food": 30.9, "wood": 0}, "items": {"key": 2}}
-	for kind: String in [FourXReport.PURCHASE, FourXReport.QUEST, FourXReport.EVENT]:
+	for kind: String in [
+		FourXReport.PURCHASE, FourXReport.QUEST, FourXReport.EVENT, FourXReport.VIP_DAILY_REWARD
+	]:
 		var report := _only(kind, {"reward": written})
 		assert_eq(report.reward.resources, {"food": 30, "wood": 0}, kind)
 		assert_eq(report.reward.items, {"key": 2}, kind)

@@ -26,4 +26,5 @@ The first version. Played through against 4x-engine at commit `3e162cd`.
 - Ask for the player's account with `client.account`: its id for the support, and how long it is until it is deleted. Delete it, and take that back until the day has come. After that, signing in gives `ACCOUNT_DELETED` until the game starts over.
 - Listen for finished jobs, perks that ended, a changed base, and the connection going away and coming back.
 - Ask for the player's VIP level, their points and what the next level needs with `client.vip`, and hear once when a level was reached. Purchases, the daily reward and items give points, and offers and queues that come with a level are there at once.
+- Ask what the player's VIP level gives every day and whether it waits, and claim it. The report of it says what came in.
 - Run on a fake server inside the game, in any state you want to see, with one player or several side by side who see each other on the map.

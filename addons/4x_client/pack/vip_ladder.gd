@@ -20,6 +20,8 @@ class Level:
 	var points: int
 	var grants: Dictionary[String, int]
 	var modifiers: Array[CombatModifier]
+	## Null when it has none.
+	var daily_reward: FourXReward
 
 
 func _init(entry: JsonRecord) -> void:
@@ -28,6 +30,8 @@ func _init(entry: JsonRecord) -> void:
 		level.points = listed.whole_number("points")
 		level.grants = Grants.of(listed)
 		level.modifiers = CombatModifier.all_of(listed)
+		if listed.has("dailyReward"):
+			level.daily_reward = FourXReward.of(listed.record("dailyReward"))
 		levels.append(level)
 	_points_per_spent = entry.whole_numbers("pointsPerPremiumSpent", {})
 
@@ -44,6 +48,11 @@ func level_at(points: int) -> int:
 		if levels[level].points <= points:
 			reached = level
 	return reached
+
+
+## What a level gives every day. Null when that is nothing, and for a level that isn't there.
+func daily_reward_at(level: int) -> FourXReward:
+	return levels[level].daily_reward if level < levels.size() else null
 
 
 ## What each level grants.

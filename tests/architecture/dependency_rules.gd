@@ -20,7 +20,7 @@ const FOLDERS := {
 	"daily_reward": ["shared", "time", "pack", "part"],
 	"quest": ["shared", "time", "pack", "part", "order"],
 	"map": ["shared", "time", "pack", "connection", "base", "part"],
-	"vip": ["shared", "pack", "part"],
+	"vip": ["shared", "time", "pack", "part"],
 	"store": ["shared", "time", "pack", "base", "part", "order", "vip"],
 	"march": ["shared", "base", "order", "pack", "part"],
 	"event": ["shared", "pack", "base", "part", "order"],

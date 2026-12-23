@@ -195,7 +195,7 @@ static func _take(request: Request, content: JsonRecord) -> Object:
 		return ReportList.of(content, 0, func(_after_ms: int) -> int: return ReportList.NEVER_MS)
 
 	if request.path.ends_with("/vip"):
-		return VipStatus.of(content, 0)
+		return VipStatus.of(content, 0, 0)
 
 	return BaseState.of(content) if content.has("resources") else null
 
