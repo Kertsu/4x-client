@@ -1,1 +1,13 @@
-{ "levels": [{ "points": 0 }, { "points": 5 }] }
+{
+    "levels": [
+        { "points": 0 },
+        { "points": 5, "grants": { "trainingQueues": 1 } },
+        {
+            "points": 8,
+            "grants": { "buildQueues": 1, "trainingQueues": 1, "marches": 1, "rename": 1 },
+            "modifiers": [{ "stat": "hp", "percent": 10 }]
+        },
+        { "points": 14, "grants": { "trainingQueues": 2 }, "effects": [{ "type": "load", "percent": 10 }] }
+    ],
+    "pointsPerPremiumSpent": { "gems": 1 }
+}

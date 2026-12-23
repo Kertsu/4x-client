@@ -200,6 +200,7 @@ func _start_with_guards(player: FourXClient, count: int) -> void:
 func _start_with_items() -> void:
 	await client.sign_in()
 	assert_true((await client.daily_reward.claim()).ok)
+	await pass_time(0)
 
 
 ## The server refuses for the first thing that the client said was missing.

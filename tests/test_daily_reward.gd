@@ -100,7 +100,8 @@ func test_everything_is_up_to_date_when_the_claim_gives_its_result() -> void:
 	assert_eq(part.streak(), 1)
 	assert_eq(part.next_reward().items, {"permit": 2})
 	assert_eq(client.amount_of("food"), 153)
-	assert_eq(line.sent.size(), 3)
+	# Nobody waits for the VIP level, so it is read after that.
+	assert_eq([line.sent.size(), line.sent_to("/vip")], [4, line.sent.slice(3)])
 
 
 func test_says_what_a_full_store_really_took() -> void:

@@ -29,6 +29,7 @@ const FakeSessions := preload("fake_sessions.gd")
 const FakeSpawns := preload("fake_spawns.gd")
 const FakeStore := preload("fake_store.gd")
 const FakeStreak := preload("fake_streak.gd")
+const FakeVip := preload("fake_vip.gd")
 const GameDay := preload("../time/game_day.gd")
 const ItemRules := preload("../item/item_rules.gd")
 const JsonText := preload("../shared/json_text.gd")
@@ -182,6 +183,17 @@ func set_streak(days: int) -> void:
 		func(base: FakeBase) -> void:
 			base.streak = FakeStreak.new(days, _now_ms() - GameDay.MS_PER_DAY)
 	)
+
+
+## Puts the player on a VIP level, with [param more_points] beyond what it takes. Nothing counts it
+## as a level that was reached here.
+func set_vip_level(level: int, more_points: int = 0) -> void:
+	if level < 0 or level >= _pack.vip.levels.size():
+		push_error("The fake server's pack has no VIP level %d." % level)
+		return
+
+	var points := _pack.vip.levels[level].points + more_points
+	_change(func(base: FakeBase) -> void: base.vip_points = points)
 
 
 ## Puts a step of a quest that counts at [param points], until the quest starts over. What a step
@@ -482,6 +494,8 @@ func _show_part(player: FakePlayer, steps: PackedStringArray) -> Answer:
 			part = _profiles.unlocks_to_view(base.id)
 		"alliance":
 			part = _alliances.to_view(base.id)
+		"vip":
+			part = FakeVip.to_view(_pack, base)
 		"quests":
 			# After this question the engine saves the base. Amounts are added up in other pieces from
 			# there on, which can show in the last digit.
@@ -699,6 +713,8 @@ func _use_item(base: FakeBase, item_id: String, body: Dictionary) -> Answer:
 		base.start_perk(item_id, _now_ms(), _ms_in(item.seconds))
 	elif item.effect == FourXItem.UNLOCK:
 		_profiles.unlock(base.id, item)
+	elif item.effect == FourXItem.VIP_POINTS:
+		FakeVip.award(_pack, base, item.vip_points * count, _now_ms())
 	base.note(Fact.new("item.used", _now_ms(), {"itemId": item_id, "count": count}))
 	return null
 

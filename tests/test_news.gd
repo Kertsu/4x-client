@@ -231,6 +231,7 @@ func test_reads_the_base_when_the_server_rings() -> void:
 ## The read that is under way left before the second change, so its answer doesn't have it.
 func test_reads_once_more_when_the_server_rings_during_a_read() -> void:
 	line.has_doorbell = true
+	line.sent.clear()
 	line.seconds_back = 1
 	server.set_amount("planks", 7)
 	clock.advance(0.5)

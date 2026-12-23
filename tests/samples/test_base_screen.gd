@@ -124,13 +124,32 @@ func test_gives_the_daily_reward_and_the_next_one_a_day_later() -> void:
 	_press("Claim")
 	await _until(func() -> bool: return _text_of("%News").contains("You got 50 food, 1 × foreman"))
 	assert_true(_texts_in("%DailyReward").contains("Days in a row: 1"))
-	assert_true(_texts_in("%DailyReward").contains("Next: 100 wood, 1 × food-crate"))
+	assert_true(_texts_in("%DailyReward").contains("Next: 100 wood, 1 × food-crate, 20 VIP points"))
 
 	_press("Sleep 1 day")
 	await _until(
 		func() -> bool:
 			return _texts_in("%DailyReward").contains("Waiting: 100 wood, 1 × food-crate")
 	)
+	_press("Claim")
+	await _until(func() -> bool: return _text_of("%News").contains("food-crate, 20 VIP points."))
+
+
+func test_shows_the_vip_level_and_the_way_to_the_next() -> void:
+	await _until(
+		func() -> bool: return _texts_in("%Vip") == "Level 0: 0 of 50 points for the next one"
+	)
+	await _until(func() -> bool: return _texts_in("%Store").contains("Missing: VIP level 1"))
+	_press("5 of every item")
+	await _until(func() -> bool: return _texts_in("%Items").contains("vip-points-50, 5 here"))
+	assert_true(_is_on_screen("%Items", "Gives 50 VIP points"))
+
+	_press_in("%Items", 4)
+	await _until(func() -> bool: return _text_of("%News").contains("You reached VIP level 1."))
+	assert_eq(_texts_in("%Vip"), "Level 1: 50 of 150 points for the next one")
+	assert_false(_texts_in("%Store").contains("VIP level"))
+	var bar: ProgressBar = screen.get_node("%Vip").find_children("*", "ProgressBar", true, false)[0]
+	assert_eq([bar.min_value, bar.value, bar.max_value], [50.0, 50.0, 150.0])
 
 
 func test_starts_over_as_a_new_player() -> void:
@@ -238,6 +257,9 @@ func test_has_words_for_every_report() -> void:
 	report.kind = FourXReport.EVENT
 	report.payload = {"templateId": "building-spree"}
 	assert_string_ends_with(Wording.report(report), "Not claimed in building-spree: 20 food")
+	report.kind = FourXReport.VIP_LEVEL
+	report.payload = {"level": 2.0}
+	assert_string_ends_with(Wording.report(report), "  VIP level 2")
 	report.kind = "moon.landed"
 	assert_string_ends_with(Wording.report(report), "  moon.landed")
 

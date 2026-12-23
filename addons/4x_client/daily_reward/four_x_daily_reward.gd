@@ -36,7 +36,13 @@ func next_reward() -> FourXReward:
 	return _status().next_reward
 
 
-## Claims today's reward. [member FourXClaim.reward] is what the base got. When the result comes,
+## The VIP points that come with [method next_reward], or 0.
+func next_vip_points() -> int:
+	return _status().next_vip_points
+
+
+## Claims today's reward. [member FourXClaim.reward] and [member FourXClaim.vip_points] are what the
+## player got. [member FourXClient.vip] has the points a moment later. When the result comes,
 ## this part and the base are up to date. Only if the connection fails right after the claim ran,
 ## its result comes half a minute later without that.
 ##

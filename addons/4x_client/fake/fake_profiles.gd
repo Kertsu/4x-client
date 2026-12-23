@@ -170,7 +170,13 @@ func _problem_with_name(base: FakeBase, new_name: String, now_ms: int) -> String
 		return ""
 
 	var missing := RenameRules.missing(
-		_pack, base.to_state(), new_name, profile.name, profile.rename_wait_ends_ms, now_ms
+		_pack,
+		base.to_state(),
+		new_name,
+		profile.name,
+		profile.rename_wait_ends_ms,
+		now_ms,
+		base.vip_grants()
 	)
 	var first := missing[0].reason if not missing.is_empty() else ""
 	if first in BEFORE_BANNED:

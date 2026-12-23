@@ -59,6 +59,7 @@ func test_a_daily_reward_for_a_store_that_is_almost_full() -> void:
 
 func test_a_claim_whose_answer_got_lost_runs_once() -> void:
 	await client.sign_in()
+	await until_answered()
 	line.lost_answers = 1
 	start(client.daily_reward.claim)
 	await pass_time(1)

@@ -4,6 +4,7 @@ extends "scenario_test.gd"
 
 func test_an_order_whose_answer_got_lost_runs_once() -> void:
 	await client.sign_in()
+	await until_answered()
 	line.lost_answers = 1
 	start(client.upgrade.bind("barracks"))
 	await pass_time(1)
@@ -17,6 +18,7 @@ func test_an_order_whose_answer_got_lost_runs_once() -> void:
 ## The order ran, its answer got lost, and the job is over when the order is sent again.
 func test_a_job_that_was_over_before_its_order_was_answered() -> void:
 	await client.sign_in()
+	await until_answered()
 	line.lost_answers = 4
 	start(client.upgrade.bind("storehouse"))
 	await pass_time(60)
@@ -28,6 +30,7 @@ func test_a_job_that_was_over_before_its_order_was_answered() -> void:
 
 func test_plays_on_after_a_time_without_a_connection() -> void:
 	await client.sign_in()
+	await until_answered()
 	await client.upgrade("storehouse")
 	line.is_cut = true
 	await pass_time(20)
@@ -48,6 +51,7 @@ func test_plays_on_after_a_time_without_a_connection() -> void:
 
 func test_waits_for_a_busy_server() -> void:
 	await client.sign_in()
+	await until_answered()
 	set_busy(true)
 	start(client.upgrade.bind("barracks"))
 	await pass_time(1.9)

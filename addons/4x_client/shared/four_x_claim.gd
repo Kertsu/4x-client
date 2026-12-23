@@ -6,3 +6,5 @@ extends FourXResult
 ## after a refunded purchase. So it can be less than what was promised, down to 0. Empty when the
 ## claim was refused.
 var reward := FourXReward.new()
+## The points for [member FourXClient.vip] that came with it. Only the daily reward gives some.
+var vip_points := 0

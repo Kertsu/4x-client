@@ -35,15 +35,22 @@ static func is_unchanged(new_name: String, name: String) -> bool:
 
 ## Everything that is missing. The first entry has the code the server would refuse it with. `name`
 ## is the one the player has, and until `wait_ends_ms` they can't have another. Whether a name is
-## banned or taken, only the server knows.
+## banned or taken, only the server knows. `vip_grants` is what the player's VIP level gives, or as
+## long as nobody knows that one, what each of them could.
 static func missing(
-	pack: Pack, base: BaseState, new_name: String, name: String, wait_ends_ms: int, now_ms: int
+	pack: Pack,
+	base: BaseState,
+	new_name: String,
+	name: String,
+	wait_ends_ms: int,
+	now_ms: int,
+	vip_grants: Array[Dictionary] = []
 ) -> Array[FourXMissing]:
 	var entries: Array[FourXMissing] = []
 	if is_unchanged(new_name, name):
 		return entries
 
-	if not _may_rename(pack, base, now_ms):
+	if not _may_rename(pack, base, now_ms, vip_grants):
 		entries.append(FourXMissing.new("RENAME_NOT_ALLOWED"))
 	entries.append_array(_faults_of(pack, trimmed(new_name)))
 	if wait_ends_ms > now_ms:
@@ -59,9 +66,10 @@ static func trimmed(name: String) -> String:
 	return name.lstrip(SPACES).rstrip(SPACES)
 
 
-## Whether anything gives the right to it now. The client doesn't know the player's VIP level, so
-## when only that could give it, it is for the server to say.
-static func _may_rename(pack: Pack, base: BaseState, now_ms: int) -> bool:
+## Whether anything gives the right to it now.
+static func _may_rename(
+	pack: Pack, base: BaseState, now_ms: int, vip_grants: Array[Dictionary]
+) -> bool:
 	var sources: Array[Dictionary] = [pack.grants]
 	for building_id: String in pack.buildings:
 		for number: int in base.levels_at(building_id, now_ms):
@@ -79,7 +87,7 @@ static func _may_rename(pack: Pack, base: BaseState, now_ms: int) -> bool:
 		if perk.item_id in pack.items:
 			sources.append(pack.items[perk.item_id].grants)
 
-	return Grants.total(sources + pack.vip_grants, Grants.RENAME) > 0
+	return Grants.total(sources + vip_grants, Grants.RENAME) > 0
 
 
 static func _faults_of(pack: Pack, name: String) -> Array[FourXMissing]:

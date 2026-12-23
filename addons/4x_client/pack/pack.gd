@@ -19,6 +19,7 @@ const ResearchDefinition := preload("research_definition.gd")
 const ResourceDefinition := preload("resource_definition.gd")
 const RewardLadder := preload("reward_ladder.gd")
 const UnitDefinition := preload("unit_definition.gd")
+const VipLadder := preload("vip_ladder.gd")
 
 const DEFAULT_DAY_START := 0
 const DEFAULT_WEEK_START := "monday"
@@ -41,8 +42,6 @@ var class_damage: Dictionary[String, Dictionary] = {}
 
 ## What every base may do before anything adds to it, by the engine's names.
 var grants: Dictionary[String, int]
-## What each VIP level adds to that. The client doesn't know yet which one a player has.
-var vip_grants: Array[Dictionary] = []
 
 ## The hour in UTC at which a new day starts for everybody.
 var day_starts_at_hour: int
@@ -50,6 +49,9 @@ var day_starts_at_hour: int
 var week_starts_on: String
 ## Null for a pack without daily rewards.
 var daily_rewards: RewardLadder
+
+## The VIP levels. It has none for a pack without VIP.
+var vip: VipLadder
 
 ## What players can show of themselves.
 var profile: ProfileDefinition
@@ -104,8 +106,7 @@ func _init(source: PackSource) -> void:
 	if not settings.has("grants"):
 		grants[Grants.MARCHES] = Grants.DEFAULT_MARCHES
 	grants.merge(Grants.DEFAULTS)
-	for level: JsonRecord in _read_settings(source, "vip").records("levels", []):
-		vip_grants.append(Grants.of(level))
+	vip = VipLadder.new(_read_settings(source, "vip"))
 
 	var time := _read_settings(source, "time")
 	day_starts_at_hour = time.whole_number("dayStartsAtHourUtc", DEFAULT_DAY_START)

@@ -64,6 +64,9 @@ static func effect(client: FourXClient, item: FourXItem, count: int, target: Fou
 			end = ", and ends %s with %s left" % [perk.item_id, time(client.time_left(perk))]
 		return "Gives %s for %s%s" % [grants(item.grants), time(item.seconds), end]
 
+	if item.effect == FourXItem.VIP_POINTS:
+		return "Gives %d VIP points" % (item.vip_points * count)
+
 	return "Gives %s" % "; ".join(_gains(client, item.resources, count))
 
 
@@ -103,14 +106,32 @@ static func cost(price: FourXCost) -> String:
 	return "Costs %s" % ", ".join(parts)
 
 
-static func reward(content: FourXReward) -> String:
+static func reward(content: FourXReward, vip_points: int = 0) -> String:
 	var parts: PackedStringArray = []
 	for resource_id: String in content.resources:
 		parts.append("%d %s" % [content.resources[resource_id], resource_id])
 	for item_id: String in content.items:
 		parts.append("%d × %s" % [content.items[item_id], item_id])
+	if vip_points > 0:
+		parts.append("%d VIP points" % vip_points)
 
 	return "nothing" if parts.is_empty() else ", ".join(parts)
+
+
+static func daily_reward(part: FourXDailyReward) -> String:
+	return reward(part.next_reward(), part.next_vip_points())
+
+
+static func vip_level(part: FourXVip) -> String:
+	if not part.is_known():
+		return "Asking the server…"
+	if part.level() == part.last_level():
+		return "Level %d, the last one: %d points" % [part.level(), part.points()]
+
+	return (
+		"Level %d: %d of %d points for the next one"
+		% [part.level(), part.points(), part.points_for(part.level() + 1)]
+	)
 
 
 ## A game has a name for each of its quests. This screen makes do with the id.
@@ -187,6 +208,8 @@ static func report(content: FourXReport) -> String:
 			return "%s  Not claimed in %s: %s" % [date, content.payload.get("templateId"), gains]
 		FourXReport.DAILY_REWARD:
 			return "%s  Daily reward, day %d" % [date, content.payload.get("streak", 0)]
+		FourXReport.VIP_LEVEL:
+			return "%s  VIP level %d" % [date, content.payload.get("level", 0)]
 		_:
 			# The server is newer than this screen.
 			return "%s  %s" % [date, content.kind]

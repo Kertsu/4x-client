@@ -105,7 +105,7 @@ if not result.ok:
 
 ## Use items
 
-`item_ids()` gives every item of the pack, and `items_of()` how many the base has. `use_item()` opens crates of resources, starts [perks](#perks), unlocks pictures and frames for the [profile](#the-profile), and uses speed-ups on a job of `builds()`, `trainings()` or `researches()`:
+`item_ids()` gives every item of the pack, and `items_of()` how many the base has. `use_item()` opens crates of resources, starts [perks](#perks), unlocks pictures and frames for the [profile](#the-profile), gives points for [VIP](#vip), and uses speed-ups on a job of `builds()`, `trainings()` or `researches()`:
 
 ```gdscript
 await Client.use_item("food-crate", 3)
@@ -128,7 +128,7 @@ var fits := speed_up.works_on(build.queue())
 var enough := ceili(Client.time_left(build) / speed_up.seconds)
 ```
 
-The engine has more kinds of items: VIP points and drops. The client can't use them yet. A pack that has them loads, the items are in `item_ids()` and counted, and orders can cost them. But `is_supported()` is false, and `use_item()` gives `ITEM_NOT_SUPPORTED` without asking the server, so nothing is spent.
+The engine has one more kind of item: drops, which give something by chance. The client can't use them yet. A pack that has them loads, the items are in `item_ids()` and counted, and orders can cost them. But `is_supported()` is false, and `use_item()` gives `ITEM_NOT_SUPPORTED` without asking the server, so nothing is spent.
 
 ### Perks
 
@@ -201,6 +201,7 @@ daily.is_known()                  # false until the server has answered once
 daily.is_waiting()                # today's reward can be claimed
 daily.streak()                    # days in a row
 daily.next_reward().resources     # today's before the claim, tomorrow's after it
+daily.next_vip_points()           # the VIP points that come with it
 
 var claim := await daily.claim()
 if claim.ok:
@@ -209,13 +210,37 @@ else:
 	show_message(claim.reason)
 ```
 
-- **Ask.** A part answers at once from what it knows. When it knows nothing yet, or that may be old, asking also makes it read again in the background, and `changed` tells when it has. So let a screen ask while it is shown, a few times a second like for the base. That sends one request, not one for every question, and a part nobody asks sends none.
+- **Ask.** A part answers at once from what it knows. When it knows nothing yet, or that may be old, asking also makes it read again in the background, and `changed` tells when it has. So let a screen ask while it is shown, a few times a second like for the base. That sends one request, not one for every question, and a part nobody asks sends none. Only [VIP](#vip) reads something by itself.
 - **Do.** An order gives ok or a reason, like one on the base. When its result is there, the part and the base are both up to date. Only if the connection fails right after the order ran, the result comes half a minute later without that.
 - **Listen.** Connect to `changed` whenever you like, also before signing in. It lasts for as long as the client does, whoever is signed in.
 
 Before signing in and after signing out a part knows nothing: its answers are 0 or empty. Without a connection it keeps what it knows, and reads again once there is one.
 
-A **reward** is resources and items by their id. A **claim** is the result of an order that gives one. Its reward can be less than what was promised, because resources stop at the storage limit, and a debt after a refunded purchase is paid first: a full store gives `{"food": 0}`.
+A **reward** is resources and items by their id. A **claim** is the result of an order that gives one. Its reward can be less than what was promised, because resources stop at the storage limit, and a debt after a refunded purchase is paid first: a full store gives `{"food": 0}`. The claim of a daily reward also has the `vip_points` that came with it.
+
+## VIP
+
+`vip` is the part for the ladder that a player climbs for good, with points from the store, from items and from the daily reward:
+
+```gdscript
+var vip := Client.vip
+
+vip.level_reached.connect(show_fireworks)       # with the new level
+vip.changed.connect(redraw)
+
+show_level(vip.level(), vip.points())           # everybody starts at level 0
+if vip.level() < vip.last_level():              # which is 0 for a game without VIP
+	bar.min_value = vip.points_for(vip.level())
+	bar.max_value = vip.points_for(vip.level() + 1)
+	bar.value = vip.points()
+
+await Client.use_item("vip-points-50")          # find_item() says how many: vip_points
+```
+
+- **A level is told once,** whatever the screen shows, and a moment after the result of the order that brought it. When one order skips some levels, it is told once with the last one. When the answer to the order got lost, it is told as soon as the client can read again. What was reached while the game was closed or the player was signed out isn't told, but a [report](#reports) of the kind `VIP_LEVEL` says so. When only the read of the level fails, or the connection was gone for long right after signing in, a level can be told late or not at all.
+- **It reads by itself.** For that, the client reads the level when the player signs in, and after every purchase, every claimed daily reward and every item that gives points. Other orders cost nothing, and a game without VIP reads nothing.
+- **What a level gives** counts at once in what the client says about orders: queues, marches, the right to a new name, and offers of the store that ask for a level. Only the current level counts, so a level can also give less of something than the one before.
+- **The server's level counts.** After an update, its ladder can be another one than that of the game's pack. `level()`, `points()` and the points for the next level are always the server's. The other numbers of `points_for()` come from the pack, moved where they wouldn't fit. So `points()` is never outside of a bar like the one above.
 
 ## Quests
 
@@ -293,7 +318,7 @@ var result := await Client.store.buy("crate-deal")
 ```
 
 - **Times.** An offer has three moments: `begins_ms`, `ends_ms` and `resets_ms`, when its limit starts over. `time_until()` gives the seconds until each: 0 when it is over, `INF` when it never comes. `is_on_sale` says whether now is between the first two. Everything changes at its moment for a screen that keeps asking, also without a connection.
-- **Locked offers.** `locked_by` has the levels that are missing to open an offer, by what the base has now. A level that was just reached opens it at once. An entry without `any_of` asks for the VIP level `needed`. The client can't show the player's own yet, so there it goes by the last word of the server. While a level is missing too, the server doesn't say which of the two it is, so the player may have that VIP level already.
+- **Locked offers.** `locked_by` has the levels that are missing to open an offer, by what the base has now. A level that was just reached opens it at once. An entry without `any_of` asks for the [VIP](#vip) level `needed`. Until `vip.is_known()`, the client goes by the last word of the server for that one. While a level is missing too, the server doesn't say which of the two it is, so the player may have that VIP level already.
 - **One tap, one purchase.** While a purchase is under way, another `buy()` of the same offer buys nothing more and gives the same result. A call after the result is another purchase, and on a fast connection that can be a tenth of a second later. So keep the button off for a moment longer. To buy several, wait for each. After `NO_ANSWER` the purchase may have run, like any order. The store and the base show it once the connection is back, so let the player look before they try again.
 - **Refused at the last moment.** Right after an offer began, its limit started over or a level opened it, a server whose clock is a little behind can still refuse with `OFFER_UNAVAILABLE`, `PURCHASE_LIMIT_REACHED` or `OFFER_LOCKED`. Nothing is spent. The offer shows as closed again and opens a moment later.
 - **After an update** the server can sell something that the game has no name for yet, or at another price. The game's own `store.json` plays no part in it. `offers()` has the prices of the last read, and a screen that keeps asking reads again after 5 minutes at the latest. Until then a purchase costs what the server says now, because an order can't name the price the player saw.
@@ -398,7 +423,7 @@ for report in Client.reports.all():          # the newest first, 50 at most
 Client.reports.find(report_id)               # null when it isn't there any more
 ```
 
-- **What is reported.** Every march that is home, every purchase and daily reward, and what the server paid by itself for quests and events. A quest that the player claimed has no report. What came of an order is there a moment after it, for a screen that keeps asking.
+- **What is reported.** Every march that is home, every purchase and daily reward, every VIP level that was reached, and what the server paid by itself for quests and events. A quest that the player claimed has no report. What came of an order is there a moment after it, for a screen that keeps asking.
 - **When.** `happened_ms` is the moment it happened, also when nobody looked for days. A march is reported when it is home, and not when it fights. Its report has the id of the march, so `find(march.id)` gives it a moment after `returned`.
 - **`reward` is what the base really got,** for a march against a hostile army, a purchase, a quest and an event alike. What a full store has turned away isn't in it, so a resource can have 0. The report of a daily reward doesn't say what it gave.
 - **`players` has everybody else who was in it,** with their name and picture of that moment. A march against a hostile army has nobody.
@@ -429,7 +454,7 @@ await profile.set_motto("For the hall")
 
 These are free. An item unlocks a picture or a frame for good, without putting it on: `find_item()` has it as `avatar` or `frame`. `missing_for_item()` has `ALREADY_UNLOCKED` when there is nothing left to unlock. The client reads that the first time somebody asks for such an item or for the profile. Until then it leaves that to the server, and nothing is spent when that refuses. So a screen with such items listens to `profile.changed` too, not only to `base_changed`.
 
-A new name costs something and needs the right to it, from the pack, a building, research, a role or a perk:
+A new name costs something and needs the right to it, from the pack, a building, research, a role, a perk or a VIP level:
 
 ```gdscript
 show_cost(profile.rename_cost())
@@ -443,7 +468,7 @@ var result := await profile.rename(name_field.text)
 - **Too short, too long or a character that can't be in a name** is all `INVALID_NAME`. `needed` and `available` say which.
 - **Whether a name is taken or banned** only the server knows: `NAME_TAKEN` and `NAME_NOT_ALLOWED`. A name counts once in its world, whatever its capital letters.
 - **The wait for the next name** is `RENAME_COOLDOWN`, with the seconds in `needed`. The server doesn't say when the player renamed last, so the client only knows it after a rename that it made itself since signing in, when it knew the name from before. Otherwise the server refuses with it.
-- **A VIP level** can give the right too, and the client doesn't know the player's level yet. When the pack has such a level, `RENAME_NOT_ALLOWED` is never among what is missing. The server refuses with it.
+- **A VIP level** can give the right too. When the pack has such a level, `RENAME_NOT_ALLOWED` isn't among what is missing until `vip.is_known()`. The server refuses with it.
 
 When a change gives its result, the profile and the base are up to date, and the map is read again when somebody asks for it.
 
@@ -494,12 +519,11 @@ When `found()` or `leave()` gives its result, the alliance is up to date, and th
 - Tell how a fight would go before the units leave, or what a full store has turned away.
 - Tell what a rally gets for beating an army. The content pack has `rallyReward` for that.
 - Tell how a march went that the server forgot before the client could read it. The server keeps the last five that came home, and drops the oldest when a new one leaves. Both signals still come, with an empty `outcome`. Its [report](#reports) has it.
-- Items other than crates of resources, speed-ups, perks and what unlocks a picture or a frame. See [above](#use-items).
-- What research, roles and perks improve in fights and in an alliance. The server counts it, but the client doesn't show it. `grants` has the number for some of it, such as `shield`, and nothing for the rest: a role or perk that only makes units stronger, or lets allies help more, can be chosen or used, and its `grants` are empty.
+- Items other than crates of resources, speed-ups, perks, VIP points and what unlocks a picture or a frame. See [above](#use-items).
+- What research, roles, perks and VIP levels improve in fights and in an alliance. The server counts it, but the client doesn't show it. `grants` has the number for some of it, such as `shield`, and nothing for the rest: a role or perk that only makes units stronger, or lets allies help more, can be chosen or used, and its `grants` are empty.
 - Claim the rewards of a timed event, or show anything of an alliance in one, or a ranking.
 - Say which reports the player has read.
-- VIP points in a daily reward. The base gets them, but the client doesn't tell.
-- The player's VIP level. An offer that asks for one says that it is locked until the server says otherwise.
+- The reward that a VIP level gives every day, or what each level gives before the player has it.
 - Buy with real money.
 - Keep the player's secret safe enough for a released game, or take the player along to a new phone. See [installing](installing.md#in-the-game).
 - Debt after a refunded purchase. The server pays it from what comes in, so until it is paid the client counts up too early. The next read of the base puts that right.

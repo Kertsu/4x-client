@@ -17,6 +17,9 @@ const QUEST := "quest.rewarded"
 ## A timed event is gone, and the server paid what was reached and not claimed:
 ## [code]eventId[/code], [code]templateId[/code] and [code]tiers[/code].
 const EVENT := "event.rewarded"
+## The player reached a VIP level: [code]level[/code], the [code]previousLevel[/code], and the
+## [code]points[/code] they had then. See [signal FourXVip.level_reached].
+const VIP_LEVEL := "vip.levelUp"
 
 ## The server's id, to find the report again with [method FourXReports.find]. It can be any text, so
 ## don't take it apart.

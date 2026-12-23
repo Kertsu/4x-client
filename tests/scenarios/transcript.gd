@@ -25,6 +25,7 @@ const ReportList := preload("res://addons/4x_client/report/report_list.gd")
 const ShownProfile := preload("res://addons/4x_client/profile/shown_profile.gd")
 const Transcript := preload("transcript.gd")
 const Unlocks := preload("res://addons/4x_client/profile/unlocks.gd")
+const VipStatus := preload("res://addons/4x_client/vip/vip_status.gd")
 
 const UUID_PATTERN := "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
 const WORLD_PATTERN := '(?:"map_world_id":"|worldId=)([^"&]+)'
@@ -128,6 +129,8 @@ static func _describe(request: Request, answer: Answer, is_mirrored: bool) -> St
 	var problems: Array[String] = []
 	var taken := _take(request, JsonRecord.of(answer.body, "", problems))
 	var fields := _fields_of(taken, is_mirrored) if taken and problems.is_empty() else answer.body
+	if request.is_action() and request.path.ends_with("/sign-in"):
+		fields["vip_points"] = answer.body.get("vipPoints")
 	if request.path.ends_with("/events"):
 		# The client goes by the times. This holds them against the server's own word.
 		var events: Array = answer.body.events
@@ -170,6 +173,9 @@ static func _take(request: Request, content: JsonRecord) -> Object:
 
 	if request.path.ends_with("/reports"):
 		return ReportList.of(content, 0, func(_after_ms: int) -> int: return ReportList.NEVER_MS)
+
+	if request.path.ends_with("/vip"):
+		return VipStatus.of(content, 0)
 
 	return BaseState.of(content) if content.has("resources") else null
 

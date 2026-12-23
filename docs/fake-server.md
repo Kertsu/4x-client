@@ -24,6 +24,7 @@ Set it up before signing in, or change it while playing, with calls such as `Cli
 | Finished research                              | `set_research("archery", 1)`                                                  |
 | The player's role                              | `set_role("mason")`, or `set_role("")` for none                               |
 | Days in a row, with today's reward waiting     | `set_streak(6)`                                                               |
+| A VIP level                                    | `set_vip_level(2)`, or `set_vip_level(2, 30)` with 30 points more             |
 | A quest with something to claim                | `set_quest_points("daily-work", 0, 3)`, or `set_level()` for one about levels |
 | An offer that is sold out                      | `set_purchases("crate-deal", 3)`, until its limit starts over                 |
 | An offer that begins or ends soon              | `set_offer_times("weekend-deal", 5, 60)`: from in 5 seconds to in a minute    |
@@ -65,21 +66,19 @@ After `sign_out()` and `sign_in()` a client is a new player, and the calls act o
 
 ## How far it goes
 
-It decides by the engine's rules and answers with the engine's codes, for everything the client can do so far: signing in as a guest, production, storage, upgrades, training, research, roles, the daily reward, quests, the map, marches against hostile armies, the store, timed events, the profile, founding and leaving an alliance, reports, and the items the client can use. [Tests](development.md#the-fake-server-and-the-real-engine) hold its answers to those of the real engine.
+It decides by the engine's rules and answers with the engine's codes, for everything the client can do so far: signing in as a guest, production, storage, upgrades, training, research, roles, VIP points and levels, the daily reward, quests, the map, marches against hostile armies, the store, timed events, the profile, founding and leaving an alliance, reports, and the items the client can use. [Tests](development.md#the-fake-server-and-the-real-engine) hold its answers to those of the real engine.
 
-Quests and events count what the client can do: builds, training, research, items, purchases, new names, daily rewards, claims of quests and beaten armies. A step or a rule that counts anything else, such as gathering or a VIP level, stays where it is.
+Quests and events count what the client can do: builds, training, research, items, purchases, new names, daily rewards, VIP levels that were reached, claims of quests and beaten armies. A step or a rule that counts anything else, such as gathering, stays where it is.
 
 An event only runs when you say so with `add_event()`. There are no schedules. **It doesn't pay yet:** when the time to claim is over, the engine gives the base every reward that was reached and not claimed, and the fake server gives nothing.
 
-The inbox has a report for everything that the fake server can do and the engine writes one for: marches that came home, purchases, daily rewards and what was paid for quests. So it has none of other players, and none of an event, unless you put one in with `add_report()`.
+The inbox has a report for everything that the fake server can do and the engine writes one for: marches that came home, purchases, daily rewards, VIP levels that were reached and what was paid for quests. So it has none of other players, and none of an event, unless you put one in with `add_report()`.
 
-Marches fight by the engine's rules down to the last unit, with what buildings, research, roles and perks add to them. The armies on the map belong to everybody: the marches of all players are settled in the order in which they arrive, whoever looks first. `beat_spawn()` is about the same armies.
+Marches fight by the engine's rules down to the last unit, with what buildings, research, roles, perks and VIP levels add to them. The armies on the map belong to everybody: the marches of all players are settled in the order in which they arrive, whoever looks first. `beat_spawn()` is about the same armies.
 
-It doesn't have what the client can't show or change yet, such as VIP levels and points, wounded units, or troops at the places to gather from: nobody is there unless you say so with the calls above. What buildings, research, roles and perks give is only there for the number of queues, for marches, for fights and for the right to rename. A pack that has more still loads. An offer that asks for a VIP level stays locked.
+It doesn't have what the client can't show or change yet, such as the daily reward of a VIP level, wounded units, or troops at the places to gather from: nobody is there unless you say so with the calls above. What buildings, research, roles, perks and VIP levels give is only there for the number of queues, for marches, for fights and for the right to rename. A pack that has more still loads.
 
 An alliance has no ranks and no requests to join here. `add_alliance()` and `set_alliance()` put any base in or out without asking, by the id from `add_player()` or `FourXMapBase.id`, and it can be the player's own. Whoever is in another alliance leaves that first, by the engine's rules for the next leader, the end of an alliance and the wait. The size in the pack holds, and so do its rules for names and tags: what the server would refuse gives an error in the log. Everybody in an alliance has its tag. The one from `set_profile()` is for a neighbour who is in none.
-
-When a VIP level of the pack could give the right to rename, everybody may do it here. `refuse_next_order("RENAME_NOT_ALLOWED")` shows the other case.
 
 The pack's `bannedNamePatterns` are written for JavaScript, and here Godot reads them. Most mean the same in both. These don't:
 

@@ -91,9 +91,9 @@ func test_does_not_know_every_item() -> void:
 
 
 func test_does_not_use_what_it_can_not_do() -> void:
-	assert_eq(_reasons("medal", 1), [FourXResult.ITEM_NOT_SUPPORTED])
-	assert_eq(_reasons("medal", 9), [FourXResult.ITEM_NOT_SUPPORTED])
-	assert_eq(_reasons("medal", 0), [FourXResult.ITEM_NOT_SUPPORTED])
+	assert_eq(_reasons("lucky-box", 1), [FourXResult.ITEM_NOT_SUPPORTED])
+	assert_eq(_reasons("lucky-box", 9), [FourXResult.ITEM_NOT_SUPPORTED])
+	assert_eq(_reasons("lucky-box", 0), [FourXResult.ITEM_NOT_SUPPORTED])
 
 
 func test_a_perk_is_used_one_at_a_time() -> void:
