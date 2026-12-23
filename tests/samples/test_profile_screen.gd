@@ -167,6 +167,61 @@ func test_a_leader_describes_hands_over_sends_away_and_ends_it() -> void:
 	assert_eq(second._description.text, "")
 
 
+func test_a_leader_gives_a_rank_and_a_title() -> void:
+	await _let_the_other_one_in()
+	assert_string_contains(cards[1]._alliance._shown.text, "(you), recruit, is a member, novice")
+	assert_eq(_tooltip_of(cards[0], "Title: quartermaster"), "Missing: at least the rank elder")
+	_press(cards[0], "Title: quartermaster")
+	await _until(_shows.bind(cards[0], "Refused: RANK_TOO_LOW"))
+	_press(cards[0], "Rank: officer")
+	await _until(_shows.bind(cards[0], "Rank: novice"))
+	assert_eq(_tooltip_of(cards[0], "Title: quartermaster"), "")
+	_press(cards[0], "Title: quartermaster")
+	await _until(_shows.bind(cards[0], "Title: none"))
+	assert_string_contains(cards[0]._alliance._shown.text, "is a member, officer, quartermaster")
+
+	# The other one may let somebody in now. They hear of it within half a minute.
+	_skip_until_heard()
+	screen._add_request.pressed.emit()
+	await _until(
+		func() -> bool: return cards[1]._alliance._shown.text.contains("officer, quartermaster")
+	)
+	await _until(_shows.bind(cards[1], "Let in"))
+	assert_eq(
+		cards[1]._alliance._deciding.text,
+		"To let in: Nothing missing\nTo turn away: Nothing missing"
+	)
+	_press(cards[1], "Let in")
+	await _until(func() -> bool: return cards[1]._alliance._shown.text.contains("a member, novice"))
+
+
+func test_says_what_a_member_lacks() -> void:
+	await _let_the_other_one_in()
+	assert_true(_shows(cards[1], "Rank novice\nRank elder, may approveRequests\nRank officer, at"))
+	screen._add_request.pressed.emit()
+	await _until(_shows.bind(cards[0], "Let in"))
+	_skip_until_heard()
+	await _until(_shows.bind(cards[1], "Let in"))
+	assert_eq(
+		cards[1]._alliance._deciding.text,
+		"To let in: Missing: a higher rank\nTo turn away: Missing: a higher rank"
+	)
+	_press(cards[0], "Let in")
+	await _until(func() -> bool: return cards[0]._alliance._shown.text.count("is a member") == 2)
+	_skip_until_heard()
+	var second := cards[1]._alliance._leading
+	await _until(func() -> bool: return second._members.get_child_count() == 2)
+	assert_eq(_tooltip_of(cards[1], "Send away", 1), "Missing: a higher rank")
+	assert_eq(_tooltip_of(cards[1], "Hand over the lead"), "Missing: the lead")
+	assert_eq(_tooltip_of(cards[0], "Hand over the lead"), "")
+
+	# Nothing about the others changes with it.
+	_press(cards[0], "Rank: officer")
+	await _until(_shows.bind(cards[0], "Done"))
+	_skip_until_heard()
+	await _until(func() -> bool: return _tooltip_of(cards[1], "Send away", 1) == "")
+
+
 func test_what_is_written_meanwhile_stays() -> void:
 	_type(cards[0]._alliance._name, "The Hall")
 	_type(cards[0]._alliance._tag, "HALL")
@@ -227,6 +282,17 @@ func _shows(card: PlayerCard, text: String) -> bool:
 		if (control is Label or control is Button) and str(control.get("text")).begins_with(text):
 			return true
 	return false
+
+
+## Of the button of the member at `index`.
+func _tooltip_of(card: PlayerCard, text: String, index: int = 0) -> String:
+	var found: Array[String] = []
+	for button: Button in card.find_children("*", "Button", true, false):
+		if button.text == text and not button.get_parent().is_queued_for_deletion():
+			found.append(button.tooltip_text)
+
+	assert_gt(found.size(), index, "There is no button %s." % text)
+	return found[index] if index < found.size() else ""
 
 
 func _press(card: PlayerCard, text: String) -> void:

@@ -10,6 +10,12 @@ var base_id: String
 var is_own: bool
 ## Since when they are in, by the server's clock in Unix milliseconds.
 var joined_ms: int
+## Their rank, by its id in the content pack. Empty for the leader, who is above all ranks, in a
+## game without ranks, and for a member from before the game had them. That one counts as the lowest
+## rank, and may do nothing until the leader gives them one.
+var rank_id: String
+## Their title, by its id in the content pack. Empty without one.
+var title_id: String
 ## What the player calls their base.
 var name: String
 ## What they show of themselves, by the ids in the content pack. The frame is empty for a player
@@ -26,6 +32,8 @@ static func of(entry: JsonRecord, own_id: String) -> FourXAllianceMember:
 	member.base_id = entry.text("baseId")
 	member.is_own = member.base_id == own_id
 	member.joined_ms = entry.moment_ms("joinedAt")
+	member.rank_id = entry.text("rankId", "")
+	member.title_id = entry.text("titleId", "")
 
 	var profile := entry.record("profile")
 	member.name = profile.text("name")

@@ -136,6 +136,69 @@ func test_says_what_it_can_not_do() -> void:
 	assert_null(server._alliances.find_of(bob))
 
 
+func test_gives_members_a_rank_by_hand() -> void:
+	server = FourXFakeServer.new(FourXPackFolder.new("res://tests/content_with_ranks"), clock)
+	var ids: Array[String] = []
+	for each: String in ["Ada", "Bob", "Cleo"]:
+		ids.append(server.add_player(each))
+	var hall := server.add_alliance(ids[0], "The Hall", "HALL")
+	server.set_alliance(ids[1], hall)
+	var hierarchy := server._alliances.find(hall).hierarchy
+	assert_eq([hierarchy.rank_ids[ids[0]], hierarchy.rank_ids[ids[1]]], ["", "novice"])
+	server.set_alliance(ids[2], hall)
+	assert_push_error("The lowest rank of the alliance The Hall is full.")
+
+	server.set_alliance_rank(ids[1], "elder", "quartermaster")
+	assert_eq([hierarchy.rank_ids[ids[1]], hierarchy.title_ids[ids[1]]], ["elder", "quartermaster"])
+	server.set_alliance_rank(ids[1], "novice", "quartermaster")
+	assert_push_error("the rank novice: RANK_TOO_LOW.")
+	server.set_alliance_rank(ids[1], "fool")
+	assert_push_error("the rank fool: UNKNOWN_RANK.")
+	assert_eq([hierarchy.rank_ids[ids[1]], hierarchy.title_ids[ids[1]]], ["elder", "quartermaster"])
+	server.set_alliance_rank(ids[1], "elder")
+	assert_eq(hierarchy.title_ids[ids[1]], "")
+
+	server.set_alliance_rank(ids[1], "")
+	assert_eq(hierarchy.rank_ids[ids[1]], "", "like somebody from before the pack had ranks")
+	server.set_alliance_rank(ids[1], "elder")
+
+	for rank_id: String in ["elder", ""]:
+		server.set_alliance_rank(ids[0], rank_id)
+		assert_push_error("the rank %s: UNKNOWN_MEMBER." % rank_id)
+	server.set_alliance_rank(ids[2], "elder")
+	assert_push_error("the rank elder: NOT_IN_ALLIANCE.")
+	server.set_alliance(ids[2], hall)
+	server.set_alliance(ids[0], "")
+	assert_eq(server._alliances.find(hall).leader_id, ids[1])
+	assert_eq(hierarchy.rank_ids, {ids[1]: "", ids[2]: "novice"})
+
+
+func test_whoever_finds_no_room_stays_where_they_are() -> void:
+	server = FourXFakeServer.new(FourXPackFolder.new("res://tests/content_with_ranks"), clock)
+	var ids: Array[String] = []
+	for each: String in ["Ada", "Bob", "Cleo"]:
+		ids.append(server.add_player(each))
+	var hall := server.add_alliance(ids[0], "The Hall", "HALL")
+	var other := server.add_alliance(ids[2], "Other", "OTH")
+	server.set_alliance(ids[1], hall)
+	server.set_alliance(ids[2], hall)
+
+	assert_push_error("The lowest rank of the alliance The Hall is full.")
+	assert_eq(server._alliances.find_of(ids[2]).id, other)
+
+
+func test_gives_a_title_in_a_pack_without_ranks() -> void:
+	_play_on_a_big_map({"allianceTitles": [{"id": "herald", "seats": 1}]})
+	var bob := server.add_player("Bob")
+	var hall := server.add_alliance(server.add_player("Ada"), "The Hall")
+	server.set_alliance(bob, hall)
+	var hierarchy := server._alliances.find(hall).hierarchy
+	server.set_alliance_rank(bob, "", "herald")
+	assert_eq([hierarchy.rank_ids[bob], hierarchy.title_ids[bob]], ["", "herald"])
+	server.set_alliance_rank(bob, "")
+	assert_eq(hierarchy.title_ids[bob], "")
+
+
 func test_a_request_goes_with_joining_and_with_the_alliance() -> void:
 	_play_with({})
 	var hall := alliances.found("a", "The Hall", "", NOW_MS)

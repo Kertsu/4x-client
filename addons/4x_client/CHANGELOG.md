@@ -32,6 +32,7 @@ The first version. Played through against 4x-engine at commit `3e162cd`.
 - Ask for the player's alliance and its members with `client.alliance`, who on the map is an ally, and what founding one still needs. Found one and leave it.
 - Join an alliance: look one up by its id, ask to join, see whether the request still waits, and take it back. See who asks to join the player's, by name and picture, and let them in or turn them away.
 - Lead an alliance: describe it, send members away, hand it over to one of them, or end it. Whoever was sent away sees it within half a minute.
+- Give the members of an alliance ranks and titles, when the content pack has them, and ask what is missing for one. Ask what the player may do there with `can()`, and whom they may send away.
 - Ask for the reports of what happened to the base, also while the player was away, with `client.reports`: how a march went and what it really brought, purchases, daily rewards and what the server paid by itself.
 - Ask how many of these reports are new, hear once of each that arrives, and mark one or all of them as read.
 - Ask for the player's account with `client.account`: its id for the support, and how long it is until it is deleted. Delete it, and take that back until the day has come. After that, signing in gives `ACCOUNT_DELETED` until the game starts over.

@@ -1,5 +1,5 @@
 extends RefCounted
-## The alliances on the fake server, by the engine's rules. There are no ranks yet.
+## The alliances on the fake server, by the engine's rules.
 
 const FakeAlliance := preload("fake_alliance.gd")
 const FakeJoinRequests := preload("fake_join_requests.gd")
@@ -8,6 +8,7 @@ const FoundingRules := preload("../alliance/founding_rules.gd")
 const JoiningRules := preload("../alliance/joining_rules.gd")
 const LeadingRules := preload("../alliance/leading_rules.gd")
 const Pack := preload("../pack/pack.gd")
+const RankRules := preload("../alliance/rank_rules.gd")
 const RenameRules := preload("../rename/rename_rules.gd")
 
 const MS_PER_SECOND := 1000
@@ -69,8 +70,9 @@ func found(base_id: String, name: String, tag: String, now_ms: int) -> FakeAllia
 	return alliance
 
 
-func is_full(alliance: FakeAlliance) -> bool:
-	return not JoiningRules.missing_for_approving(_pack, alliance.joined_ms.size()).is_empty()
+## The code that somebody new is refused with, or empty.
+func problem_with_newcomer(alliance: FakeAlliance) -> String:
+	return _code_of(RankRules.missing_for_newcomer(_pack, alliance.hierarchy))
 
 
 ## The code that the base is refused with when it asks to join, or empty. There is one world here,
@@ -81,7 +83,7 @@ func problem_with_asking(base_id: String, alliance_id: String, now_ms: int) -> S
 	if not find(alliance_id):
 		return "UNKNOWN_ALLIANCE"
 	var missing := JoiningRules.missing(find_of(base_id) != null, _wait_ends_ms(base_id), now_ms)
-	return missing[0].reason if not missing.is_empty() else ""
+	return _code_of(missing)
 
 
 ## Gives the engine's answer.
@@ -102,11 +104,11 @@ func problem_with_deciding(base_id: String, asking_id: String, is_approved: bool
 	var alliance := find_of(base_id)
 	if not alliance:
 		return "NOT_IN_ALLIANCE"
-	if alliance.leader_id != base_id:
+	if not RankRules.can(_pack, alliance.hierarchy, base_id, RankRules.APPROVE_REQUESTS):
 		return "NOT_PERMITTED"
 	if not _requests.has(asking_id.to_lower(), alliance.id):
 		return "UNKNOWN_REQUEST"
-	return "ALLIANCE_FULL" if is_approved and is_full(alliance) else ""
+	return problem_with_newcomer(alliance) if is_approved else ""
 
 
 ## Lets `asking_id` in, or turns them away. Gives the engine's answer.
@@ -124,17 +126,43 @@ func requests_to_view(alliance: FakeAlliance) -> Dictionary:
 	return _requests.list_to_view(alliance.id)
 
 
+## Everybody but its founder gets the lowest rank.
 func join(alliance: FakeAlliance, base_id: String, now_ms: int) -> void:
 	_requests.remove(base_id)
 	alliance.joined_ms[base_id] = now_ms
+	var is_leader := base_id == alliance.leader_id
+	alliance.set_seat(base_id, "" if is_leader else _pack.alliance.lowest_rank_id())
 	_profiles.set_alliance(base_id, alliance)
 
 
-## Takes a base out of its alliance. The one who has been in longest leads it after its leader, and
-## without anybody it is gone.
+## Puts a base into an alliance without asking, or out of theirs for an empty `alliance_id`. Gives
+## what is wrong, or an empty text.
+func put(base_id: String, alliance_id: String, now_ms: int) -> String:
+	if not _profiles.has(base_id):
+		return "The fake server has no base %s." % base_id
+	var alliance := find(alliance_id)
+	if alliance_id and not alliance:
+		return "The fake server has no alliance %s." % alliance_id
+	var before := find_of(base_id)
+	if before == alliance:
+		return ""
+	var refusal := problem_with_newcomer(alliance) if alliance else ""
+	if refusal:
+		var place := "alliance" if refusal == "ALLIANCE_FULL" else "lowest rank of the alliance"
+		return "The %s %s is full." % [place, alliance.name]
+
+	if before:
+		leave(base_id, now_ms)
+	if alliance:
+		join(alliance, base_id, now_ms)
+	return ""
+
+
+## Takes a base out of its alliance. After its leader, the member with the highest rank leads it,
+## and of several the one who has been in longest. Without anybody it is gone.
 func leave(base_id: String, now_ms: int) -> void:
 	var alliance := find_of(base_id)
-	alliance.joined_ms.erase(base_id)
+	alliance.remove(base_id)
 	_left_ms[base_id] = now_ms
 	_profiles.set_alliance(base_id, null)
 
@@ -142,7 +170,8 @@ func leave(base_id: String, now_ms: int) -> void:
 		_alliances.erase(alliance)
 		_requests.remove_all_to(alliance.id)
 	elif alliance.leader_id == base_id:
-		alliance.leader_id = alliance.joined_ms.keys()[0]
+		alliance.leader_id = _next_leader_of(alliance)
+		alliance.set_seat(alliance.leader_id, "")
 
 
 ## The code that the base is refused with when it describes its alliance like this, or empty.
@@ -151,8 +180,7 @@ func problem_with_describing(base_id: String, description: String) -> String:
 	if not alliance:
 		return "NOT_IN_ALLIANCE"
 	var is_leader := alliance.leader_id == base_id
-	var missing := LeadingRules.missing_for_describing(is_leader, description)
-	return missing[0].reason if not missing.is_empty() else ""
+	return _code_of(LeadingRules.missing_for_describing(is_leader, description))
 
 
 ## The same when it ends its alliance.
@@ -163,16 +191,89 @@ func problem_with_ending(base_id: String) -> String:
 	return "" if alliance.leader_id == base_id else "NOT_PERMITTED"
 
 
-## The same when it sends `member_id` away or makes them the leader. Here capital letters do make a
-## difference in an id, like on the engine.
-func problem_with_member(base_id: String, member_id: String) -> String:
-	if not FakeJoinRequests.is_id(member_id):
-		return "BAD_REQUEST"
-	var refusal := problem_with_ending(base_id)
+## The same when it makes `member_id` the leader. Here capital letters do make a difference in an
+## id, like on the engine.
+func problem_with_heir(base_id: String, member_id: String) -> String:
+	var refusal := _problem_with_ids(base_id, member_id)
+	if not refusal:
+		refusal = problem_with_ending(base_id)
 	if refusal:
 		return refusal
 	var is_other := member_id in find_of(base_id).joined_ms and member_id != base_id
 	return "" if is_other else "UNKNOWN_MEMBER"
+
+
+## The same when it sends `member_id` away.
+func problem_with_kicking(base_id: String, member_id: String) -> String:
+	var refusal := _problem_with_ids(base_id, member_id)
+	if refusal:
+		return refusal
+	var hierarchy := find_of(base_id).hierarchy
+	return _code_of(RankRules.missing_for_kicking(_pack, hierarchy, base_id, member_id))
+
+
+## The same when it gives `member_id` a rank.
+func problem_with_rank(base_id: String, member_id: String, rank_id: String) -> String:
+	var refusal := _problem_with_ids(base_id, member_id)
+	if refusal:
+		return refusal
+	var hierarchy := find_of(base_id).hierarchy
+	return _code_of(RankRules.missing_for_rank(_pack, hierarchy, base_id, member_id, rank_id))
+
+
+## The same when it gives `member_id` a title, or takes it away for an empty one.
+func problem_with_title(base_id: String, member_id: String, title_id: String) -> String:
+	var refusal := _problem_with_ids(base_id, member_id)
+	if refusal:
+		return refusal
+	var hierarchy := find_of(base_id).hierarchy
+	return _code_of(RankRules.missing_for_title(_pack, hierarchy, base_id, member_id, title_id))
+
+
+## A title that needs a higher rank is lost.
+func set_rank(member_id: String, rank_id: String) -> void:
+	var alliance := find_of(member_id)
+	var title_id := alliance.hierarchy.title_ids[member_id]
+	var keeps_title := RankRules.is_high_enough(_pack, rank_id, title_id)
+	alliance.set_seat(member_id, rank_id, title_id if keeps_title else "")
+
+
+func set_title(member_id: String, title_id: String) -> void:
+	find_of(member_id).hierarchy.title_ids[member_id] = title_id
+
+
+## Gives a member this rank and this title without its leader's word. Gives the code that the server
+## would refuse the leader with, and changes nothing then, or an empty text. No leader can take a
+## rank away, but on the engine a member from before the pack had ranks is without one.
+func put_at_rank(base_id: String, rank_id: String, title_id: String) -> String:
+	var alliance := find_of(base_id)
+	if not alliance:
+		return "NOT_IN_ALLIANCE"
+
+	var rank_before := alliance.hierarchy.rank_ids[base_id]
+	var title_before := alliance.hierarchy.title_ids[base_id]
+	var refusal := ""
+	if rank_id and rank_id != rank_before:
+		refusal = problem_with_rank(alliance.leader_id, base_id, rank_id)
+	if refusal:
+		return refusal
+
+	# The title goes by the new rank, also one that they have.
+	alliance.set_seat(base_id, rank_id)
+	refusal = problem_with_title(alliance.leader_id, base_id, title_id)
+	if refusal:
+		alliance.set_seat(base_id, rank_before, title_before)
+		return refusal
+
+	alliance.set_seat(base_id, rank_id, title_id)
+	return ""
+
+
+## The new leader has no rank and no title. The old one gets that rank, without a title.
+func hand_over(alliance: FakeAlliance, member_id: String) -> void:
+	alliance.set_seat(alliance.leader_id, alliance.hierarchy.rank_ids[member_id])
+	alliance.set_seat(member_id, "")
+	alliance.leader_id = member_id
 
 
 ## Takes everybody out of an alliance, so that it is gone.
@@ -194,6 +295,29 @@ func alliance_to_view(alliance: FakeAlliance) -> Dictionary:
 	return alliance.to_view(_profiles.to_view)
 
 
+## What is wrong with an order about another member, before anybody looks at who they are.
+func _problem_with_ids(base_id: String, member_id: String) -> String:
+	if not FakeJoinRequests.is_id(member_id):
+		return "BAD_REQUEST"
+	return "" if find_of(base_id) else "NOT_IN_ALLIANCE"
+
+
+## Its members are in the order in which they came.
+func _next_leader_of(alliance: FakeAlliance) -> String:
+	var next := ""
+	var highest := -1
+	for base_id: String in alliance.joined_ms:
+		var place := RankRules.place_of_rank(_pack, alliance.hierarchy.rank_ids[base_id])
+		if place > highest:
+			next = base_id
+			highest = place
+	return next
+
+
+func _code_of(missing: Array[FourXMissing]) -> String:
+	return missing[0].reason if not missing.is_empty() else ""
+
+
 func _wait_ends_ms(base_id: String) -> int:
 	if base_id not in _left_ms:
 		return FoundingRules.NO_WAIT_MS
@@ -203,7 +327,7 @@ func _wait_ends_ms(base_id: String) -> int:
 ## In the engine's order: what is wrong with a text, whether it is banned, and at the end whether
 ## somebody has it.
 func _first_problem(missing: Array[FourXMissing], name: String, tag: String) -> String:
-	var first := missing[0].reason if not missing.is_empty() else ""
+	var first := _code_of(missing)
 	if first and first != "INVALID_TAG":
 		return first
 	if _profiles.is_banned(RenameRules.trimmed(name)):

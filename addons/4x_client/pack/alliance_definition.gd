@@ -14,6 +14,10 @@ var longest_tag: int
 var most_members: int
 ## From leaving one alliance to the next.
 var wait_seconds: int
+## By id, the lowest first. Empty for a pack without ranks.
+var ranks: Dictionary[String, FourXAllianceRank] = {}
+## By id, in the pack's own order.
+var titles: Dictionary[String, FourXAllianceTitle] = {}
 
 
 func _init(settings: JsonRecord) -> void:
@@ -26,3 +30,14 @@ func _init(settings: JsonRecord) -> void:
 		longest_tag = NO_TAGS
 	most_members = settings.whole_number("allianceSize", NO_LIMIT)
 	wait_seconds = settings.whole_number("allianceCooldownSeconds", 0)
+	for entry: JsonRecord in settings.records("allianceRanks", []):
+		var rank := FourXAllianceRank.new(entry)
+		ranks[rank.id] = rank
+	for entry: JsonRecord in settings.records("allianceTitles", []):
+		var title := FourXAllianceTitle.new(entry)
+		titles[title.id] = title
+
+
+## The one that new members get. Empty for a pack without ranks.
+func lowest_rank_id() -> String:
+	return "" if ranks.is_empty() else ranks.keys()[0]

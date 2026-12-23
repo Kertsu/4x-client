@@ -25,6 +25,8 @@ var _orders: Dictionary[String, Callable] = {
 	"PUT alliance/description": _describe,
 	"POST alliance/kick": _kick,
 	"POST alliance/leader": _hand_over,
+	"POST alliance/rank": _set_rank,
+	"POST alliance/title": _set_title,
 	"POST alliance/disband": _disband,
 }
 
@@ -56,6 +58,9 @@ static func refuse(problem: String) -> Answer:
 			"NOT_IN_ALLIANCE",
 			"ALLIANCE_COOLDOWN",
 			"ALLIANCE_FULL",
+			"RANK_FULL",
+			"TITLE_FULL",
+			"RANK_TOO_LOW",
 			"NOT_PERMITTED",
 			"NAME_TAKEN",
 			"TAG_TAKEN",
@@ -134,7 +139,7 @@ func _describe(player: FakePlayer, request: Request, _now_ms: int) -> String:
 
 func _kick(player: FakePlayer, request: Request, now_ms: int) -> String:
 	var member_id: String = request.body.baseId
-	var problem := _alliances.problem_with_member(player.base.id, member_id)
+	var problem := _alliances.problem_with_kicking(player.base.id, member_id)
 	if problem:
 		return problem
 
@@ -146,12 +151,40 @@ func _kick(player: FakePlayer, request: Request, now_ms: int) -> String:
 
 func _hand_over(player: FakePlayer, request: Request, _now_ms: int) -> String:
 	var member_id: String = request.body.baseId
-	var problem := _alliances.problem_with_member(player.base.id, member_id)
+	var problem := _alliances.problem_with_heir(player.base.id, member_id)
 	if problem:
 		return problem
 
 	var alliance := _alliances.find_of(player.base.id)
-	alliance.leader_id = member_id
+	_alliances.hand_over(alliance, member_id)
+	player.results[request.key] = _alliances.alliance_to_view(alliance)
+	return ""
+
+
+func _set_rank(player: FakePlayer, request: Request, _now_ms: int) -> String:
+	var member_id: String = request.body.baseId
+	var rank_id: String = request.body.rankId
+	var problem := _alliances.problem_with_rank(player.base.id, member_id, rank_id)
+	if problem:
+		return problem
+
+	_alliances.set_rank(member_id, rank_id)
+	var alliance := _alliances.find_of(player.base.id)
+	player.results[request.key] = _alliances.alliance_to_view(alliance)
+	return ""
+
+
+func _set_title(player: FakePlayer, request: Request, _now_ms: int) -> String:
+	var member_id: String = request.body.baseId
+	# Null takes it away.
+	var title: Variant = request.body.titleId
+	var title_id: String = title if title else ""
+	var problem := _alliances.problem_with_title(player.base.id, member_id, title_id)
+	if problem:
+		return problem
+
+	_alliances.set_title(member_id, title_id)
+	var alliance := _alliances.find_of(player.base.id)
 	player.results[request.key] = _alliances.alliance_to_view(alliance)
 	return ""
 

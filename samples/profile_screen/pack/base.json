@@ -2,5 +2,14 @@
     "grants": { "rename": 1 },
     "allianceTag": { "minLength": 2, "maxLength": 4 },
     "allianceSize": 5,
-    "allianceCooldownSeconds": 20
+    "allianceCooldownSeconds": 20,
+    "allianceRanks": [
+        { "id": "novice" },
+        { "id": "elder", "permissions": ["approveRequests"] },
+        { "id": "officer", "cap": 1, "permissions": ["approveRequests", "kick"] }
+    ],
+    "allianceTitles": [
+        { "id": "herald", "seats": 1 },
+        { "id": "quartermaster", "seats": 1, "minRank": "elder" }
+    ]
 }

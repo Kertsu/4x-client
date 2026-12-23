@@ -302,6 +302,27 @@ func test_knows_what_alliances_are_like() -> void:
 	rules = Pack.new(PackInMemory.new(GOOD)).alliance
 	assert_eq([rules.shortest_tag, rules.longest_tag], [rules.NO_TAGS, rules.NO_TAGS])
 	assert_eq([rules.most_members, rules.wait_seconds], [rules.NO_LIMIT, 0])
+	assert_eq([rules.ranks.size(), rules.titles.size(), rules.lowest_rank_id()], [0, 0, ""])
+
+
+## What they pay is for later, and a pack that has it loads all the same.
+func test_knows_the_ranks_and_titles_of_alliances() -> void:
+	var pack := Pack.new(FourXPackFolder.new("res://tests/content_with_ranks"))
+	assert_eq(pack.problems, [])
+	assert_eq(pack.alliance.ranks.keys(), ["novice", "elder", "officer"])
+	assert_eq(pack.alliance.lowest_rank_id(), "novice")
+	assert_eq(pack.alliance.ranks["officer"].cap, 1)
+	assert_eq(pack.alliance.titles.keys(), ["herald", "quartermaster"])
+	assert_eq(pack.alliance.titles["quartermaster"].seats, 1)
+
+
+func test_a_title_without_seats_is_a_problem() -> void:
+	var kinds := GOOD.duplicate(true)
+	kinds["base"] = {"allianceTitles": [{"id": "herald"}]}
+	assert_eq(
+		Pack.new(PackInMemory.new(kinds)).problems,
+		["base.allianceTitles[0].seats should be a number"]
+	)
 
 
 func test_knows_the_vip_levels() -> void:

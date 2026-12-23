@@ -1,6 +1,7 @@
 extends VBoxContainer
-## What a leader does with their alliance: describing it, sending members away, handing it over and
-## ending it. The buttons are there for every member, so you can see how the server refuses them.
+## What a leader does with their alliance: describing it, sending members away, giving them ranks
+## and titles, handing it over and ending it. The buttons are there for every member, so you can see
+## how the server refuses them.
 
 var _alliance: FourXAlliances
 
@@ -18,6 +19,19 @@ var _shown_members: PackedStringArray = []
 var _order: Callable
 
 
+## Something that can be done with a member, and what is missing for it.
+class Choice:
+	extends RefCounted
+	var text: String
+	var order: Callable
+	var missing: String
+
+	func _init(words: String, to_call: Callable, lacking: String) -> void:
+		text = words
+		order = to_call
+		missing = lacking
+
+
 func _init(alliance: FourXAlliances, order: Callable) -> void:
 	_alliance = alliance
 	_order = order
@@ -32,6 +46,9 @@ func _init(alliance: FourXAlliances, order: Callable) -> void:
 	describe.text = "Describe it like this"
 	describe.pressed.connect(order.bind(describe, _describe))
 	add_child(describe)
+	var seats := Label.new()
+	seats.text = _describe_seats()
+	add_child(seats)
 	add_child(_members)
 
 	# The server ends it without a question, so the game has to ask.
@@ -72,7 +89,10 @@ func _redraw_members(mine: FourXAlliance) -> void:
 	)
 	var shown: PackedStringArray = []
 	for member: FourXAllianceMember in others:
-		shown.append(member.base_id + member.name)
+		shown.append("|".join([member.base_id, member.name, member.rank_id, member.title_id]))
+		# What is missing also changes with the player's own rank.
+		for each: Choice in _choices_for(member):
+			shown.append(each.missing)
 	if shown == _shown_members:
 		return
 
@@ -88,28 +108,69 @@ func _new_row(member: FourXAllianceMember) -> HFlowContainer:
 	var label := Label.new()
 	label.text = member.name
 	row.add_child(label)
-	var orders: Dictionary[String, Callable] = {
-		"Send away": _alliance.kick, "Hand over the lead": _alliance.hand_over_to
-	}
-	for title: String in orders:
+	for choice: Choice in _choices_for(member):
 		var button := Button.new()
-		button.text = title
-		button.pressed.connect(_order.bind(button, orders[title].bind(member.base_id)))
+		button.text = choice.text
+		button.tooltip_text = choice.missing
+		button.pressed.connect(_order.bind(button, choice.order))
 		row.add_child(button)
 	return row
+
+
+## A button for each thing that can be done with a member, except giving them what they have.
+func _choices_for(member: FourXAllianceMember) -> Array[Choice]:
+	var id := member.base_id
+	var for_kicking := _list(_alliance.missing_for_kicking(id), "a higher rank")
+	var is_led_by_another := _alliance.is_ally(_alliance.mine().leader_id)
+	var for_handing_over := "Missing: the lead" if is_led_by_another else ""
+	var choices: Array[Choice] = [
+		Choice.new("Send away", _alliance.kick.bind(id), for_kicking),
+		Choice.new("Hand over the lead", _alliance.hand_over_to.bind(id), for_handing_over),
+	]
+	for rank_id: String in _alliance.rank_ids():
+		if rank_id != member.rank_id:
+			var missing := _list(_alliance.missing_for_rank(id, rank_id))
+			var order := _alliance.set_rank.bind(id, rank_id)
+			choices.append(Choice.new("Rank: %s" % rank_id, order, missing))
+	for title_id: String in [""] + _alliance.title_ids():
+		if title_id != member.title_id:
+			var missing := _list(_alliance.missing_for_title(id, title_id))
+			var order := _alliance.set_title.bind(id, title_id)
+			var text := "Title: %s" % (title_id if title_id else "none")
+			choices.append(Choice.new(text, order, missing))
+	return choices
 
 
 func _describe() -> FourXResult:
 	return await _alliance.set_description(_description.text)
 
 
-## Empty when nothing is missing.
-func _list(missing: Array[FourXMissing]) -> String:
+## What the pack says about the ranks and the titles.
+func _describe_seats() -> String:
+	var lines: PackedStringArray = []
+	for rank_id: String in _alliance.rank_ids():
+		var rank := _alliance.find_rank(rank_id)
+		var most := ", at most %d" % rank.cap if rank.cap != rank.NO_CAP else ""
+		var allowed := ", may %s" % ", ".join(rank.permissions) if rank.permissions else ""
+		lines.append("Rank %s%s%s" % [rank_id, most, allowed])
+	for title_id: String in _alliance.title_ids():
+		var title := _alliance.find_title(title_id)
+		var lowest := ", from rank %s" % title.min_rank_id if title.min_rank_id else ""
+		lines.append("Title %s, at most %d%s" % [title_id, title.seats, lowest])
+	return "\n".join(lines)
+
+
+## Empty when nothing is missing. `right` is what a player lacks who may not do it.
+func _list(missing: Array[FourXMissing], right: String = "the lead") -> String:
 	var parts: PackedStringArray = []
 	for entry: FourXMissing in missing:
 		match entry.reason:
 			"NOT_PERMITTED":
-				parts.append("the lead")
+				parts.append(right)
+			"RANK_TOO_LOW":
+				parts.append("at least the rank %s" % entry.id)
+			"RANK_FULL", "TITLE_FULL":
+				parts.append("a free seat, %d of %d are taken" % [entry.needed, entry.available])
 			"DESCRIPTION_TOO_LONG":
 				parts.append("%d characters fewer" % (entry.needed - entry.available))
 			_:

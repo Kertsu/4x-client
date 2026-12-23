@@ -400,26 +400,26 @@ func add_alliance(
 
 ## Puts a player into an alliance, by the id from [method add_alliance] or
 ## [member FourXAlliance.id], without asking anybody. Whoever is in another one leaves that first.
-## With an empty [param alliance_id] they only leave theirs, as if somebody had put them out.
+## With an empty [param alliance_id] they only leave theirs, as if somebody had put them out. A new
+## member gets the lowest rank, see [method set_alliance_rank].
 func set_alliance(base_id: String, alliance_id: String) -> void:
-	if not _profiles.has(base_id):
-		push_error("The fake server has no base %s." % base_id)
-		return
-	var alliance := _alliances.find(alliance_id)
-	if alliance_id and not alliance:
-		push_error("The fake server has no alliance %s." % alliance_id)
-		return
-	var before := _alliances.find_of(base_id)
-	if before == alliance:
-		return
-	if alliance and _alliances.is_full(alliance):
-		push_error("The alliance %s is full." % alliance.name)
+	var problem := _alliances.put(base_id, alliance_id, _now_ms())
+	if problem:
+		push_error(problem)
 		return
 
-	if before:
-		_alliances.leave(base_id, _now_ms())
-	if alliance:
-		_alliances.join(alliance, base_id, _now_ms())
+	doorbell_rang.emit()
+
+
+## Gives a member of an alliance a rank and a title, by the ids in the pack, without its leader.
+## What is left out, they don't have, and an empty [param rank_id] is for a member from before the
+## game had ranks. If the server would refuse the leader, nothing happens.
+func set_alliance_rank(base_id: String, rank_id: String, title_id: String = "") -> void:
+	var problem := _alliances.put_at_rank(base_id, rank_id, title_id)
+	if problem:
+		push_error("The fake server refuses %s the rank %s: %s." % [base_id, rank_id, problem])
+		return
+
 	doorbell_rang.emit()
 
 

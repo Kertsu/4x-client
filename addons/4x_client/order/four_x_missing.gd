@@ -61,7 +61,15 @@ extends RefCounted
 ## [br]- [code]NOT_IN_ALLIANCE[/code]: the player is in none.
 ## [br]- [code]ALLIANCE_FULL[/code]: [member needed] is how many members the alliance has and
 ## [member available] the most it can have.
-## [br]- [code]NOT_PERMITTED[/code]: only the leader of the alliance can do this.
+## [br]- [code]NOT_PERMITTED[/code]: the player may not do this in the alliance, or not with this
+## member. Some of it only the leader can do, and some a member of the right rank.
+## [br]- [code]UNKNOWN_MEMBER[/code]: [member id] is the base. It is of no other member of the
+## alliance.
+## [br]- [code]UNKNOWN_RANK[/code], [code]UNKNOWN_TITLE[/code]: [member id] is the rank or the
+## title.
+## [br]- [code]RANK_FULL[/code], [code]TITLE_FULL[/code]: [member id] is the rank or the title,
+## [member needed] how many members have it and [member available] the most that can.
+## [br]- [code]RANK_TOO_LOW[/code]: [member id] is the lowest rank that the title needs.
 ## [br]- [code]DESCRIPTION_TOO_LONG[/code]: [member needed] is how many characters the description
 ## has and [member available] the most it can have. Most emojis count as two or more.
 ## [br]- [code]INVALID_TAG[/code]: [member id] is the tag. The numbers are like those of

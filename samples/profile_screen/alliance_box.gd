@@ -21,6 +21,8 @@ var _ask := Button.new()
 var _seen := _new_label()
 var _cancel := Button.new()
 var _asking := _new_label()
+## What is missing to let somebody in, and to turn them away.
+var _deciding := _new_label()
 var _requests := VBoxContainer.new()
 var _leading: LeadingBox
 ## Whom and what `_requests` shows now, to make its buttons anew only when that changes.
@@ -65,6 +67,7 @@ func _init(alliance: FourXAlliances, order: Callable) -> void:
 	add_child(_cancel)
 
 	add_child(_asking)
+	add_child(_deciding)
 	add_child(_requests)
 	_leading = LeadingBox.new(alliance, order)
 	add_child(_leading)
@@ -103,6 +106,14 @@ func _redraw_requests() -> void:
 	_asking.visible = _alliance.mine() != null and requests.is_empty()
 	_asking.text = (
 		"Nobody asks to join" if _alliance.are_requests_known() else "Reading who asks to join…"
+	)
+	_deciding.visible = not requests.is_empty()
+	_deciding.text = (
+		"To let in: %s\nTo turn away: %s"
+		% [
+			_list(_alliance.missing_for_approving()),
+			"Nothing missing" if _alliance.can("approveRequests") else "Missing: a higher rank",
+		]
 	)
 	var lines: PackedStringArray = []
 	var shown: PackedStringArray = []
@@ -157,6 +168,8 @@ func _describe(alliance: FourXAlliance) -> String:
 		lines.append(alliance.description)
 	for member: FourXAllianceMember in alliance.members:
 		var role := "leads it" if member.base_id == alliance.leader_id else "is a member"
+		for seat: String in [member.rank_id, member.title_id]:
+			role += ", %s" % seat if seat else ""
 		var you := " (you)" if member.is_own else ""
 		lines.append("%s%s, %s, %s" % [member.name, you, member.avatar, role])
 	return "\n".join(lines)
@@ -181,6 +194,10 @@ func _list(missing: Array[FourXMissing]) -> String:
 			"BAD_REQUEST":
 				# An empty name, and that is an INVALID_NAME too.
 				pass
+			"NOT_PERMITTED":
+				parts.append("a higher rank")
+			"ALLIANCE_FULL", "RANK_FULL":
+				parts.append("room for one more")
 			"ALLIANCE_COOLDOWN":
 				parts.append("%d seconds of patience" % entry.needed)
 			_:

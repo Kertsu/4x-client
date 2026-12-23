@@ -1,6 +1,7 @@
 extends "../part/part_state.gd"
 ## Which alliance the player is in, as one answer of the server describes it.
 
+const Hierarchy := preload("hierarchy.gd")
 const JsonRecord := preload("../shared/json_record.gd")
 const Membership := preload("membership.gd")
 
@@ -15,6 +16,8 @@ const LIFE_WHILE_WAITING_MS := 10_000
 var alliance: FourXAlliance
 ## The bases of the other members, to find one at once.
 var ally_ids: Dictionary[String, bool] = {}
+## Who stands where in the alliance, to answer for every member at once. Null for a player in none.
+var hierarchy: Hierarchy
 ## The alliance the player has asked to join. Empty for none.
 var asked_id := ""
 
@@ -25,6 +28,7 @@ static func of(answer: JsonRecord, at_ms: int, own_id: String) -> Membership:
 	membership.old_from_ms = at_ms + LIFE_MS
 	if answer.has("alliance"):
 		membership.alliance = FourXAlliance.of(answer.record("alliance"), own_id)
+		membership.hierarchy = Hierarchy.of(membership.alliance)
 		for member: FourXAllianceMember in membership.alliance.members:
 			if not member.is_own:
 				membership.ally_ids[member.base_id] = true

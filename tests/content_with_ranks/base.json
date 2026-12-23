@@ -1,0 +1,20 @@
+{
+    "allianceTag": { "minLength": 2, "maxLength": 4 },
+    "allianceSize": 3,
+    "allianceCooldownSeconds": 20,
+    "allianceRanks": [
+        { "id": "novice", "cap": 1 },
+        { "id": "elder", "permissions": ["approveRequests", "kick"] },
+        {
+            "id": "officer",
+            "cap": 1,
+            "permissions": ["approveRequests", "kick", "postAnnouncements"],
+            "reward": { "intervalSeconds": 3600, "resources": { "food": 10 } }
+        }
+    ],
+    "allianceTitles": [
+        { "id": "herald", "seats": 1, "reward": { "intervalSeconds": 60, "resources": { "food": 1 } } },
+        { "id": "quartermaster", "seats": 1, "minRank": "elder" }
+    ],
+    "allianceRewardExpirySeconds": 86400
+}
