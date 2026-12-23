@@ -45,9 +45,11 @@ func send(request: Request) -> Answer:
 	if result not in [HTTPRequest.RESULT_SUCCESS, HTTPRequest.RESULT_REDIRECT_LIMIT_REACHED]:
 		return Answer.none()
 
-	return Answer.of(
+	var answer := Answer.of(
 		status, answer_body.get_string_from_utf8(), _find_header(answer_headers, "retry-after")
 	)
+	answer.bytes = answer_body
+	return answer
 
 
 ## Sends are the only thing here that needs a node. It hangs at the root, so that changing scenes

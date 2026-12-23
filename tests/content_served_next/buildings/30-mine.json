@@ -1,0 +1,5 @@
+{
+    "id": "mine",
+    "startingLevel": 1,
+    "levels": [{ "cost": { "food": 15 }, "buildSeconds": 5, "productionPerHour": { "ore": 3600 } }]
+}

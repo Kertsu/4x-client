@@ -1,0 +1,6 @@
+[
+    { "id": "food", "starting": 200, "defaultStorage": 500 },
+    { "id": "wood", "starting": 300, "defaultStorage": 500 },
+    { "id": "planks", "defaultStorage": 300 },
+    { "id": "gems", "premium": true, "starting": 10 }
+]

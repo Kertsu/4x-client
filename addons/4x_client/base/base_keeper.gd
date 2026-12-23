@@ -147,6 +147,17 @@ func adopt(answer: Answer, ordered: FourXTimed = null) -> String:
 	return problem
 
 
+## Takes the first base of a player who comes in. It tells nothing before `tell_first`, so that
+## everybody can listen by then. Gives what is wrong with the answer, or an empty text.
+func begin(answer: Answer) -> String:
+	return _learn(answer, null, [])
+
+
+## Tells of that base, and what has ended since the server gave it.
+func tell_first() -> void:
+	_tell([])
+
+
 ## The first half of `adopt`, which tells nothing yet. What isn't in the base any more is added to
 ## `ended`, and what marches did waits in `_moves`.
 func _learn(answer: Answer, ordered: FourXTimed, ended: Array[FourXTimed]) -> String:

@@ -1,0 +1,1 @@
+[{ "id": "harvest", "durationSeconds": 60, "rules": [{ "on": "building.upgraded", "points": 1 }] }]

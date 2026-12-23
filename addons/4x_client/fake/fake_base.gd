@@ -101,14 +101,26 @@ static func prepared(pack: Pack, events: FakeEvents) -> FakeBase:
 	base._pack = pack
 	base._timed_events = events
 	base.quests = FakeQuests.new(pack)
-	for resource_id: String in pack.resources:
-		base.amounts[resource_id] = pack.resources[resource_id].starting
-	for building_id: String in pack.buildings:
-		for slot: int in pack.buildings[building_id].slots.size():
-			base.set_level(building_id, slot, 0)
-		base.set_level(building_id, 0, pack.buildings[building_id].starting_level)
-
+	base.add_new(false)
 	return base
+
+
+## Has what the pack has and the base doesn't know yet. A founded one only gets empty slots. It
+## doesn't get to know a new resource: on the engine, it makes none of it before it was given some.
+func add_new(is_founded: bool) -> void:
+	for building_id: String in _pack.buildings:
+		var building := _pack.buildings[building_id]
+		var is_known := building_id in levels
+		var built: PackedInt32Array = levels.get(building_id, PackedInt32Array())
+		for slot: int in range(built.size(), building.slots.size()):
+			set_level(building_id, slot, 0)
+		if not is_founded and not is_known:
+			set_level(building_id, 0, building.starting_level)
+	if is_founded:
+		return
+
+	for resource_id: String in _pack.resources:
+		amounts[resource_id] = amounts.get(resource_id, _pack.resources[resource_id].starting)
 
 
 ## This base at its place on the map, with its time starting at `now_ms`. Jobs that were prepared
@@ -185,7 +197,7 @@ func set_level(building_id: String, slot: int, level: int) -> void:
 
 func pay(cost: Dictionary[String, float], item_cost: Dictionary[String, int], count: int) -> void:
 	for resource_id: String in cost:
-		amounts[resource_id] -= cost[resource_id] * count
+		amounts[resource_id] = amounts.get(resource_id, 0.0) - cost[resource_id] * count
 	for item_id: String in item_cost:
 		items[item_id] -= item_cost[item_id] * count
 
@@ -195,9 +207,10 @@ func credit(gain: Dictionary[String, float], count: int) -> Dictionary[String, f
 	var storages := Economy.storages(_pack, levels)
 	var added: Dictionary[String, float] = {}
 	for resource_id: String in gain:
-		var room := maxf(0.0, storages[resource_id] - amounts[resource_id])
+		var amount: float = amounts.get(resource_id, 0.0)
+		var room := maxf(0.0, storages[resource_id] - amount)
 		added[resource_id] = minf(gain[resource_id] * count, room)
-		amounts[resource_id] += added[resource_id]
+		amounts[resource_id] = amount + added[resource_id]
 
 	return added
 

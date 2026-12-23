@@ -52,6 +52,12 @@ layout_mode = 2
 tooltip_text = "Forget this player and start a new base"
 text = "New player"
 
+[node name="OldPack" type="CheckBox" parent="Margin/Page/ServerPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "The game comes with an older content pack than the server has. A guard costs less in the new one"
+text = "Start with an old pack"
+
 [node name="Engine" type="HBoxContainer" parent="Margin/Page/ServerPanel"]
 unique_name_in_owner = true
 visible = false

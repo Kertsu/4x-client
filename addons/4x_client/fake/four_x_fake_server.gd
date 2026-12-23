@@ -18,6 +18,7 @@ const Clock := preload("../time/clock.gd")
 const FakeAllianceOrders := preload("fake_alliance_orders.gd")
 const FakeAlliances := preload("fake_alliances.gd")
 const FakeBase := preload("fake_base.gd")
+const FakeContent := preload("fake_content.gd")
 const FakeDispatch := preload("fake_dispatch.gd")
 const FakeDrops := preload("fake_drops.gd")
 const FakeEvents := preload("fake_events.gd")
@@ -77,8 +78,10 @@ var is_busy := false:
 var answer_delay_seconds := 0.0
 
 var _pack: Pack
+## What clients get of the pack.
+var _content: FakeContent
 var _store: FakeStore
-var _events: FakeEvents
+var _events := FakeEvents.new()
 var _drops: FakeDrops
 var _items: FakeItems
 var _clock: Clock
@@ -103,22 +106,16 @@ var _last_player: FakePlayer
 var _is_next_answer_lost := false
 
 
-## [param pack] is the pack to play with, the same one the client gets.
+## [param pack] is the pack to play with. A client with a [FourXPackFolder] needs the same one.
 func _init(pack: PackSource, clock: Clock = null) -> void:
 	_pack = Pack.new(pack)
-	var problems := _pack.problems.duplicate()
-	_store = FakeStore.new(_pack, pack, problems)
-	_events = FakeEvents.new(pack, problems)
-	_drops = FakeDrops.new(pack, problems)
-	for problem: String in problems:
-		push_error("The fake server can't read the pack: %s" % problem)
+	_profiles = FakeProfiles.new(_pack)
+	_read(pack)
 
 	_clock = clock if clock else SystemClock.new()
 	_ahead_of_ticks_ms = _clock.wall_ms() - _clock.ticks_ms()
 	_map = FakeMap.new(_pack.map)
 	_spawns = FakeSpawns.new(_pack)
-	_profiles = FakeProfiles.new(_pack)
-	_items = FakeItems.new(_pack, _profiles, _drops)
 	_alliances = FakeAlliances.new(_pack, _profiles)
 	_nodes = FakeNodes.new(_pack, _alliances.are_allied, _profiles.to_report)
 	_alliance_orders = FakeAllianceOrders.new(_alliances)
@@ -498,6 +495,20 @@ func skip(seconds: float) -> void:
 	doorbell_rang.emit()
 
 
+## Goes on with a newer pack, like an engine that is started again. A client with a
+## [FourXServerPack] gets it at its next [method FourXClient.sign_in]. Every base stays as it is,
+## and has nothing of what is new. The engine only takes a pack that has every id, level and slot of
+## the one before, so give this no other one either. Offers begin and end when the new pack says so,
+## also after [method set_offer_times].
+func update_pack(pack: PackSource) -> void:
+	_pack.replace_with(Pack.new(pack))
+	_read(pack)
+	_map.open(_pack.map)
+	for player: FakePlayer in [_last_player] + _players.values():
+		player.base.add_new(player.is_founded)
+	doorbell_rang.emit()
+
+
 ## The next request still runs, whoever sends it, but its answer gets lost on the way back.
 func lose_next_answer() -> void:
 	_is_next_answer_lost = true
@@ -524,6 +535,18 @@ func decide_next_roll(item_id: String, entry_id: String) -> void:
 func end_session(reason: String = "signed-in-elsewhere") -> void:
 	_sessions.end(_last_player, reason)
 	doorbell_rang.emit()
+
+
+## Takes from the pack what isn't in `_pack`.
+func _read(pack: PackSource) -> void:
+	var problems := _pack.problems.duplicate()
+	_store = FakeStore.new(_pack, pack, problems)
+	_events.read(pack, problems)
+	_drops = FakeDrops.new(pack, problems)
+	_items = FakeItems.new(_pack, _profiles, _drops)
+	_content = FakeContent.new(pack)
+	for problem: String in problems:
+		push_error("The fake server can't read the pack: %s" % problem)
 
 
 func _now_ms() -> int:
@@ -555,6 +578,9 @@ func _handle(request: Request) -> Answer:
 		return _sessions.refresh(refresh_token, _now_ms())
 
 	var refusal := _sessions.find_refusal(request.token, _now_ms())
+	var content := _content.answer(request.path, refusal)
+	if content:
+		return content
 	if refusal:
 		return refusal
 	var shown := _show_to_everybody(request)

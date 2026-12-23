@@ -25,13 +25,16 @@ const VipLadder := preload("../pack/vip_ladder.gd")
 const VipStanding := preload("vip_standing.gd")
 const VipStatus := preload("vip_status.gd")
 
-var _ladder: VipLadder
+var _pack: Pack
+var _ladder: VipLadder:
+	get:
+		return _pack.vip
 var _standing: VipStanding
 
 
 func _init(keeper: PartKeeper, pack: Pack, standing: VipStanding) -> void:
 	super(keeper)
-	_ladder = pack.vip
+	_pack = pack
 	_standing = standing
 	_standing.level_reached.connect(level_reached.emit)
 

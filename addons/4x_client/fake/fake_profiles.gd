@@ -47,7 +47,13 @@ class Profile:
 
 func _init(pack: Pack) -> void:
 	_pack = pack
-	for pattern: String in pack.profile.banned_patterns:
+	pack.replaced.connect(_ban_names)
+	_ban_names()
+
+
+func _ban_names() -> void:
+	_banned.clear()
+	for pattern: String in _pack.profile.banned_patterns:
 		var banned := RegEx.create_from_string(LIKE_THE_ENGINE + pattern)
 		if banned.is_valid():
 			_banned.append(banned)

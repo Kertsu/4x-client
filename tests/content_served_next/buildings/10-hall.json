@@ -1,0 +1,8 @@
+{
+    "id": "hall",
+    "startingLevel": 1,
+    "levels": [
+        { "buildSeconds": 0 },
+        { "cost": { "food": 1.2e1 }, "buildSeconds": 10 }
+    ]
+}

@@ -18,13 +18,16 @@ const MapPiece := preload("map_piece.gd")
 const MapPieces := preload("map_pieces.gd")
 const Pack := preload("../pack/pack.gd")
 
+var _pack: Pack
 var _grid: MapGrid
 var _pieces: MapPieces
 
 
 func _init(keeper: PartKeeper, pack: Pack, clock: Clock) -> void:
 	super(keeper)
+	_pack = pack
 	_grid = MapGrid.new(pack.map)
+	pack.replaced.connect(_measure)
 	_pieces = MapPieces.new(keeper, pack, _grid, clock)
 
 
@@ -84,6 +87,10 @@ func nodes_in(area: Rect2i) -> Array[FourXMapNode]:
 			if on_map.has_point(node.tile):
 				found.append(node.seen_at(now_ms))
 	return found
+
+
+func _measure() -> void:
+	_grid.measure(_pack.map)
 
 
 func _known_in(area: Rect2i) -> Array[MapPiece]:

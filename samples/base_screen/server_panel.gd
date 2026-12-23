@@ -1,10 +1,13 @@
 extends VBoxContainer
 ## Picks the server behind the screen, and puts the fake one in the states a player can run into.
 
-signal server_chosen(connection: FourXConnection)
+## `pack` is the one that the game comes with.
+signal server_chosen(connection: FourXConnection, pack: FourXPackFolder)
 signal new_player_pressed
 
 const PACK_FOLDER := "res://samples/base_screen/pack"
+## Of a game that wasn't updated for a while. It has less in it, and a guard costs more.
+const OLD_PACK_FOLDER := "res://samples/base_screen/old_pack"
 
 const FAKE_SERVER := 0
 const REAL_ENGINE := 1
@@ -31,6 +34,7 @@ var _fake: FourXFakeServer
 
 @onready var _server: OptionButton = %Server
 @onready var _new_player: Button = %NewPlayer
+@onready var _old_pack: CheckBox = %OldPack
 @onready var _engine: Control = %Engine
 @onready var _address: LineEdit = %Address
 @onready var _connect: Button = %Connect
@@ -56,6 +60,7 @@ func _ready() -> void:
 	_server.item_selected.connect(_choose)
 	_new_player.pressed.connect(new_player_pressed.emit)
 	_address.text_submitted.connect(_choose_engine.unbind(1))
+	_old_pack.toggled.connect(func(_is_on: bool) -> void: _choose(_server.selected))
 	_connect.pressed.connect(_choose_engine)
 
 	_no_connection.toggled.connect(func(is_on: bool) -> void: _fake.is_reachable = not is_on)
@@ -93,7 +98,7 @@ func _choose(server: int) -> void:
 	_fake.answer_delay_seconds = ANSWER_DELAY_SECONDS
 	_no_connection.set_pressed_no_signal(false)
 	_busy.set_pressed_no_signal(false)
-	server_chosen.emit(_fake)
+	server_chosen.emit(_fake, _choose_pack())
 
 
 func _put_items_in() -> void:
@@ -117,4 +122,11 @@ func _start_event() -> void:
 
 
 func _choose_engine() -> void:
-	server_chosen.emit(FourXHttpConnection.new(_address.text))
+	server_chosen.emit(FourXHttpConnection.new(_address.text), _choose_pack())
+
+
+## With the old pack, the client has to take the server's. Else both have the same one already.
+func _choose_pack() -> FourXPackFolder:
+	if _old_pack.button_pressed:
+		return FourXServerPack.new(OLD_PACK_FOLDER)
+	return FourXPackFolder.new(PACK_FOLDER)

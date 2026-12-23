@@ -75,6 +75,7 @@ const Guarantees := preload("drop/guarantees.gd")
 const HealingRules := preload("healing/healing_rules.gd")
 const ItemRules := preload("item/item_rules.gd")
 const Pack := preload("pack/pack.gd")
+const PackKeeper := preload("content/pack_keeper.gd")
 const PackSource := preload("pack/pack_source.gd")
 const PartKeeper := preload("part/part_keeper.gd")
 const QuestResets := preload("quest/quest_resets.gd")
@@ -123,6 +124,8 @@ var drops: FourXDrops
 var account: FourXAccount
 
 var _connection: FourXConnection
+var _pack_keeper: PackKeeper
+## Always the same object. It gets another content when the server has another pack.
 var _pack: Pack
 var _sessions: SessionStore
 ## Everything here has its time and its alarms from this one, so that they end with the client.
@@ -145,8 +148,9 @@ var _is_signing_in := false
 var _part_keepers: Array[PartKeeper] = []
 
 
-## [param pack] is the content pack that the server runs. [param sessions] and [param clock] are for
-## tests.
+## [param pack] is the content pack that the server runs: a [FourXServerPack] to follow the server
+## when it changes there, or a [FourXPackFolder] with the same one. [param sessions] and
+## [param clock] are for tests.
 func _init(
 	connection: FourXConnection,
 	pack: PackSource,
@@ -154,7 +158,6 @@ func _init(
 	clock: Clock = null
 ) -> void:
 	_connection = connection
-	_pack = Pack.new(pack)
 	_clock = StoppableClock.new(clock if clock else SystemClock.new())
 	if sessions:
 		_sessions = sessions
@@ -168,6 +171,8 @@ func _init(
 	_courier.connection_restored.connect(connection_restored.emit)
 	_courier.access_lost.connect(_end_session)
 	_connection.doorbell_rang.connect(_bring_up_to_date)
+	_pack_keeper = PackKeeper.new(_courier, _clock, pack, connection.address())
+	_pack = _pack_keeper.pack
 
 	var vip_keeper := _new_part_keeper()
 	_vip_standing = VipStanding.new(vip_keeper, _pack)
@@ -220,8 +225,17 @@ func _notification(what: int) -> void:
 ## is in the tree. When it is refused you can call it again. If the player is playing on another
 ## phone, this ends the session there.
 ##
+## With a [FourXServerPack] this also reads what is new in the server's pack, and then every answer
+## goes by that. So make lists, such as that of [method building_ids], after this has given its
+## result. Reading takes about ten seconds at most, and up to twenty when the connection breaks off.
+## After that, or when something is wrong with the server's pack, the player is in with the one from
+## before. That is no refusal, and the client tries again at the next sign-in: after a restart, or
+## when the player was signed out. Only a player without any pack that can be read waits for the
+## server's, and is refused when it doesn't come.
+##
 ## Refusals:
-## [br]- [constant FourXResult.PACK_UNREADABLE]: the game's content pack can't be read.
+## [br]- [constant FourXResult.PACK_UNREADABLE]: the game's content pack can't be read. With a
+## [FourXServerPack], the server's can't be used either.
 ## [br]- [constant FourXResult.NO_ANSWER]: there is no connection.
 ## [br]- [code]SERVER_BUSY[/code]: the server was busy for half a minute.
 ## [br]- [code]RATE_LIMITED[/code]: too many sign-ins from this network. Try again later.
@@ -232,6 +246,7 @@ func _notification(what: int) -> void:
 ## [method sign_out] this starts a new base.
 ## [br]- [constant FourXResult.SESSION_UNREADABLE]: what this phone stored about the player is
 ## damaged. After [method sign_out] this starts a new base.
+## [br]- [code]SESSION_REVOKED[/code]: the player went on on another phone while this was under way.
 ## [br]- [code]MAP_FULL[/code]: the server has no room for another base.
 func sign_in() -> FourXResult:
 	if is_signed_in():
@@ -678,7 +693,7 @@ func _give_order(
 
 
 func _enter_base() -> FourXResult:
-	if not _pack.problems.is_empty():
+	if not _pack_keeper.can_start():
 		return FourXResult.refusal(FourXResult.PACK_UNREADABLE, "\n".join(_pack.problems))
 
 	# Made first, so that it notices when the phone sleeps while the base is on its way.
@@ -687,8 +702,12 @@ func _enter_base() -> FourXResult:
 	var result := await entry.run()
 	if not result.ok:
 		return result
+	# The base waits for this, so that it is read with the right pack.
+	result = await _pack_keeper.catch_up()
+	if not result.ok:
+		return result
 
-	var problem := keeper.adopt(entry.base)
+	var problem := keeper.begin(entry.base)
 	if problem:
 		return FourXResult.refusal(FourXResult.ANSWER_UNREADABLE, problem)
 
@@ -699,7 +718,7 @@ func _enter_base() -> FourXResult:
 	for part_keeper: PartKeeper in _part_keepers:
 		part_keeper.start(keeper)
 	_vip_standing.read_first()
-	keeper.changed.emit()
+	keeper.tell_first()
 	return result
 
 
@@ -711,6 +730,7 @@ func _leave_base(answer: Answer) -> void:
 	_stop_keeping(keeper)
 	_courier.access = null
 	_courier.drop_everything(answer)
+	_pack_keeper.wait_no_more()
 
 
 ## `keeper` is null before anybody has signed in.

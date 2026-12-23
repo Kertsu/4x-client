@@ -56,6 +56,7 @@ Set it up before signing in, or change it while playing, with calls such as `Cli
 | A node to fight for                            | the same, before the player's march gets there                                |
 | An ally at a node, so nobody fights            | `set_alliance()` for both, and then the same or `set_node()`                  |
 | An empty node, full again in 60 seconds        | `empty_node("node-1", 60)`                                                    |
+| A newer pack on the server                     | `update_pack(FourXPackFolder.new("res://newer_content"))`, and sign in again  |
 | No connection                                  | `is_reachable = false`                                                        |
 | A busy server                                  | `is_busy = true`                                                              |
 | A slow connection                              | `answer_delay_seconds = 2`                                                    |
@@ -77,6 +78,19 @@ A map with one base on it looks empty. `add_player()` fills it without a second 
 The calls that change a base, an order or a session, such as `set_amount()`, `add_research()`, `set_streak()` and `end_session()`, act on **the player who signed in last**. Before anybody has signed in, they act on the next new player. A client that goes on with a session it still has, such as after a restart in a test, doesn't sign in anew, so it changes nothing about that. The rest is the same for everybody, because it is one server: the map, the offers and their times, the events, `is_reachable`, `is_busy`, `answer_delay_seconds`, `lose_next_answer()` and `skip()`.
 
 After `sign_out()` and `sign_in()` a client is a new player, and the calls act on that one.
+
+## A newer pack
+
+The fake server hands out its pack like the engine, without what is for servers only: `drops`, `shops` and what `serverOnly` in `pack.json` names. A client with a [`FourXServerPack`](client.md#the-servers-pack) takes it when it signs in. So to see an app that is older than the server, give the two different folders:
+
+```gdscript
+var server := FourXFakeServer.new(FourXPackFolder.new("res://newer_content"))
+var client := FourXClient.new(server, FourXServerPack.new("res://content"))
+```
+
+`update_pack()` changes it while somebody plays. The client keeps the old pack until it signs in again. To see that with the same base, call `end_session()` and then `sign_in()`. The server plays by the new one at once: bases keep what they have, and get nothing of what is new. Like on the engine, that also holds for a new resource. A base makes none of it until it was given some.
+
+The engine doesn't start with a pack that has lost an id, a level or a slot, or whose days start at another hour. The fake server doesn't check that. Nothing is stored on the phone here, because this server forgets everybody too.
 
 ## How far it goes
 

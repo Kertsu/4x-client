@@ -14,10 +14,10 @@ extends FourXClient
 
 
 func _init() -> void:
-	super(FourXHttpConnection.new("https://play.example.com"), FourXPackFolder.new("res://content"))
+	super(FourXHttpConnection.new("https://play.example.com"), FourXServerPack.new("res://content"))
 ```
 
-`res://content` is the content pack the server runs. The client needs it for costs and requirements. What only servers may have, [stays out of the exported game](installing.md#in-the-game).
+`res://content` is the content pack the server runs. The client needs it for costs and requirements. What only servers may have, [stays out of the exported game](installing.md#in-the-game). When the server gets a newer pack later, [the client takes that one](#the-servers-pack).
 
 Sign in once when the game starts. A new player gets a new base, and a returning one gets theirs back:
 
@@ -35,6 +35,26 @@ Every player is a guest: the phone makes a secret the first time, keeps it, and 
 Without a connection, let the player try again: call `sign_in()` again.
 
 `SESSION_UNREADABLE`, `NOT_FOUND` and `ACCOUNT_DELETED` mean that the player from last time can't come back. The last one is what is left of [an account that was deleted](#deleting-the-account). The client never starts a new base in their place by itself. Ask the player, then call `sign_out()` and `sign_in()`.
+
+## The server's pack
+
+The costs, times and rewards of a game are in its pack. When you change them on the server, a player still has the old app for days. With `FourXServerPack`, the client goes by the server's pack all the same:
+
+```gdscript
+Client.cost_of_training("guard", 1)    # by the pack in the game, or the one from last time
+await Client.sign_in()                 # reads what is new
+Client.cost_of_training("guard", 1)    # by the server's pack
+```
+
+- **Make lists after `sign_in()`.** The new pack can have more buildings, items or research, so ask for `building_ids()` and the like then. What you got before, such as an item from `find_item()`, still shows the old pack. The ids can be new to the game, so have a name and a picture for one that it doesn't know.
+- **After the first time, only what is new is read.** The first start reads every file of the pack, also when the game came with the same one. Each file is a request of its own, one after the other, so a pack in few files is there sooner. It stays on the phone, one for every server. The next start has it at once, also without a connection, and the game's own pack isn't used any more.
+- **Never a mix.** A pack is used when all of it is there and nothing in it is damaged. When something goes wrong on the way, the client keeps the pack it had.
+- **Nobody waits for long.** After about ten seconds, or twenty when the connection breaks off, the player is in with the pack from before. What was read by then is kept, and the next sign-in goes on from there. So on a slow connection, a big pack can take more than one start. A single file that takes longer than ten seconds never arrives: split it. The log has a warning every time. The result doesn't say which of the two it is. The server decides with its own pack, so an order can be refused although nothing was missing here.
+- **Keep the game's own pack readable.** It is all that a player has when the first download fails. When the client can't read it, the log has an error at every start.
+- **A pack that the client can't use** changes nothing either, and the log has a warning. That happens when `serverOnly` in the server's `pack.json` names a file that the client needs. It can't do without `resources` and `buildings`, and takes any other file that is hidden for one that the pack doesn't have.
+- **While the game runs, the pack stays the same.** A newer one comes with the next `sign_in()`, after a restart or after [the player was signed out](#when-the-player-is-signed-out).
+
+`FourXPackFolder` in its place takes the pack in the game as it is, and asks for nothing. Then update the game and the server together.
 
 ## When the player is signed out
 
@@ -228,7 +248,7 @@ elif not drops.is_known("golden-egg"):
 - **Some items count together,** when the server's table says so: then a small key brings the big one closer, too.
 - **`reward`** is what comes up, before a debt or a full store takes something of it.
 - **A list of crates can ask at every redraw.** One request goes out for every table, and its answer holds for 5 minutes. Only an update of the server's pack changes it.
-- **The game's pack says which table an item rolls on.** When an update of the server lets it roll on another one, a game with the old pack shows the chances of the old one. So update both together.
+- **The game's pack says which table an item rolls on.** When an update of the server lets it roll on another one, a game with the old pack shows the chances of the old one. So update both together, or let the client take [the server's pack](#the-servers-pack).
 
 The tables are in `drops.json`, or a folder `drops/`, in the server's content pack. **They belong on servers only:** they can hold chances that players aren't meant to see. The client never reads them from the pack, and one that has them loads as well, so [leave them out](installing.md#in-the-game) of the game you export. Only the [fake server](fake-server.md) needs them.
 

@@ -6,17 +6,20 @@ extends FourXPart
 ## one. The server's clock decides, not the phone's.
 
 const DailyRewardStatus := preload("daily_reward_status.gd")
+const JsonRecord := preload("../shared/json_record.gd")
 const KeptAnswer := preload("../part/kept_answer.gd")
 const Pack := preload("../pack/pack.gd")
 
 const PATH := "sign-in"
 
+var _pack: Pack
 var _kept: KeptAnswer
 
 
 func _init(keeper: PartKeeper, pack: Pack) -> void:
 	super(keeper)
-	_kept = keeper.keep(PATH, DailyRewardStatus.of.bind(pack.day_starts_at_hour))
+	_pack = pack
+	_kept = keeper.keep(PATH, _to_status)
 
 
 ## Whether today's reward can be claimed.
@@ -56,3 +59,7 @@ func claim() -> FourXClaim:
 func _status() -> DailyRewardStatus:
 	var known: DailyRewardStatus = _kept.ask()
 	return known if known else DailyRewardStatus.new()
+
+
+func _to_status(answer: JsonRecord, at_ms: int) -> DailyRewardStatus:
+	return DailyRewardStatus.of(answer, at_ms, _pack.day_starts_at_hour)

@@ -121,7 +121,7 @@ static func _is_starved(
 	level: BuildingLevel, amounts: Dictionary[String, float], net: Dictionary[String, float]
 ) -> bool:
 	for resource_id: String in level.gives.consumption_per_hour:
-		if amounts[resource_id] <= 0.0 and net[resource_id] < 0.0:
+		if amounts.get(resource_id, 0.0) <= 0.0 and net[resource_id] < 0.0:
 			return true
 
 	return false
@@ -134,7 +134,7 @@ static func _is_full(
 	limits: Dictionary[String, float]
 ) -> bool:
 	for resource_id: String in level.gives.production_per_hour:
-		if amounts[resource_id] < limits[resource_id] or net[resource_id] <= 0.0:
+		if amounts.get(resource_id, 0.0) < limits[resource_id] or net[resource_id] <= 0.0:
 			return false
 
 	return not level.gives.production_per_hour.is_empty()

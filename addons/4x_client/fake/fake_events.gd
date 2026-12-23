@@ -40,10 +40,14 @@ class Run:
 		return "active" if now_ms < ends_ms else "ended"
 
 
-## What can't be read is added to `problems`.
-func _init(source: PackSource, problems: Array[String]) -> void:
+## Takes the events of a pack. Those that run already go by it from now on. What can't be read is
+## added to `problems`.
+func read(source: PackSource, problems: Array[String]) -> void:
+	_templates.clear()
 	for template: EventDefinition in EventDefinition.all_in(source, problems):
 		_templates[template.id] = template
+	for run: Run in _runs:
+		run.template = _templates.get(run.template.id, run.template)
 
 
 ## Null for one the pack doesn't have.

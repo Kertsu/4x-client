@@ -38,6 +38,9 @@ const VipStatus := preload("res://addons/4x_client/vip/vip_status.gd")
 ## The orders about an alliance that are answered with it.
 const ALLIANCE_ORDERS: Array[String] = ["approve", "description", "kick", "leader", "rank", "title"]
 
+const MANIFEST_PATH := "/content/manifest"
+const PACK_FILES_PATH := "/content/files/"
+
 const UUID_PATTERN := "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
 const WORLD_PATTERN := '(?:"map_world_id":"|worldId=)([^"&]+)'
 const AREA_PATTERN := "x=(\\d+)&y=(\\d+)&width=(\\d+)&height=(\\d+)"
@@ -120,6 +123,8 @@ static func _is_mirrored(players: Array[Transcript]) -> bool:
 static func _line_of(exchange: Exchange, is_mirrored: bool) -> String:
 	var request := exchange.request
 	var path := request.path
+	if path.begins_with(PACK_FILES_PATH):
+		path = PACK_FILES_PATH + "any"
 	if is_mirrored:
 		path = RegEx.create_from_string(AREA_PATTERN).sub(path, "x=$2&y=$1&width=$4&height=$3")
 	var line := "%s %s" % [request.method, path]
@@ -140,6 +145,9 @@ static func _describe(request: Request, answer: Answer, is_mirrored: bool) -> St
 		# Only about who the player is.
 		return str(answer.status)
 
+	if request.path.begins_with("/content/"):
+		return "%d %s" % [answer.status, JSON.stringify(_content_of(request, answer))]
+
 	# An answer that `_take` doesn't know, or takes for something else, is written down whole, so that
 	# nothing in it is left out unnoticed.
 	var problems: Array[String] = []
@@ -155,6 +163,18 @@ static func _describe(request: Request, answer: Answer, is_mirrored: bool) -> St
 		var events: Array = answer.body.events
 		fields["states"] = events.map(func(event: Dictionary) -> String: return event.state)
 	return "%d %s" % [answer.status, JSON.stringify(fields)]
+
+
+## A file of the pack as it is, and of the manifest all but the keys and the hash, which are other
+## ones on every server.
+static func _content_of(request: Request, answer: Answer) -> Dictionary:
+	if request.path != MANIFEST_PATH:
+		return answer.body
+
+	var files: Dictionary = answer.body.files
+	var paths := files.keys()
+	paths.sort()
+	return {"id": answer.body.id, "version": answer.body.version, "files": paths}
 
 
 ## What the client makes of the answer, or null.

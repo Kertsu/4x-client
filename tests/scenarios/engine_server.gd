@@ -46,6 +46,12 @@ func open_world(pack_folder: String) -> void:
 	await _control_with("/world", {"packFolder": ProjectSettings.globalize_path(pack_folder)})
 
 
+## Starts the engine again with a newer version of the pack that it plays with, for the same world.
+func update_pack(pack_folder: String) -> void:
+	await _set_state()
+	await _control_with("/pack", {"packFolder": ProjectSettings.globalize_path(pack_folder)})
+
+
 ## A server runs it every few minutes when it is set to.
 func run_maintenance() -> void:
 	await _set_state()
