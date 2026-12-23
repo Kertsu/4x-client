@@ -16,6 +16,7 @@ extends FourXConnection
 ## whose answer comes first.
 
 const AccountStatus := preload("res://addons/4x_client/account/account_status.gd")
+const AnnouncementPage := preload("res://addons/4x_client/alliance/announcement_page.gd")
 const BaseState := preload("res://addons/4x_client/base/base_state.gd")
 const DailyRewardStatus := preload("res://addons/4x_client/daily_reward/daily_reward_status.gd")
 const DropTable := preload("res://addons/4x_client/drop/drop_table.gd")
@@ -196,6 +197,11 @@ static func _take(request: Request, content: JsonRecord) -> Object:
 
 	if request.path.ends_with("/alliance/requests") or request.path.ends_with("/alliance/reject"):
 		return RequestList.of(content, 0)
+
+	if request.path.get_slice("?", 0).ends_with("/alliance/announcements"):
+		if request.is_action():
+			return FourXAnnouncement.of(content)
+		return AnnouncementPage.of(content, 0)
 
 	if request.path.begins_with("/map?"):
 		return MapPiece.of(content, content.moment_ms("asOf"), _pack, "")

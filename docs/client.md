@@ -2,7 +2,7 @@
 
 `FourXClient` is the one class a game talks to. This page shows how its parts fit together. Every method, signal and reason is described in Godot's own help: press F1 and search for `FourXClient`.
 
-[samples/base_screen](../samples/base_screen) is a whole screen made this way, [samples/map_screen](../samples/map_screen) a map to drag around, and [samples/profile_screen](../samples/profile_screen) two players who change their profiles, found alliances, join each other's, lead them and give out ranks.
+[samples/base_screen](../samples/base_screen) is a whole screen made this way, [samples/map_screen](../samples/map_screen) a map to drag around, and [samples/profile_screen](../samples/profile_screen) two players who change their profiles, found alliances, join each other's, lead them, give out ranks and write to all members.
 
 ## Set it up
 
@@ -855,11 +855,37 @@ await alliance.set_title(base_id, "quartermaster")   # "" takes it away
 - **What they are called** is the game's own text. The client only has their ids. After an update, the server can have one that the game has no name for yet, so have words for that case.
 - **New members get the lowest rank** and no title, also those who come back.
 - **An empty `rank_id`** is the leader's, who is above all ranks, so go by `mine().leader_id` to find them. It is also everybody's in a pack without ranks. And when an update adds ranks, the members from before have none until the leader gives them one. They count as the lowest rank and may do nothing. `find_rank("")` is null.
-- **`can()`** takes `approveRequests`, `kick`, `postAnnouncements` and `editIdentity`. The leader can do everything, and a member what `find_rank()` has in `permissions`. Without ranks, only the leader can do any of it. It is false until the alliance is known. The client has no orders for the last two yet.
+- **`can()`** takes `approveRequests`, `kick`, `postAnnouncements` and `editIdentity`. The leader can do everything, and a member what `find_rank()` has in `permissions`. Without ranks, only the leader can do any of it. It is false until the alliance is known. [Writing to everybody](#announcements) needs the third, and the client has no order for the last one yet.
 - **`RANK_FULL` and `TITLE_FULL`** have in `needed` how many members have it, and in `available` the most that can. A rank whose `cap` is `NO_CAP` has room for any number. Nothing is missing for what a member has already.
 - **`RANK_TOO_LOW`** has in `id` the lowest rank that the title needs, its `min_rank_id`. Whoever gets a lower rank than that loses the title.
 - **Another leader** has neither a rank nor a title. After `hand_over_to()`, the old one gets the rank that the new one had, without a title.
 - **A member who was given one** sees it within 30 seconds while a screen asks for the alliance, and `changed` comes. The server tells nobody.
+
+### Announcements
+
+Whoever may do so writes to everybody in the alliance, and every member can read it:
+
+```gdscript
+for announcement in alliance.announcements():         # newest first
+	add_announcement(announcement.author_name, announcement.posted_ms, announcement.text)
+
+older_button.visible = alliance.has_older_announcements()
+await alliance.older_announcements()                 # adds up to 20 to announcements()
+
+for missing in alliance.missing_for_announcing(field.text):    # while the player writes
+	show_missing(missing)
+await alliance.announce(field.text)
+```
+
+- **Show the text in a `Label`.** It is plain text of another player. In a `RichTextLabel` with BBCode, one player could write into the screen of another: links, pictures, any size. Let long words wrap (`AUTOWRAP_WORD_SMART`), because 500 characters can come without a space.
+- **Who may write.** The leader, and members whose rank has `postAnnouncements`. `can("postAnnouncements")` tells whether to show the field at all, and `missing_for_announcing()` has `NOT_PERMITTED` for everybody else.
+- **The text** can have 500 characters and several lines. Spaces at its ends don't count, and with nothing else in it, it is `INVALID_ANNOUNCEMENT_TEXT`. An emoji is one character here, unlike in the description, and only those that are put together from several count as more. Beyond that it is `ANNOUNCEMENT_TOO_LONG`, with the length in `needed` and the most in `available`. The server doesn't look for banned words, and nobody can change or delete an announcement.
+- **Once a minute,** whoever writes. `ANNOUNCEMENT_RATE_LIMITED` has the seconds that are left in `needed`. The client counts from the newest announcement that it has read. When somebody else has written since, nothing is missing and the server refuses with it. After that the client knows, and the seconds are right.
+- **They are read only while you ask for them,** or for what is missing for one. So ask while the player looks at them, and a new one shows within 10 seconds. In the minute after an announcement there can't be another, so the client doesn't look for one then. `are_announcements_known()` tells an empty list from one that isn't there yet.
+- **The newest 20 come by themselves,** the older ones when you call `older_announcements()`. They stay in the list while new ones come. The server keeps the newest 50, and what it drops goes from the list too. Without any older ones, `has_older_announcements()` is false. When 20 or more came while nobody asked or without a connection, the list begins anew with the newest, because the client can't know what is in between.
+- **Without a connection,** `older_announcements()` ends with `NO_ANSWER` after half a minute, and the list stays as it was. Call it again. Two calls at once wait for the same ones.
+- **Who wrote it** has the name and picture of now, not of then. An author can have left the alliance or deleted their account, and what they wrote stays. Then the name comes a moment later, and `author_name` is empty until then, as for [those who ask to join](#joining-one).
+- **A new member** sees those from before, too. Whoever leaves or is sent away sees none any more, and when an alliance ends, they are gone for good.
 
 ## Deleting the account
 
@@ -905,7 +931,8 @@ Besides:
 ## What it doesn't do yet
 
 - Find an alliance without its id, or invite somebody.
-- Change an alliance's name or tag, write to all its members, or claim what a rank or a title pays.
+- Change an alliance's name or tag, chat with its members, or claim what a rank or a title pays.
+- Tell of a new announcement without a question. The engine sends no news of them.
 - Count the troops of allies in the garrison, or tell of an attack on the base.
 - Everything else the engine has: attacks on other bases, rallies and so on. An order the client doesn't know can't be given through it.
 - Send units to anything but a hostile army or a node, or show the map of another world. A march of another kind, sent with something else than this client, takes up its place in `limit()` but isn't in `all()`. So do units that help an ally.

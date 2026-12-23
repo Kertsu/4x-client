@@ -48,6 +48,7 @@ func _init(alliance: FourXAlliances, order: Callable) -> void:
 	add_child(describe)
 	var seats := Label.new()
 	seats.text = _describe_seats()
+	seats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	add_child(seats)
 	add_child(_members)
 

@@ -25,7 +25,7 @@ There are three: the base screen, a map to drag around, and two players who can 
 
 The map has a content pack of its own, so its engine is `scripts/run_engine.sh ../pinned-engine samples/map_screen/pack`. Press "New player" a few times to see others on it: those from before still stand there. Tap an army to send guards against it, or a place to gather from to let them fetch something. "Call back" brings them home early. "Save guards" keeps how many go as a formation, and "Send formation" sends it with one tap. Tick "Guards the base" to see who would defend it.
 
-The profiles are only on the fake server, because both players are on it at once. Give one of them the name of the other to see it refused. Once one has an alliance, "Tell the other player the alliance's id" fills it in for the other one, who can look it up and ask to join. "Let somebody ask to join" makes a neighbour do that. The buttons of a leader are there for both, so you can see the server refuse them. Hold the mouse over one to read what is missing. Make the other player an officer, and they can let somebody in.
+The profiles are only on the fake server, because both players are on it at once. Give one of them the name of the other to see it refused. Once one has an alliance, "Tell the other player the alliance's id" fills it in for the other one, who can look it up and ask to join. "Let somebody ask to join" makes a neighbour do that. The buttons of a leader are there for both, so you can see the server refuse them. Hold the mouse over one to read what is missing. Make the other player an officer, and they can let somebody in and write to everybody, too.
 
 ## The tests
 

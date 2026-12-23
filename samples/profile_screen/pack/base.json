@@ -6,7 +6,7 @@
     "allianceRanks": [
         { "id": "novice" },
         { "id": "elder", "permissions": ["approveRequests"] },
-        { "id": "officer", "cap": 1, "permissions": ["approveRequests", "kick"] }
+        { "id": "officer", "cap": 1, "permissions": ["approveRequests", "kick", "postAnnouncements"] }
     ],
     "allianceTitles": [
         { "id": "herald", "seats": 1 },

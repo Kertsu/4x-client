@@ -1,6 +1,7 @@
 extends RefCounted
 ## One alliance on the fake server.
 
+const FakeFeed := preload("fake_feed.gd")
 const Hierarchy := preload("../alliance/hierarchy.gd")
 const IsoTime := preload("../shared/iso_time.gd")
 const Uuid := preload("../shared/uuid.gd")
@@ -20,6 +21,8 @@ var hierarchy := Hierarchy.new()
 var founded_ms: int
 ## When each member came in, by the id of their base. Whoever has been in longest comes first.
 var joined_ms: Dictionary[String, int] = {}
+## What was written to all members. It is gone with the alliance.
+var feed := FakeFeed.new()
 
 
 func set_seat(base_id: String, rank_id: String, title_id: String = "") -> void:
