@@ -1,0 +1,4 @@
+[
+    { "id": "horn", "effect": { "type": "perk", "seconds": 60, "buildHelpBonusSeconds": 7 } },
+    { "id": "speed-up", "effect": { "type": "speedup", "seconds": 60, "queue": "build" } }
+]

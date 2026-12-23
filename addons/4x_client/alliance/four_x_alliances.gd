@@ -1,8 +1,8 @@
 class_name FourXAlliances
 extends FourXPart
 ## The alliance the player is in, founding, joining and leaving one, letting others in, leading it,
-## its name and tag, its ranks and titles and what they pay, and writing to everybody in it. It is
-## [member FourXClient.alliance].
+## its name and tag, its ranks and titles and what they pay, writing to everybody in it, and helping
+## each other to build. It is [member FourXClient.alliance].
 ##
 ## The members of an alliance don't fight each other. Every player is in one at most.
 ##
@@ -18,8 +18,10 @@ extends FourXPart
 const AnnouncingRules := preload("announcing_rules.gd")
 const Announcements := preload("announcements.gd")
 const Answer := preload("../connection/answer.gd")
+const BuildHelp := preload("build_help.gd")
 const Clock := preload("../time/clock.gd")
 const FoundingRules := preload("founding_rules.gd")
+const HelpWatch := preload("help_watch.gd")
 const Hierarchy := preload("hierarchy.gd")
 const Identity := preload("identity.gd")
 const IdentityRules := preload("identity_rules.gd")
@@ -49,6 +51,8 @@ var _requests: JoinRequests
 var _announcements: Announcements
 var _rewards: Rewards
 var _identity: Identity
+var _help_watch: HelpWatch
+var _build_help: BuildHelp
 ## What the server said before the last time. Null until then.
 var _before: Membership
 ## To call when somebody has come or gone or the tag is another one, because the map shows both.
@@ -70,12 +74,16 @@ func _init(keeper: PartKeeper, pack: Pack, clock: Clock, outdate_map: Callable) 
 	_announcements.changed.connect(changed.emit)
 	_rewards = Rewards.new(keeper)
 	_identity = Identity.new(keeper, pack, _kept)
+	_help_watch = HelpWatch.new(keeper, pack, clock)
+	_help_watch.found_nobody_in.connect(_kept.outdate)
+	_build_help = BuildHelp.new(keeper, pack, _help_watch)
+	_build_help.found_stranger.connect(_kept.outdate)
 	keeper.stopped.connect(_forget_player)
 
 
 ## False until the server has answered once since [method FourXClient.sign_in]. It isn't about
-## [method requests], [method announcements] and [method rewards], which are read only when somebody
-## asks for them.
+## [method requests], [method announcements], [method rewards] and [method build_help], which are
+## read when somebody asks for them.
 func is_known() -> bool:
 	return _kept.ask() != null
 
@@ -626,6 +634,103 @@ func announce(text: String) -> FourXResult:
 	return _result_of(await _announcements.write(mine(), text))
 
 
+## The running upgrades that members of the player's alliance want help with, the player's own too.
+## What ends first comes first. Each is gone when it ends, also without a connection. Empty for a
+## player in no alliance, in a game without build help, and until [method is_build_help_known].
+##
+## While somebody asks for them here, they are read every ten seconds. The client also reads them
+## every half a minute while one of the player's own upgrades is among them and can still get help,
+## and once after signing in while the player builds. That is how it knows that an upgrade ends
+## sooner. [method FourXClient.time_left] follows by itself then, and
+## [signal FourXClient.build_finished] comes at the new end.
+func build_help() -> Array[FourXHelpRequest]:
+	var alliance := mine()
+	return _build_help.ask(alliance) if alliance else ([] as Array[FourXHelpRequest])
+
+
+## Whether the server has told who wants help. While it is false, an empty [method build_help]
+## doesn't mean that nobody does. It is false for a player in no alliance and in a game without
+## build help. Asking this also makes the client read them.
+func is_build_help_known() -> bool:
+	return mine() != null and _build_help.is_known()
+
+
+## Seconds until the upgrade of a request ends, by the newest end that the client knows. 0 once it
+## has.
+func time_to_help(request: FourXHelpRequest) -> float:
+	return _build_help.time_to_help(request)
+
+
+## How many members can help with one upgrade. 0 in a game without build help.
+func most_helps() -> int:
+	return _build_help.most_helps()
+
+
+## How many seconds sooner an upgrade ends with each help, by the content pack. It can be more: the
+## buildings, researches and perks of the player who builds can add to it, see
+## [member FourXBonus.build_help_bonus_seconds]. No help lets an upgrade end before the moment it
+## is given. 0 in a game without build help.
+func seconds_per_help() -> int:
+	return _pack.alliance.seconds_per_help
+
+
+## What keeps the player from asking the alliance for help with a running upgrade of their own, one
+## of [method FourXClient.builds]. Empty when the client sees nothing. The entry has the reason the
+## server would give. Until [method FourXPart.is_known], that is [code]NOT_IN_ALLIANCE[/code].
+##
+## This reads [method build_help], too. Until [method is_build_help_known], the client doesn't know
+## whether the player has asked already.
+func missing_for_build_help(build: FourXBuild) -> Array[FourXMissing]:
+	var missing := _missing_for_help()
+	return missing if not missing.is_empty() else _build_help.missing_for_asking(build)
+
+
+## Asks the alliance for help with a running upgrade of the player's own, one of
+## [method FourXClient.builds]. Everybody else in it can help once then. That holds until the
+## upgrade ends or the player leaves the alliance. In another one, they can ask for the same upgrade
+## again, and the helps it has got still count.
+##
+## Refusals, besides those of every order (see [method FourXClient.upgrade]):
+## [br]- [code]ALLIANCE_BUILD_HELP_DISABLED[/code]: the server's pack has no build help.
+## [br]- [code]NOT_IN_ALLIANCE[/code]: the player is in none any more.
+## [br]- [code]UNKNOWN_SLOT[/code]: the server's pack has lost the building's slot.
+## [br]- [code]UNKNOWN_ACTIVE_UPGRADE[/code]: it has ended.
+## [br]- [code]BUILD_HELP_ALREADY_REQUESTED[/code]: the player has asked for it.
+func ask_for_help(build: FourXBuild) -> FourXResult:
+	return _result_of(await _build_help.ask_for(build))
+
+
+## Everything that keeps the player from helping with [method help]. Empty when the client sees
+## nothing. The first entry has the reason the server would give. It goes by the newest list and not
+## by what [param request] says, and reads that, too. Until [method FourXPart.is_known], it is
+## [code]NOT_IN_ALLIANCE[/code].
+func missing_for_helping(request: FourXHelpRequest) -> Array[FourXMissing]:
+	var missing := _missing_for_help()
+	return missing if not missing.is_empty() else _build_help.missing_for_helping(request)
+
+
+## Helps with an upgrade of another member, one of [method build_help]. It ends sooner by
+## [method seconds_per_help] or more. The player gets nothing for it, and spends nothing.
+##
+## Refusals, besides those of every order (see [method FourXClient.upgrade]). [method build_help]
+## is up to date after them, too:
+## [br]- [code]ALLIANCE_BUILD_HELP_DISABLED[/code]: the server's pack has no build help.
+## [br]- [code]NOT_IN_ALLIANCE[/code]: the player is in none any more.
+## [br]- [code]UNKNOWN_BUILD_HELP_REQUEST[/code]: the upgrade has ended, or its owner has left.
+## [br]- [code]BUILD_HELP_SELF[/code]: it is the player's own.
+## [br]- [code]BUILD_HELP_ALREADY_GIVEN[/code]: the player has helped with it.
+## [br]- [code]BUILD_HELP_LIMIT_REACHED[/code]: as many have helped as may.
+func help(request: FourXHelpRequest) -> FourXResult:
+	return _result_of(await _build_help.help(request))
+
+
+## What keeps the player from asking for help or giving any at all.
+func _missing_for_help() -> Array[FourXMissing]:
+	if _keeper.find_base() and not _build_help.is_enabled():
+		return [FourXMissing.new("ALLIANCE_BUILD_HELP_DISABLED")]
+	return _missing_alliance()
+
+
 ## What keeps the player from doing anything in an alliance at all.
 func _missing_alliance() -> Array[FourXMissing]:
 	if not _keeper.find_base():
@@ -669,6 +774,7 @@ func _on_taken(membership: Membership) -> void:
 	if _before and _before.alliance_id() != membership.alliance_id():
 		_requests.forget()
 		_announcements.forget()
+		_help_watch.forget(membership.alliance_id() != "")
 	if _before and not _before.is_same_on_map(membership):
 		_outdate_map.call()
 	_before = membership

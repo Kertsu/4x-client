@@ -21,6 +21,7 @@ const BaseState := preload("res://addons/4x_client/base/base_state.gd")
 const DailyRewardStatus := preload("res://addons/4x_client/daily_reward/daily_reward_status.gd")
 const DropTable := preload("res://addons/4x_client/drop/drop_table.gd")
 const EventList := preload("res://addons/4x_client/event/event_list.gd")
+const HelpList := preload("res://addons/4x_client/alliance/help_list.gd")
 const JsonRecord := preload("res://addons/4x_client/shared/json_record.gd")
 const MapPiece := preload("res://addons/4x_client/map/map_piece.gd")
 const Membership := preload("res://addons/4x_client/alliance/membership.gd")
@@ -231,6 +232,11 @@ static func _take(request: Request, content: JsonRecord) -> Object:
 
 	if request.path.ends_with("/alliance/rewards/claim"):
 		return FourXReward.of(content)
+
+	if request.path.ends_with("/alliance/build-help"):
+		if request.is_action():
+			return FourXHelpRequest.of(content, "")
+		return HelpList.of(content, 0, "")
 
 	if request.path.begins_with("/map?"):
 		return MapPiece.of(content, content.moment_ms("asOf"), _pack, "")

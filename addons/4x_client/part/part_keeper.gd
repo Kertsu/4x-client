@@ -8,6 +8,8 @@ signal changed
 signal stopped
 ## An order of this part has been decided, or it got no answer. It comes before its result.
 signal ordered
+## There is a newer base, or something in it has ended. Unlike `changed`, a game doesn't hear this.
+signal base_changed
 ## News of the base, for a part with `shows_base`.
 signal march_arrived(march: FourXMarch)
 signal march_gathered(march: FourXMarch)
@@ -83,6 +85,7 @@ func ms_at(ticks_ms: int) -> int:
 ## Begins with the player whose base `base` keeps.
 func start(base: BaseKeeper) -> void:
 	_base = base
+	base.changed.connect(base_changed.emit)
 	if follows_base:
 		base.moved_on.connect(outdate)
 	if shows_base:
@@ -96,8 +99,10 @@ func start(base: BaseKeeper) -> void:
 
 ## Forgets everything about the player.
 func stop() -> void:
-	if _base and _base.moved_on.is_connected(outdate):
-		_base.moved_on.disconnect(outdate)
+	if _base:
+		_base.changed.disconnect(base_changed.emit)
+		if _base.moved_on.is_connected(outdate):
+			_base.moved_on.disconnect(outdate)
 	_base = null
 	for answer: KeptAnswer in _answers:
 		answer.stop()

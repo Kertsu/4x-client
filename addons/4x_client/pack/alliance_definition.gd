@@ -23,6 +23,10 @@ var wait_seconds: int
 var ranks: Dictionary[String, FourXAllianceRank] = {}
 ## By id, in the pack's own order.
 var titles: Dictionary[String, FourXAllianceTitle] = {}
+## How many members can help with one upgrade, and how much sooner it ends with each of them, before
+## what the one who builds has for it. Both are 0 for a pack without this kind of help.
+var most_helps: int
+var seconds_per_help: int
 ## How long the player can claim what one of these has paid.
 var reward_life_seconds: int
 
@@ -41,6 +45,9 @@ func _init(settings: JsonRecord) -> void:
 		longest_tag = NO_TAGS
 	most_members = settings.whole_number("allianceSize", NO_LIMIT)
 	wait_seconds = settings.whole_number("allianceCooldownSeconds", 0)
+	var help := settings.record("allianceBuildHelp", {})
+	most_helps = help.whole_number("maxHelpers", 0)
+	seconds_per_help = help.whole_number("secondsPerHelp", 0)
 	reward_life_seconds = settings.whole_number("allianceRewardExpirySeconds", 0)
 	for entry: JsonRecord in settings.records("allianceRanks", []):
 		var rank := FourXAllianceRank.new(entry)

@@ -8,6 +8,7 @@
     },
     "allianceSize": 5,
     "allianceCooldownSeconds": 20,
+    "allianceBuildHelp": { "secondsPerHelp": 15, "maxHelpers": 3 },
     "allianceRanks": [
         { "id": "novice" },
         { "id": "elder", "permissions": ["approveRequests"] },

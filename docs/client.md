@@ -2,7 +2,7 @@
 
 `FourXClient` is the one class a game talks to. This page shows how its parts fit together. Every method, signal and reason is described in Godot's own help: press F1 and search for `FourXClient`.
 
-[samples/base_screen](../samples/base_screen) is a whole screen made this way, [samples/map_screen](../samples/map_screen) a map to drag around, and [samples/profile_screen](../samples/profile_screen) two players who change their profiles, found alliances, join each other's, lead them, give out ranks and titles that pay, and write to all members.
+[samples/base_screen](../samples/base_screen) is a whole screen made this way, [samples/map_screen](../samples/map_screen) a map to drag around, and [samples/profile_screen](../samples/profile_screen) two players who change their profiles, found alliances, join each other's, lead them, give out ranks and titles that pay, write to all members, and help each other to build.
 
 ## Set it up
 
@@ -337,7 +337,7 @@ else:
 	show_message(claim.reason)
 ```
 
-- **Ask.** A part answers at once from what it knows. When it knows nothing yet, or that may be old, asking also makes it read again in the background, and `changed` tells when it has. So let a screen ask while it is shown, a few times a second like for the base. That sends one request, not one for every question, and a part nobody asks sends none. Only [VIP](#vip) reads something by itself.
+- **Ask.** A part answers at once from what it knows. When it knows nothing yet, or that may be old, asking also makes it read again in the background, and `changed` tells when it has. So let a screen ask while it is shown, a few times a second like for the base. That sends one request, not one for every question, and a part nobody asks sends none. Only [VIP](#vip) and [build help](#build-help) read something by themselves.
 - **Do.** An order gives ok or a reason, like one on the base. When its result is there, the part and the base are both up to date. Only if the connection fails right after the order ran, the result comes half a minute later without that.
 - **Listen.** Connect to `changed` whenever you like, also before signing in. It lasts for as long as the client does, whoever is signed in.
 
@@ -953,6 +953,31 @@ if claim.ok:
 - **A claim takes all.** `claim.reward` is what came in: a full store takes less, and the rest is lost for good. So show what is waiting next to how full the store is. When nothing waits, the claim is ok and its reward is empty.
 - **50 are listed at most,** those that run out first. More can be waiting behind them, and the claim takes those, too. When one of the 50 runs out, the next moves up with the next read. Until then there are fewer, so the number alone doesn't say whether more are waiting.
 - **No report** in the inbox tells of a payout or a claim. The result of the claim is the only word about it.
+
+### Build help
+
+The members of an alliance can help each other to build faster. Whoever builds asks for it, and everybody else can help once:
+
+```gdscript
+for build in Client.builds():
+	if alliance.missing_for_build_help(build).is_empty():
+		show_ask_button(build)                             # calls await alliance.ask_for_help(build)
+
+for request in alliance.build_help():                   # the player's own too, what ends first comes first
+	add_request(request.name, request.building_id, request.level, request.help_count, alliance.most_helps())
+	show_time(alliance.time_to_help(request))
+	if alliance.missing_for_helping(request).is_empty():
+		show_help_button(request)                           # calls await alliance.help(request)
+```
+
+- **The upgrade of the player ends sooner by itself.** Nobody tells the phone of a help, so the client looks: `time_left()`, `base_changed` and `build_finished` follow within half a minute, and each build is told once. The game has nothing to do for it. A help that ends an upgrade at once shows as late as any other.
+- **What it saves.** `seconds_per_help()` is what the content pack says. It can be more, because buildings, researches and perks of the player who builds can add to it: see `build_help_bonus_seconds` of [what they give](#what-a-level-gives). Only the server knows that of another player, so don't promise a number to the one who helps. No help lets an upgrade end before the moment it is given.
+- **Upgrades only.** Training, healing and research get no help.
+- **`most_helps()`** is how many can help with one upgrade. It is 0 in a game without build help, and then all of this is empty and nothing is sent for it.
+- **When a request ends.** With its upgrade, also when an item finishes it, and when its owner leaves the alliance or is sent away. In another alliance they can ask again for the same upgrade. The helps from before still count, and nobody can help with it twice.
+- **What is read when.** `build_help()` is read every 10 seconds while a screen asks for it, or for one of the two `missing_...()`. Until `is_build_help_known()`, the client doesn't know what the player has asked for already. While nobody asks, the client reads the same list every 30 seconds for as long as an upgrade of the player's own waits for help, and no longer once it has got all it can. After signing in, it reads it once if something is being built, because the player can have asked before the game was closed.
+- **`missing_for_helping()`** goes by the newest list and not by the request in your hand. Two members can help at the same moment, so the server may refuse with `BUILD_HELP_LIMIT_REACHED` all the same. The list is new after every refusal.
+- **Helping costs nothing and gives nothing.** No report and no quest tells of it.
 
 ### Announcements
 

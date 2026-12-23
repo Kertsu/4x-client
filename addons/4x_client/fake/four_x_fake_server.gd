@@ -19,6 +19,7 @@ const FakeAllianceOrders := preload("fake_alliance_orders.gd")
 const FakeAllianceViews := preload("fake_alliance_views.gd")
 const FakeAlliances := preload("fake_alliances.gd")
 const FakeBase := preload("fake_base.gd")
+const FakeBuildHelp := preload("fake_build_help.gd")
 const FakeContent := preload("fake_content.gd")
 const FakeDispatch := preload("fake_dispatch.gd")
 const FakeDrops := preload("fake_drops.gd")
@@ -119,8 +120,9 @@ func _init(pack: PackSource, clock: Clock = null) -> void:
 	_spawns = FakeSpawns.new(_pack)
 	_alliances = FakeAlliances.new(_pack, _profiles)
 	_nodes = FakeNodes.new(_pack, _alliances.are_allied, _profiles.to_report)
-	_alliance_orders = FakeAllianceOrders.new(_pack, _alliances, _players)
-	_alliance_views = FakeAllianceViews.new(_alliances)
+	var build_help := FakeBuildHelp.new(_pack, _alliances, _find_player)
+	_alliance_orders = FakeAllianceOrders.new(_pack, _alliances, build_help, _players)
+	_alliance_views = FakeAllianceViews.new(_alliances, build_help)
 	_map_view = FakeMapView.new(_pack, _map, _spawns, _nodes, _profiles)
 	_last_player = FakePlayer.new(_pack, _events)
 
@@ -726,15 +728,22 @@ func _list_bases(player: FakePlayer) -> Answer:
 	return Answer.of(FOUND, JSON.stringify({"bases": bases}))
 
 
+## Null for a base that nobody plays.
+func _find_player(base_id: String) -> FakePlayer:
+	for player: FakePlayer in _players.values():
+		if player.base.id == base_id:
+			return player
+	return null
+
+
 ## `steps` is the path under the base.
 func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray) -> Answer:
 	var order := steps[0]
 	var is_recall := order == "marches" and steps.size() > 1
-	var makes_something := "/".join(steps) in ["alliance", "alliance/announcements"]
 	var is_change := is_recall or order in ["formations", "items", "role", "store", "vip"]
 	var done := FOUND if is_change else CREATED
 	if request.key in player.results:
-		return _give(player.results[request.key], CREATED if makes_something else FOUND)
+		return _give(player.results[request.key], _status_after(steps))
 	if request.key in player.done_keys:
 		return _show(done, player.base.settled_to(_now_ms()), player.opened_with(request.key))
 	var refusal := _refuse_on_request(player)
@@ -790,9 +799,16 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 		player.base = settled
 	player.done_keys.append(request.key)
 	if request.key in player.results:
-		return _give(player.results[request.key], CREATED if makes_something else FOUND)
+		return _give(player.results[request.key], _status_after(steps))
 	# Like the engine, it shows a job that takes no time as one that ends right now.
 	return _show(done, settled, player.opened_with(request.key))
+
+
+## How the engine says that an order has worked whose answer isn't the base.
+func _status_after(steps: PackedStringArray) -> int:
+	if "/".join(steps) in ["alliance", "alliance/announcements", "alliance/build-help"]:
+		return CREATED
+	return Answer.NO_CONTENT if steps[-1] == "help" else FOUND
 
 
 ## Null unless `refuse_next_order` was called.
