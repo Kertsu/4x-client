@@ -115,7 +115,7 @@ What isn't about the base itself becomes a part. Reading, joining reads, being o
     	return known if known else DailyRewardStatus.new()
     ```
 
-    `_keeper.claim()` is for an order that gives a reward, and `_keeper.give_order()` for any other. A part can keep several answers, each with an age of its own.
+    `_keeper.claim()` is for an order that gives a reward, and `_keeper.give_order()` for any other. With `Request.PATCH`, that one changes what is there instead of doing something new. A part can keep several answers, each with an age of its own.
 
 3. A property of the client for it, made in `_init` with `_new_part_keeper()`.
 4. The folder in the table above and in `tests/architecture/dependency_rules.gd`, the same rules in the fake server, and a scenario recorded on the real engine. `tests/scenarios/transcript.gd` has to know what the client takes from the answers. Until it does, the whole answers are compared.
@@ -126,7 +126,7 @@ A part whose answers go together with the base, such as the store, whose prices 
 
 A part whose answers depend on what the player does, such as the progress of quests, sets `follows_base` on its keeper. It is old then after every order, also one of another part, after every job that ends, and after every arrival and return of a march. `base_keeper.gd` is the one place that knows all of these, and its signal `moved_on` says so. It says so again 5 seconds and a minute after the last of these, because another server may be a little behind and not count it before then.
 
-When anything else makes a part old, whoever knows it calls `outdate()` on the part's keeper. It can be called at any time and costs nothing until somebody asks.
+When anything else makes a part old, whoever knows it calls `outdate()` on the part's keeper. It can be called at any time and costs nothing until somebody asks. When that is an order of another part, connect its keeper's `ordered`.
 
 A part that keeps no answer because the base says it all, such as the marches, sets `shows_base` on its keeper. Then it is known as soon as the player is in, and the news of the base is its own. It asks `find_base()`, and gives its orders with `give_order_on_base()`.
 

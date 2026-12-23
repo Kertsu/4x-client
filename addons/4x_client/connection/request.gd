@@ -6,6 +6,7 @@ const Uuid := preload("../shared/uuid.gd")
 
 const GET := "GET"
 const POST := "POST"
+const PATCH := "PATCH"
 
 var method: String
 var path: String
@@ -30,10 +31,13 @@ static func read(read_path: String) -> Request:
 
 ## Changes something. Every action has a key of its own, also when it looks like one before it.
 static func action(
-	action_path: String, action_body: Variant = null, action_key: String = Uuid.random()
+	action_path: String,
+	action_body: Variant = null,
+	action_key: String = Uuid.random(),
+	action_method: String = POST
 ) -> Request:
 	var request := Request.new()
-	request.method = POST
+	request.method = action_method
 	request.path = action_path
 	request.body = action_body
 	request.key = action_key

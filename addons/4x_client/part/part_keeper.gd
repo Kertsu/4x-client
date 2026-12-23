@@ -6,6 +6,8 @@ extends RefCounted
 signal changed
 ## The player has left, and nothing about them is known any more.
 signal stopped
+## An order of this part has been decided, or it got no answer. It comes before its result.
+signal ordered
 ## News of the base, for a part with `shows_base`.
 signal march_arrived(march: FourXMarch)
 signal march_returned(march: FourXMarch)
@@ -20,6 +22,7 @@ const KeptAnswer := preload("kept_answer.gd")
 const Reader := preload("../connection/reader.gd")
 const Request := preload("../connection/request.gd")
 const Stopwatch := preload("../time/stopwatch.gd")
+const Uuid := preload("../shared/uuid.gd")
 
 const NEVER_MS := 9_223_372_036_854_775_807
 const MS_PER_SECOND := 1000.0
@@ -71,6 +74,11 @@ func now_ms() -> int:
 	return _base.now_ms() if _base else 0
 
 
+## The time on the server when the ticks of the phone were at `ticks_ms`.
+func ms_at(ticks_ms: int) -> int:
+	return now_ms() - (_clock.ticks_ms() - ticks_ms)
+
+
 ## Begins with the player whose base `base` keeps.
 func start(base: BaseKeeper) -> void:
 	_base = base
@@ -115,18 +123,20 @@ func seconds_until(moment_ms: int) -> float:
 	return maxi(0, moment_ms - _base.now_ms()) / MS_PER_SECOND if _base else 0.0
 
 
-## Gives an order: a POST to `path` under the base. When the server has decided, the part and the
-## base are read again before this gives the server's answer. If the connection fails right then, it
-## gives the answer after half a minute without them.
-func give_order(path: String, body: Variant = null) -> Answer:
+## Gives an order: a POST to `path` under the base, or a PATCH to change what is there. When the
+## server has decided, the part and the base are read again before this gives the server's answer.
+## If the connection fails right then, it gives the answer after half a minute without them.
+func give_order(path: String, body: Variant = null, method: String = Request.POST) -> Answer:
 	if not _base:
 		return Answer.refusal(FourXResult.NOT_SIGNED_IN)
 
 	var base := _base
-	var request := Request.action("/bases/%s/%s" % [base.state.id, path], body)
+	var address := "/bases/%s/%s" % [base.state.id, path]
+	var request := Request.action(address, body, Uuid.random(), method)
 	var answer := await _courier.deliver(request)
 	# Another part may count it.
 	base.moved_on.emit()
+	ordered.emit()
 
 	var readers: Array[Reader] = []
 	for kept: KeptAnswer in _answers:

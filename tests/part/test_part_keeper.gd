@@ -462,6 +462,39 @@ func test_follows_only_the_base_of_the_player_who_is_in() -> void:
 	assert_eq(_sent(), ["mine"])
 
 
+func test_an_order_can_change_what_is_there() -> void:
+	keeper.start(base)
+	@warning_ignore("missing_await")
+	keeper.give_order("thing", {"name": "Rex"}, Request.PATCH)
+
+	assert_eq(
+		[connection.sent[0].method, connection.sent[0].path], ["PATCH", "/bases/base-1/thing"]
+	)
+	assert_ne(connection.sent[0].key, "")
+
+
+func test_says_that_an_order_was_decided_before_its_result() -> void:
+	var told: Array[int] = []
+	keeper.ordered.connect(func() -> void: told.append(answers.size()))
+	keeper.start(base)
+	_order()
+	assert_eq(told, [])
+	connection.answer(200, {})
+	connection.answer(200, BaseViews.EMPTY)
+
+	assert_eq(told, [0])
+	assert_eq(answers.size(), 1)
+
+
+func test_knows_when_something_was_on_the_server() -> void:
+	keeper.start(base)
+	var ticks_ms := clock.ticks_ms()
+	var then_ms := keeper.now_ms()
+	clock.advance(5)
+
+	assert_eq(keeper.ms_at(ticks_ms), then_ms)
+
+
 func test_says_how_long_until_a_moment_on_the_server() -> void:
 	var moment_ms := base.now_ms() + 2500
 	assert_eq(keeper.seconds_until(moment_ms), 0.0, "nobody is in")
