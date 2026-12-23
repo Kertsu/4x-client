@@ -23,6 +23,7 @@ The first version. Played through against 4x-engine at commit `3e162cd`.
 - Save line-ups for marches with `client.formations`, one for every march that may be out at once, and ask what of them is at home, to send that with `client.marches`.
 - Let formations guard the base while the player is away, and ask who would defend it right now, with `client.formations`.
 - Ask how many units of each kind lie wounded in the hospital and how many it holds. The report of a march says who of the fallen was only wounded.
+- Heal the wounded, for a share of what training costs: ask what it costs and what is missing for it, who is being healed and for how long, and hear when they are well. Speed-ups end it sooner.
 - Ask for the timed events with `client.events`: which ones come, run or are over and still pay, for how long, the player's points, what they have to reach first, and the tiers with their rewards.
 - Claim the rewards of an event, while it runs and for a while after it, and ask how many wait and for how long. What nobody claimed, the server pays by itself, and the base has it soon after, when the game has asked for the events since signing in.
 - Ask for the player's name, picture, frame and motto with `client.profile`, what of it is unlocked and what a new name still needs, and change them. Items unlock more pictures and frames.

@@ -19,6 +19,7 @@ const EMPTY := {
 	"buildings": {},
 	"buildQueue": [],
 	"trainingQueue": [],
+	"healQueue": [],
 	"researchQueue": [],
 	"units": {},
 	"wounded": {},

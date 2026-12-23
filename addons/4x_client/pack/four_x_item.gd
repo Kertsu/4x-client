@@ -91,8 +91,7 @@ func _init(entry: JsonRecord) -> void:
 
 
 ## Whether [method FourXClient.use_item] can use it. The base can have other items too. They can be
-## shown, and orders can cost them. A speed-up only for jobs the client doesn't have yet, such as
-## healing, counts as supported, but there is no job that it [method works_on].
+## shown, and orders can cost them.
 func is_supported() -> bool:
 	return effect in [RESOURCES, SPEED_UP, PERK, UNLOCK, VIP_POINTS, DROP]
 

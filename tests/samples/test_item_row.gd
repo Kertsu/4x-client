@@ -55,6 +55,19 @@ func test_speeds_up_research() -> void:
 	assert_eq(row._job_choice.item_count, 0)
 
 
+func test_speeds_up_healing() -> void:
+	server.set_wounded("guard", 5)
+	client.notification(NOTIFICATION_APPLICATION_RESUMED)
+	await client.heal("guard", 5)
+	_show("speed-up")
+	assert_eq(row._job_choice.text, "healing 5 × guard")
+	row._button.pressed.emit()
+	assert_eq(client.time_left(client.healing()), 9.0)
+
+	_show("training-speed-up")
+	assert_eq(row._job_choice.item_count, 0)
+
+
 func test_keeps_the_job_the_player_chose() -> void:
 	await client.upgrade("storehouse")
 	await client.upgrade("farm")

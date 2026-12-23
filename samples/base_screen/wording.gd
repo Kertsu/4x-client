@@ -29,10 +29,12 @@ static func hospital(client: FourXClient) -> String:
 	var wounded := 0
 	for unit_id: String in client.unit_ids():
 		wounded += client.wounded_of(unit_id)
-	if client.hospital_capacity() == 0 and wounded == 0:
+	var healing := client.healing()
+	if client.hospital_capacity() == 0 and wounded == 0 and not healing:
 		return "No hospital, so whoever falls is dead"
 
-	return "Hospital: %d wounded, holds %d" % [wounded, client.hospital_capacity()]
+	var healed := ", %d being healed" % healing.count if healing else ""
+	return "Hospital: %d wounded%s, holds %d" % [wounded, healed, client.hospital_capacity()]
 
 
 static func all_running(client: FourXClient) -> String:
@@ -41,6 +43,9 @@ static func all_running(client: FourXClient) -> String:
 		lines.append("%s: %s" % [job(build), time(client.time_left(build))])
 	for training: FourXTraining in client.trainings():
 		lines.append("%s: %s" % [job(training), time(client.time_left(training))])
+	var healing := client.healing()
+	if healing:
+		lines.append("%s: %s" % [job(healing), time(client.time_left(healing))])
 	for research: FourXResearch in client.researches():
 		lines.append("%s: %s" % [job(research), time(client.time_left(research))])
 
@@ -57,6 +62,10 @@ static func job(running: FourXJob) -> String:
 	if running is FourXResearch:
 		var research: FourXResearch = running
 		return "%s to level %d" % [research.research_id, research.level]
+
+	if running is FourXHealing:
+		var healing: FourXHealing = running
+		return "healing %d × %s" % [healing.count, healing.unit_id]
 
 	var training: FourXTraining = running
 	return "%d × %s" % [training.count, training.unit_id]
@@ -302,7 +311,9 @@ static func missing(entries: Array[FourXMissing]) -> String:
 				parts.append("nothing above this level")
 			"ALREADY_QUEUED":
 				parts.append("already under way")
-			"QUEUE_BUSY", "TRAINING_BUSY", "RESEARCH_BUSY":
+			"INSUFFICIENT_WOUNDED":
+				parts.append("only %d wounded" % entry.available)
+			"QUEUE_BUSY", "TRAINING_BUSY", "RESEARCH_BUSY", "HEAL_BUSY":
 				parts.append("a free queue")
 			"TRAINING_BUILDING_NOT_BUILT":
 				parts.append("a %s" % entry.id)

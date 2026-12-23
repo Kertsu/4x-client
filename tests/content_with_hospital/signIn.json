@@ -1,1 +1,4 @@
-{ "days": [{ "reward": { "items": { "medal": 1 } } }], "afterLast": "cycle" }
+{
+    "days": [{ "reward": { "items": { "medal": 1, "permit": 4, "salve": 4, "speed-up": 4, "build-speed-up": 4 } } }],
+    "afterLast": "cycle"
+}

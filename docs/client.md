@@ -132,7 +132,7 @@ When the pack loses slots in an update, a base can still have buildings in them.
 
 ## Do
 
-One call gives one order: `upgrade()`, `train()` or `research()`. It comes back when the server has decided:
+One call gives one order: `upgrade()`, `train()`, [`heal()`](#healing) or `research()`. It comes back when the server has decided:
 
 ```gdscript
 var result := await Client.upgrade("barracks")
@@ -148,7 +148,7 @@ if not result.ok:
 
 ## Use items
 
-`item_ids()` gives every item of the pack, and `items_of()` how many the base has. `use_item()` opens crates of resources, starts [perks](#perks), unlocks pictures and frames for the [profile](#the-profile), gives points for [VIP](#vip), opens what gives something [by chance](#random-rewards), and uses speed-ups on a job of `builds()`, `trainings()` or `researches()`:
+`item_ids()` gives every item of the pack, and `items_of()` how many the base has. `use_item()` opens crates of resources, starts [perks](#perks), unlocks pictures and frames for the [profile](#the-profile), gives points for [VIP](#vip), opens what gives something [by chance](#random-rewards), and uses speed-ups on a job of `builds()`, `trainings()` or `researches()`, or on that of `healing()`:
 
 ```gdscript
 await Client.use_item("food-crate", 3)
@@ -157,7 +157,7 @@ await Client.use_item("speed-up", 1, build)
 Client.missing_for_item("speed-up", 1, build)    # empty when it can be used
 ```
 
-A build, training or research that a speed-up ends comes with `build_finished`, `training_finished` or `research_finished`, like any other. When it ended just before the tap, the reason is `INVALID_TARGET` and nothing is spent.
+A job that a speed-up ends comes with `build_finished`, `training_finished`, `healing_finished` or `research_finished`, like any other. When it ended just before the tap, the reason is `INVALID_TARGET` and nothing is spent.
 
 Every item that is used is spent, also when a store is full or fewer speed-ups would have done. `find_item()` says what one of them does, so a game can warn the player first:
 
@@ -250,6 +250,7 @@ What a role is called and how it reads to a player is the game's own, by its id.
 ```gdscript
 Client.build_finished.connect(func(build: FourXBuild) -> void: play_sparkles(build.building_id))
 Client.training_finished.connect(_on_training_finished)
+Client.healing_finished.connect(_on_healing_finished)
 Client.research_finished.connect(_on_research_finished)
 Client.perk_ended.connect(_on_perk_ended)
 Client.base_changed.connect(redraw)
@@ -494,7 +495,7 @@ Client.formations.is_defending(0)
 var garrison := Client.formations.garrison()              # who would defend the base this moment
 ```
 
-- **It follows by itself** when units are trained, sent off or come home, and when formations come and go. Ask again after `changed`, like for everything else.
+- **It follows by itself** when units are trained or healed, sent off or come home, and when formations come and go. Ask again after `changed`, like for everything else.
 - **No unit counts twice,** also when two formations that guard the base name it. One that guards the base can still be sent away. Then it is missing. [The wounded](#the-wounded) aren't at home either.
 - **An empty garrison has two reasons.** Either `is_defending()` is false for all of them, or those that guard the base have nobody at home. An empty formation can guard it, too, and helps nobody. A game may want to warn, with other words for each.
 - **Ticking sends the whole formation,** so the server checks its army again. With a unit that an update took out of the pack, both `true` and `false` are refused with `UNKNOWN_UNIT`. `missing_for_change(0, Client.formations.find(0))` says it before. Save the line-up without that unit first. Tell the player to: `garrison()` has the unit, like on the server, but the server can't work out a fight with it.
@@ -516,10 +517,31 @@ for unit_id in report.losses:                # of a FourXMarchReport
 - **Who is wounded** is decided when the march is home, with the hospital of that moment. So one that is finished while the units walk still helps them. When `returned` comes, `wounded_of()` has them. Only the [report](#reports) says whom this march brought, a moment later.
 - **`losses` has them all,** dead and wounded. So don't add `wounded` to it.
 - **How many** is a percent of each unit's losses, rounded down, so a single one that falls is dead unless that is 100. [What a level gives](#what-a-level-gives) says it as `wounded_percent`. When the hospital gets full, the units come in the order of their ids, and the rest die.
-- **The wounded aren't in `units_of()`.** They can't march until they are healed, and the client can't do that yet.
+- **The wounded aren't in `units_of()`.** They can't march until they are [healed](#healing).
 - **`hospital_capacity()` is the server's number,** with everything in it that buildings, research, the role and the VIP level change. So it can be another one than the levels of the buildings add up to. Right after a `build_finished` it can still be the old one, so ask again at every `base_changed`.
 - **A hospital can shrink,** for example with a role that takes room away. Nobody has to leave then, so there can be more wounded than `hospital_capacity()`. Nobody new gets in until there is room again.
-- **Healing takes up room.** When units are being healed, by something else than this client, `wounded_of()` doesn't count them any more, but they keep their places until they are done. So a hospital can be full with fewer wounded than it holds.
+
+### Healing
+
+Healing the wounded usually costs less than training new ones. It is an order like training, for some units of one kind:
+
+```gdscript
+var cost := Client.cost_of_healing("knight", 4)
+Client.missing_for_healing("knight", 4)      # empty when it can start
+await Client.heal("knight", 4)
+
+var healing := Client.healing()              # null while nobody is being healed
+if healing:
+	show_healing(healing.unit_id, healing.count, Client.time_left(healing))
+```
+
+- **One job at a time,** for the whole base and whatever unit it is. Nothing gives a second one, so the next order is refused with `HEAL_BUSY` until it is over.
+- **It costs and takes a share of what training them does,** each rounded up for all of them together. The content pack says how much, and half when it doesn't. So healing four at once can cost less than one after the other. It never costs items.
+- **They keep their places.** `wounded_of()` doesn't count those being healed any more, but they take up room in the hospital until they are well. So it can be full with fewer wounded than it holds. The places taken are `wounded_of()` of every unit, plus the `count` of `healing()` while there is one.
+- **All of them are well at the same moment.** Then `healing_finished` comes, they are in `units_of()` again, and there is room for others.
+- **It needs no hospital,** only the wounded.
+- **Quests and events don't count it,** and no report tells of it, because the base had these units before.
+- **A speed-up ends it sooner,** when `works_on(healing.queue())` of the [item](#use-items) says so.
 
 ## Timed events
 
@@ -786,7 +808,6 @@ Besides:
 - Find an alliance without its id, or invite somebody. Ranks, titles, and changing an alliance's name or tag.
 - Count the troops of allies in the garrison, or tell of an attack on the base.
 - Everything else the engine has: gathering, attacks on other bases, rallies and so on. An order the client doesn't know can't be given through it.
-- Heal the [wounded](#the-wounded), or say who is being healed.
 - Send units to anything but a hostile army, or show the map of another world. A march of another kind, sent with something else than this client, takes up its place in `limit()` but isn't in `all()`. So do units that help an ally.
 - Tell how a fight would go before the units leave, or what a full store has turned away.
 - Tell what a rally gets for beating an army. The content pack has `rallyReward` for that.

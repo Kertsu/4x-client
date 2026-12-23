@@ -52,7 +52,7 @@ The engine gives a new base any free place at the edge of the map, so the map in
 
 A scenario for three or more players has a script with a pack of its own: `pack_folder()` says which, and `tests/content_with_room/` is one with a bigger map. In `tests/content_for_three/`, all three can be in one alliance. Nobody can say who gets which place there, so the recorded answers leave the places out. Don't look at the map in such a scenario. The runner starts the engine again for another pack, on a database of its own.
 
-`tests/content_with_hospital/` is for the scenarios about the wounded. The pack of the others has no hospital, so there everybody who falls dies. The armies stand on the diagonal here too.
+`tests/content_with_hospital/` is for the scenarios about the wounded and healing them. The pack of the others has no hospital, so there everybody who falls dies. The armies stand on the diagonal here too.
 
 When a scenario changes, or the add-on moves on to a newer engine:
 

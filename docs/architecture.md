@@ -10,7 +10,7 @@
 | `connection/`                         | Requests, sending until it is decided, reading again    | `shared`, `time`                             |
 | `base/`                               | What the base is like, and keeping that true            | `shared`, `time`, `connection`               |
 | `order/`                              | What every order costs and requires                     | `base`, `pack`                               |
-| `building/`, `training/`, `research/` | The rules of one order each                             | `base`, `order`, `pack`                      |
+| `building/`, `training/`, `healing/`, `research/` | The rules of one order each                 | `base`, `order`, `pack`                      |
 | `item/`                               | The rules for using an item                             | `shared`, `base`, `order`, `pack`            |
 | `role/`                               | The rules for choosing a role                           | `base`, `order`, `pack`                      |
 | `rename/`                             | The rules for another name                              | `base`, `order`, `pack`                      |
