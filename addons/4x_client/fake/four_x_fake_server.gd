@@ -537,6 +537,8 @@ func _show_to_everybody(request: Request) -> Answer:
 		return null
 	if request.path.begins_with("/map?"):
 		return _map_view.answer(request.path.get_slice("?", 1), _now_ms())
+	if request.path.begins_with("/drops/"):
+		return _drops.answer(request.path.trim_prefix("/drops/").uri_decode())
 	if request.path.begins_with("/alliances/"):
 		return _show_alliance(request.path.trim_prefix("/alliances/").uri_decode())
 	if request.path.begins_with("/bases/") and request.path.ends_with("/profile"):
@@ -612,6 +614,8 @@ func _show_part(player: FakePlayer, steps: PackedStringArray) -> Answer:
 			part = _events.to_view(base, _now_ms())
 		"store":
 			part = _store.to_view(base, _now_ms())
+		"drops":
+			return _give(_drops.counts_to_view(base))
 		_:
 			return _show(FOUND, base)
 
@@ -934,7 +938,7 @@ func _sell(base: FakeBase, offer_id: String) -> Answer:
 
 
 ## With every digit, like the engine. What a store took can be a hair less than a whole number.
-func _give(content: Dictionary, status: int = FOUND) -> Answer:
+func _give(content: Variant, status: int = FOUND) -> Answer:
 	return Answer.of(status, JsonText.of(content, true))
 
 

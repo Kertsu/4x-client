@@ -7,5 +7,7 @@
     { "id": "iron-key", "effect": { "type": "drop", "drop": "chest" } },
     { "id": "copper-key", "effect": { "type": "drop", "drop": "chest" } },
     { "id": "gold-key", "effect": { "type": "drop", "drop": "vault" } },
+    { "id": "pearl", "effect": { "type": "drop", "drop": "ocean" } },
+    { "id": "black-key", "effect": { "type": "drop", "drop": "cellar" } },
     { "id": "crown", "effect": { "type": "resources", "amounts": { "food": 1 } } }
 ]

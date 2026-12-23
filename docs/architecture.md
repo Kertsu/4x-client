@@ -26,6 +26,7 @@
 | `report/`                             | The inbox: what happened to the base, a part            | `shared`, `base`, `part`                     |
 | `profile/`                            | How others see the player, a part                       | `rename`, `order`, `vip`, and all that `map` uses |
 | `alliance/`                           | The rules for founding, joining and leading, and the alliance, a part | `shared`, `time`, `connection`, `pack`, `part`, `order`, `rename`, `profile` |
+| `drop/`                               | The chances of random rewards and their guarantees, a part | `shared`, `connection`, `pack`, `part`    |
 | `account/`                            | The account and deleting it, a part                     | `shared`, `connection`, `part`               |
 | `session/`                            | Signing in, and remembering the player                  | `shared`, `connection`                       |
 | `fake/`                               | The fake server                                         | all of the above but `session` and the parts |
@@ -59,7 +60,9 @@ These choices carry the rest, and each is easy to undo by accident:
 - **A sleep shows when the phone's clock runs ahead of its ticks,** because ticks stop while it sleeps. Long waits are cut into pieces of 5 seconds to notice it. A changed clock looks the same; then the base is read once too often, and that is all.
 - **The number of queues follows the perks.** The server's number is for the moment of its answer. `order/queue_limits.gd` takes off what a perk granted that has ended since, because `base/` doesn't know the pack.
 - **What was opened comes with the base.** The answer to `use_item()` is the base with `opened` beside it, so there is no second read, and a base that is up to date when the result comes. `base_keeper.gd` hands the whole answer on, and `item/four_x_opening.gd` reads the rest. The server keeps it with the key of the order, so a lost answer loses nothing.
-- **The tables of random rewards are the server's.** `pack/` doesn't know that there are any. `fake/fake_drops.gd` reads them itself, from the folder that the fake server gets.
+- **The tables of random rewards are the server's.** `pack/` only knows which one an item rolls on. `fake/fake_drops.gd` reads them itself, from the folder that the fake server gets.
+- **The counts towards a guarantee are read after an opening.** Its answer doesn't have them, and many rolls at once don't say in which order they came. So `use_item()` waits for `drop/guarantees.gd` before it gives its result, but only once a game has asked for a count. A game asks for one only when a table has a guarantee.
+- **That a table hides its chances is an answer.** `to_refused_state` of `part/kept_answer.gd` makes a state of such a refusal, so that it holds as long as any other. After every other refusal the part keeps what it knows and tries again.
 - **What an item unlocks is known without a read.** The item names it, and it is for good. `profile/wardrobe.gd` adds it to what the server said before. So `use_item()` gives its result with it, and other orders on the base don't make the profile old.
 - **A change of the profile makes the whole map old.** The map shows the player's own name too. Its pieces hold for 10 seconds, which is long for somebody who has just changed it. Only what is on the screen is read again.
 - **A new name or picture makes the alliance old,** and every order about one, such as founding it or sending somebody away, makes the map old. Each shows something that the other order changes.
@@ -144,7 +147,7 @@ What isn't about the base itself becomes a part. Reading, joining reads, being o
 3. A property of the client for it, made in `_init` with `_new_part_keeper()`.
 4. The folder in the table above and in `tests/architecture/dependency_rules.gd`, the same rules in the fake server, and a scenario recorded on the real engine. `tests/scenarios/transcript.gd` has to know what the client takes from the answers. Until it does, the whole answers are compared.
 
-Most answers are under the base. One that isn't gives its whole address, starting with a `/`, and so does an order. A part whose answers come and go gives one up with `let_go()`, and `stopped` on its keeper says when the player has left. If it has so many that they can't all be read at once, it decides itself: `is_due()` says whether one may be old, and `read_again()` reads it.
+Most answers are under the base. One that isn't gives its whole address, starting with a `/`, and so does an order. A part whose answers come and go gives one up with `let_go()`, and `stopped` on its keeper says when the player has left. If it has so many that they can't all be read at once, it decides itself: `is_due()` says whether one may be old, and `read_again()` reads it. An answer that is a list and no object is in `Answer.LIST`.
 
 A part whose answers go together with the base, such as the store, whose prices are paid from it, gets the base of this moment from `find_base()` and the time from `now_ms()`.
 

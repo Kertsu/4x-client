@@ -130,6 +130,13 @@ func seconds_until(moment_ms: int) -> float:
 	return maxi(0, moment_ms - _base.now_ms()) / MS_PER_SECOND if _base else 0.0
 
 
+## Reads one of its answers again and waits for that, after something that changes it and is no
+## order of this part. If the connection fails right then, it waits half a minute and no longer.
+func renew(answer: KeptAnswer) -> void:
+	answer.read_again()
+	await _wait_until_read([answer.reader])
+
+
 ## Reads something once that isn't kept, for somebody who waits for it. `address` is a whole one, so
 ## it starts with a `/`.
 func look_up(address: String) -> Answer:

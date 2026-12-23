@@ -32,6 +32,11 @@ var reader: Reader
 ## Whether orders change it. Then it is read again before one of them gives its result.
 var follows_orders := true
 
+## For an answer that the server can refuse for good. It makes a state of a refusal that says how it
+## is, and null of one after which it is read again, like after every refusal without this:
+## `func(code: String, at_ms: int) -> PartState`.
+var to_refused_state: Callable
+
 var _courier: Courier
 var _clock: Clock
 var _path: String
@@ -166,9 +171,11 @@ func _take(answer: Answer) -> void:
 
 	var problems: Array[String] = []
 	var newer: PartState
+	var at_ms := _base.now_ms() - (_clock.ticks_ms() - answer.sent_ticks_ms)
 	if answer.is_ok():
-		var at_ms := _base.now_ms() - (_clock.ticks_ms() - answer.sent_ticks_ms)
 		newer = _to_state.call(JsonRecord.of(answer.body, "", problems), at_ms)
+	elif to_refused_state.is_valid():
+		newer = to_refused_state.call(answer.code(), at_ms)
 	if not problems.is_empty():
 		push_error("4x-client can't read %s: %s" % [_path, problems[0]])
 	if not newer or not problems.is_empty():

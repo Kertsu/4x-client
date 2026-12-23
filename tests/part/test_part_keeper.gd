@@ -586,6 +586,51 @@ func test_says_how_long_until_a_moment_on_the_server() -> void:
 	assert_eq(keeper.seconds_until(moment_ms), 0.0)
 
 
+func test_a_refusal_can_say_how_it_is() -> void:
+	var kept := keeper.keep("one", _count)
+	kept.to_refused_state = _count_of_refusal
+	keeper.start(base)
+	_ask([kept])
+	connection.answer(404, {"error": "NONE"})
+	assert_eq(_count_of(kept), -1)
+	assert_eq(changes, 1)
+	clock.advance(9)
+	_ask([kept])
+	assert_eq(_sent().size(), 1, "it holds as long as the state says")
+
+	clock.advance(1)
+	_ask([kept])
+	connection.answer(404, {"error": "OTHER"})
+	assert_eq(_count_of(kept), -1, "this one says nothing")
+	clock.advance(60)
+	_ask([kept])
+	connection.answer(200, {"count": 4})
+	assert_eq(_count_of(kept), 4)
+
+
+func test_waits_for_an_answer_that_is_renewed() -> void:
+	var one := keeper.keep("one", _count)
+	var other := keeper.keep("other", _count)
+	keeper.start(base)
+	_ask([one, other])
+	connection.answer(200, {"count": 1})
+	connection.answer(200, {"count": 1})
+
+	var done: Array[bool] = [false]
+	_renew(one, done)
+	assert_false(done[0])
+	connection.answer(200, {"count": 2})
+	assert_true(done[0])
+	assert_eq(_count_of(one), 2)
+	assert_eq(_sent(), ["one", "other", "one"])
+
+	_renew(one, done)
+	clock.advance(29)
+	assert_false(done[0])
+	clock.advance(2)
+	assert_true(done[0])
+
+
 func _count(answer: JsonRecord, at_ms: int) -> Count:
 	var count := Count.new()
 	count.count = answer.whole_number("count")
@@ -597,6 +642,28 @@ func _count_for_a_while(answer: JsonRecord, at_ms: int) -> Count:
 	var count := _count(answer, at_ms)
 	count.old_from_ms = at_ms + LIFE_MS
 	return count
+
+
+func _count_of_refusal(code: String, at_ms: int) -> Count:
+	if code != "NONE":
+		return null
+
+	var count := Count.new()
+	count.count = -1
+	count.old_from_ms = at_ms + LIFE_MS
+	return count
+
+
+## `done` has whether it is over.
+func _renew(kept: KeptAnswer, done: Array[bool]) -> void:
+	done[0] = false
+	@warning_ignore("missing_await")
+	_wait_for(kept, done)
+
+
+func _wait_for(kept: KeptAnswer, done: Array[bool]) -> void:
+	await keeper.renew(kept)
+	done[0] = true
 
 
 func _ask(kept: Array) -> void:

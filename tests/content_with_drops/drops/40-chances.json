@@ -1,0 +1,27 @@
+[
+    {
+        "id": "ocean",
+        "entries": [
+            { "id": "whale", "weight": 140737488, "reward": { "resources": { "gems": 900719925474 } } },
+            { "id": "herring", "weight": 93824992000000, "reward": { "resources": { "food": 1 } } },
+            { "id": "sardine", "weight": 187649843262512, "reward": {} }
+        ]
+    },
+    {
+        "id": "cellar",
+        "showOdds": false,
+        "entries": [
+            { "id": "dust", "weight": 9, "reward": {} },
+            { "id": "wine", "weight": 1, "reward": { "resources": { "gems": 5 } } }
+        ],
+        "guarantee": { "within": 5, "entries": ["wine"] }
+    },
+    {
+        "id": "attic",
+        "entries": [
+            { "id": "dust", "weight": 9, "reward": {} },
+            { "id": "lamp", "weight": 1, "reward": {} }
+        ],
+        "guarantee": { "within": 6, "entries": ["lamp"], "count": "shared" }
+    }
+]

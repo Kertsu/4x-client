@@ -14,9 +14,13 @@ const BUSY := 503
 const TOO_MANY_REQUESTS := 429
 const FIRST_SERVER_ERROR := 500
 
+## Where `body` has an answer that is a list and no object.
+const LIST := "list"
+
 ## The HTTP status, or `NO_STATUS`.
 var status := NO_STATUS
-## The answer's JSON object. Empty for anything else, such as a page of a proxy.
+## The answer's JSON object. A list is in it as `LIST`. Empty for anything else, such as a page of a
+## proxy.
 var body: Dictionary = {}
 ## How long the server asks to wait before sending again, or 0.
 var retry_after_seconds := 0.0
@@ -32,7 +36,7 @@ static func none() -> Answer:
 
 static func of(http_status: int, text: String, retry_after: String = "") -> Answer:
 	var json := JSON.new()
-	var is_json := json.parse(text) == OK and json.data is Dictionary
+	var is_json := json.parse(text) == OK and (json.data is Dictionary or json.data is Array)
 
 	var answer := Answer.new()
 	# The engine answers in JSON, or says that there is nothing to say. Anything else comes from
@@ -41,7 +45,7 @@ static func of(http_status: int, text: String, retry_after: String = "") -> Answ
 		answer.status = http_status
 		answer.retry_after_seconds = retry_after.to_float()
 	if is_json:
-		answer.body = json.data
+		answer.body = json.data if json.data is Dictionary else {LIST: json.data}
 	return answer
 
 

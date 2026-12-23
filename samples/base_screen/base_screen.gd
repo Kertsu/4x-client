@@ -100,6 +100,7 @@ func _play_on(connection: FourXConnection) -> void:
 	_client.events.changed.connect(_redraw)
 	_client.reports.changed.connect(_redraw)
 	_client.reports.arrived.connect(_on_report_arrived)
+	_client.drops.changed.connect(_redraw)
 	_client.account.changed.connect(_redraw)
 	_client.connection_lost.connect(_tell.bind("The connection is gone."))
 	_client.connection_restored.connect(_tell.bind("The connection is back."))
