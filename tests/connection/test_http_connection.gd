@@ -42,6 +42,21 @@ func test_sends_a_change_the_way_the_engine_wants_it() -> void:
 	assert_string_ends_with(server.received[0], '\r\n\r\n{"name":"Žoë\\u000b漢"}')
 
 
+## The answer has no body at all, and still decides.
+func test_takes_something_back_and_hears_that_it_is_done() -> void:
+	server.set_answer("204 No Content", "")
+	var request := Request.action("/accounts/me/deletion", null, "", Request.DELETE)
+	assert_true(request.is_action())
+	var answer := await connection.send(request)
+
+	assert_string_starts_with(server.received[0], "DELETE /accounts/me/deletion HTTP/1.1\r\n")
+	assert_false(server.received[0].contains("Idempotency-Key"))
+	assert_false(server.received[0].contains("Content-Type"))
+	assert_eq(answer.status, 204)
+	assert_true(answer.is_ok())
+	assert_true(answer.is_final())
+
+
 func test_sends_a_read_without_key_or_body() -> void:
 	server.set_answer("200 OK", "{}")
 	await connection.send(Request.read("/bases/b"))

@@ -90,8 +90,22 @@ static func end_of_session(reason: String) -> String:
 			return "You went on playing on another phone. Try again to play here."
 		"ACCOUNT_BANNED":
 			return "You can't play here any more."
+		"deletion":
+			return "Your account will be deleted in some days. Sign in before that to keep it."
+		FourXResult.ACCOUNT_DELETED:
+			return "Your account was deleted."
 		_:
 			return "You were signed out: %s" % reason
+
+
+static func account(content: FourXAccount) -> String:
+	if not content.is_known():
+		return "Asking the server…"
+	if not content.is_to_be_deleted():
+		return "Your id: %s" % content.id()
+
+	var left := time(content.time_until_deletion())
+	return "Your id: %s. Your account will be deleted in %s" % [content.id(), left]
 
 
 static func cost(price: FourXCost) -> String:

@@ -21,7 +21,7 @@ The tests use [GUT](https://github.com/bitwes/Gut). `scripts/test.sh` gets it th
 
 ## The samples
 
-There are three: the base screen, a map to drag around, and two players who can change their profile and found an alliance. All start on the fake server. The buttons at the top put that in the states a player can run into. In the first two, choose "Real engine" to play on the one from `scripts/run_engine.sh`. That one starts empty every time, so a player from before is refused with `NOT_FOUND`, and "New player" starts again.
+There are three: the base screen, a map to drag around, and two players who can change their profile and found an alliance. All start on the fake server. The buttons at the top put that in the states a player can run into. In the first two, choose "Real engine" to play on the one from `scripts/run_engine.sh`. That one starts empty every time, so a player from before is refused with `ACCOUNT_DELETED`, and "New player" starts again.
 
 The map has a content pack of its own, so its engine is `scripts/run_engine.sh ../pinned-engine samples/map_screen/pack`. Press "New player" a few times to see others on it: those from before still stand there. Tap an army to send guards against it.
 
@@ -42,7 +42,7 @@ The scenarios in `tests/scenarios/` play what a game can do, from the first star
 
 Every subject has a script and everything the engine answered in it, such as `test_items.gd` and `answers/items.json`. The fake has to answer the same, down to the last number, so a difference also shows without an engine to ask. A new subject starts with a script that extends `scenario_test.gd`, and gets its answers with the first recording. What a new part of the client needs besides is in [architecture](architecture.md#adding-a-part).
 
-Every scenario has a world to itself, so nobody in it meets the players of another one. The runner opens it on the engine before the first request, and the fake server is a new one each time. Timed events are the same in every world, so the runner deletes them all before it opens one. Let no two events of a scenario begin at the same moment, and no two marches of a player leave at the same one: the engine sorts those by ids that are random.
+Every scenario has a world to itself, so nobody in it meets the players of another one. The runner opens it on the engine before the first request, and the fake server is a new one each time. Timed events are the same in every world, so the runner deletes them all before it opens one. Nothing on the engine happens by itself either: a scenario calls `run_maintenance()` when the day of a deletion has come. Let no two events of a scenario begin at the same moment, and no two marches of a player leave at the same one: the engine sorts those by ids that are random.
 
 `join()` brings a second player. The recorded answers have everything of the first player and then everything of the second, because two servers can answer two players in a different order. So a scenario in which one player waits for what the other did has to await that first.
 

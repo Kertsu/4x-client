@@ -25,6 +25,7 @@
 | `report/`                             | The inbox: what happened to the base, a part            | `shared`, `base`, `part`                     |
 | `profile/`                            | How others see the player, a part                       | `rename`, `order`, `vip`, and all that `map` uses |
 | `alliance/`                           | The rules for founding, and the alliance, a part        | `shared`, `connection`, `pack`, `part`, `order`, `rename` |
+| `account/`                            | The account and deleting it, a part                     | `shared`, `connection`, `part`               |
 | `session/`                            | Signing in, and remembering the player                  | `shared`, `connection`                       |
 | `fake/`                               | The fake server                                         | all of the above but `session` and the parts |
 | `four_x_client.gd`                    | What a game can ask, do and listen to                   | all of the above but `fake`                  |
@@ -49,6 +50,8 @@ These choices carry the rest, and each is easy to undo by accident:
 - **An order keeps its key** for as long as it is sent. The engine runs a key once, so sending again is always safe.
 - **A token that runs out is the courier's business.** It works for some minutes. The courier then gets the next one in the same line and sends the request again, so nobody else notices. Only one refresh can be on its way like this, which matters: the engine takes a refresh token that is used twice for a stolen one.
 - **The new refresh token is stored before anything else is sent,** and the secret before the server hears of it. So the player comes back to the same base, whenever the game is closed.
+- **A secret whose account is deleted starts a new one.** The engine does that without a word, in the middle of a game too. So the phone keeps the id of its account, and `guest_access.gd` doesn't go on with another one. Else an order would run for the wrong player, and the old base would be replaced.
+- **Asking for the deletion ends the session it is sent with.** So a refusal with the reason `deletion` is a success for `account/deletion.gd`. What else is on its way ends with that refusal, and not with the answer to the deletion.
 - **A sleep shows when the phone's clock runs ahead of its ticks,** because ticks stop while it sleeps. Long waits are cut into pieces of 5 seconds to notice it. A changed clock looks the same; then the base is read once too often, and that is all.
 - **The number of queues follows the perks.** The server's number is for the moment of its answer. `order/queue_limits.gd` takes off what a perk granted that has ended since, because `base/` doesn't know the pack.
 - **What an item unlocks is known without a read.** The item names it, and it is for good. `profile/wardrobe.gd` adds it to what the server said before. So `use_item()` gives its result with it, and other orders on the base don't make the profile old.
@@ -124,12 +127,12 @@ What isn't about the base itself becomes a part. Reading, joining reads, being o
     	return known if known else DailyRewardStatus.new()
     ```
 
-    `_keeper.claim()` is for an order that gives a reward, and `_keeper.give_order()` for any other. With `Request.PATCH`, that one changes what is there instead of doing something new. A part can keep several answers, each with an age of its own.
+    `_keeper.claim()` is for an order that gives a reward, and `_keeper.give_order()` for any other. With `Request.PATCH`, that one changes what is there instead of doing something new, and with `Request.DELETE` it takes something back. A part can keep several answers, each with an age of its own.
 
 3. A property of the client for it, made in `_init` with `_new_part_keeper()`.
 4. The folder in the table above and in `tests/architecture/dependency_rules.gd`, the same rules in the fake server, and a scenario recorded on the real engine. `tests/scenarios/transcript.gd` has to know what the client takes from the answers. Until it does, the whole answers are compared.
 
-Most answers are under the base. One that isn't gives its whole address, starting with a `/`. A part whose answers come and go gives one up with `let_go()`, and `stopped` on its keeper says when the player has left. If it has so many that they can't all be read at once, it decides itself: `is_due()` says whether one may be old, and `read_again()` reads it.
+Most answers are under the base. One that isn't gives its whole address, starting with a `/`, and so does an order. A part whose answers come and go gives one up with `let_go()`, and `stopped` on its keeper says when the player has left. If it has so many that they can't all be read at once, it decides itself: `is_due()` says whether one may be old, and `read_again()` reads it.
 
 A part whose answers go together with the base, such as the store, whose prices are paid from it, gets the base of this moment from `find_base()` and the time from `now_ms()`.
 

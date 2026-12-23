@@ -67,6 +67,12 @@ func has(base_id: String) -> bool:
 	return base_id in _profiles
 
 
+## Takes the name and the motto away that a player gave themselves.
+func reset(base_id: String) -> void:
+	_profiles[base_id].name = _first_name_of(base_id)
+	_profiles[base_id].motto = ""
+
+
 ## Puts anything on. What the pack has of it is unlocked from then on.
 func dress(
 	base_id: String, avatar: String, frame: String, motto: String, alliance_tag: String

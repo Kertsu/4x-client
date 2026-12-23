@@ -22,14 +22,30 @@ func after_each() -> void:
 func test_finds_what_was_saved_after_a_restart() -> void:
 	var session := Session.new()
 	session.refresh_token = "refresh-1"
+	session.account_id = "account-1"
 	session.base_id = "base-1"
 	sessions.save_session(ADDRESS, session)
 
 	var found := SessionFiles.new(FOLDER).find_session(ADDRESS)
 	assert_eq(found.guest_secret, session.guest_secret)
 	assert_eq(found.refresh_token, "refresh-1")
+	assert_eq(found.account_id, "account-1")
 	assert_eq(found.base_id, "base-1")
 	assert_eq(found.founding_key, session.founding_key)
+
+
+## It is empty until the server has said it, and wasn't there in the first files.
+func test_reads_a_file_without_an_account() -> void:
+	sessions.save_session(ADDRESS, _session_with("secret"))
+	var path := FOLDER.path_join(DirAccess.get_files_at(FOLDER)[0])
+	var content: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	content.erase("accountId")
+	var older := FileAccess.open(path, FileAccess.WRITE)
+	older.store_string(JSON.stringify(content))
+	older.close()
+
+	assert_eq(sessions.find_session(ADDRESS).refresh_token, "secret")
+	assert_eq(sessions.find_session(ADDRESS).account_id, "")
 
 
 func test_keeps_one_for_every_server() -> void:

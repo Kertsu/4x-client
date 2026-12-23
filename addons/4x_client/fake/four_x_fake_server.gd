@@ -89,7 +89,8 @@ var _spawns: FakeSpawns
 var _sessions := FakeSessions.new()
 ## Everybody who has signed in, by their secret.
 var _players: Dictionary[String, FakePlayer] = {}
-## Whom the calls act on: the one who signed in last, or before that the one who will be the first.
+## Whom the calls act on: the one who signed in last, or the next new one, when nobody has or when
+## the account of the last one was deleted.
 var _last_player: FakePlayer
 
 var _is_next_answer_lost := false
@@ -403,9 +404,11 @@ func empty_node(node_id: String, seconds: float) -> void:
 	doorbell_rang.emit()
 
 
-## Moves the server's time on, as if the phone had been asleep for that long.
+## Moves the server's time on, as if the phone had been asleep for that long. After 15 days, an
+## account that was waiting to be deleted is gone.
 func skip(seconds: float) -> void:
 	_ahead_of_ticks_ms += int(seconds * MS_PER_SECOND)
+	_delete_due_accounts()
 	doorbell_rang.emit()
 
 
@@ -447,6 +450,7 @@ func _change(change: Callable) -> void:
 
 
 func _handle(request: Request) -> Answer:
+	_delete_due_accounts()
 	if request.path == "/auth/sign-in":
 		return _sign_in(request)
 	if request.path == "/auth/refresh":
@@ -468,6 +472,9 @@ func _handle_player(player: FakePlayer, request: Request) -> Answer:
 		return _found_base(player, request)
 	if request.path == "/accounts/me/bases":
 		return _list_bases(player)
+	if request.path in ["/accounts/me", "/accounts/me/deletion"]:
+		var refusal := _refuse_on_request(player) if request.is_action() else null
+		return refusal if refusal else _sessions.answer_about_account(player, request, _now_ms())
 	if (
 		steps.size() < 2
 		or steps[0] != "bases"
@@ -516,13 +523,31 @@ func _show_part(player: FakePlayer, steps: PackedStringArray) -> Answer:
 	return _give(part)
 
 
+## The engine does this in its maintenance. Here it is done when somebody asks for something. The
+## base stays on the map, and nobody plays it any more.
+func _delete_due_accounts() -> void:
+	for guest_secret: String in _players.keys():
+		var player := _players[guest_secret]
+		if not _sessions.is_deletion_due(player, _now_ms()):
+			continue
+
+		if player.is_founded:
+			if _alliances.find_of(player.base.id):
+				_alliances.leave(player.base.id, _now_ms())
+			_profiles.reset(player.base.id)
+		_sessions.forget(player)
+		_players.erase(guest_secret)
+		if player == _last_player:
+			_last_player = FakePlayer.new(_pack, _events)
+
+
 ## The first player gets what was prepared before anybody signed in.
 func _sign_in(request: Request) -> Answer:
 	var guest_secret: String = request.body.credential
 	var is_new := guest_secret not in _players
 	if is_new:
-		var is_first := _players.is_empty()
-		_players[guest_secret] = _last_player if is_first else FakePlayer.new(_pack, _events)
+		var is_prepared := _last_player not in _players.values()
+		_players[guest_secret] = _last_player if is_prepared else FakePlayer.new(_pack, _events)
 
 	_last_player = _players[guest_secret]
 	return _sessions.sign_in(_last_player, is_new, _now_ms())
@@ -560,14 +585,12 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 		return _give(player.results[request.key], CREATED if is_founding else FOUND)
 	if request.key in player.done_keys:
 		return _show_base(done, player.base)
-	if player.next_refusal:
-		var code := player.next_refusal
-		player.next_refusal = ""
-		return _refuse(CONFLICT, code, "refused on request")
+	var refusal := _refuse_on_request(player)
+	if refusal:
+		return refusal
 
 	var settled := player.base.settled_to(_now_ms())
 	var body: Dictionary = request.body if request.body else {}
-	var refusal: Answer
 	match order:
 		"builds":
 			var building_id: String = body.buildingId
@@ -621,6 +644,16 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 		return _give(player.results[request.key], CREATED if is_founding else FOUND)
 	# Like the engine, it shows a job that takes no time as one that ends right now.
 	return _show(done, settled)
+
+
+## Null unless `refuse_next_order` was called.
+func _refuse_on_request(player: FakePlayer) -> Answer:
+	if not player.next_refusal:
+		return null
+
+	var code := player.next_refusal
+	player.next_refusal = ""
+	return _refuse(CONFLICT, code, "refused on request")
 
 
 ## Null when it has started.

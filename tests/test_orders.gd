@@ -1,6 +1,8 @@
 extends "support/client_test.gd"
 ## Orders: resending, waiting, refusals, and which answer counts.
 
+const ForgetfulServer := preload("res://tests/support/forgetful_server.gd")
+
 var results: Array[FourXResult]
 
 
@@ -191,8 +193,7 @@ func test_the_client_can_be_freed_with_the_result_in_hand() -> void:
 
 
 func test_a_base_the_server_has_forgotten_refuses_orders() -> void:
-	server = FourXFakeServer.new(FourXPackFolder.new(PACK_FOLDER), clock)
-	line.switch_to(server)
+	line.switch_to(ForgetfulServer.new(server))
 	var result := await client.upgrade("barracks")
 
 	assert_eq(result.reason, "NOT_FOUND")

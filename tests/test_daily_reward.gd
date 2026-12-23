@@ -1,6 +1,7 @@
 extends "support/client_test.gd"
 ## The daily reward, as the first part beside the base: asking, claiming and listening.
 
+const ForgetfulServer := preload("res://tests/support/forgetful_server.gd")
 const PackInMemory := preload("res://tests/support/pack_in_memory.gd")
 
 const SECONDS_PER_HOUR := 3600
@@ -65,8 +66,7 @@ func test_reads_wait_for_the_connection_without_piling_up() -> void:
 
 
 func test_a_refused_read_is_tried_again_later_and_later() -> void:
-	server = FourXFakeServer.new(FourXPackFolder.new(PACK_FOLDER), clock)
-	line.switch_to(server)
+	line.switch_to(ForgetfulServer.new(server))
 	_show_for(0.5)
 	line.sent.clear()
 	_show_for(16)

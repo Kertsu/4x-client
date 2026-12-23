@@ -8,6 +8,7 @@ const METHODS: Dictionary[String, HTTPClient.Method] = {
 	Request.GET: HTTPClient.METHOD_GET,
 	Request.POST: HTTPClient.METHOD_POST,
 	Request.PATCH: HTTPClient.METHOD_PATCH,
+	Request.DELETE: HTTPClient.METHOD_DELETE,
 }
 
 const LOCALHOST := "localhost"

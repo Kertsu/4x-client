@@ -45,6 +45,12 @@ func open_world() -> void:
 	await _control_with("/world", null)
 
 
+## A server runs it every few minutes when it is set to.
+func run_maintenance() -> void:
+	await _set_state()
+	await _control_with("/maintenance", null)
+
+
 ## Lets an event of the pack run from `begins_in` seconds on, until `ends_in` or for as long as the
 ## pack says.
 func add_event(template_id: String, begins_in: float, ends_in: float) -> void:

@@ -4,6 +4,7 @@ extends Control
 ## It uses only the add-on's public classes, so a game could start from a copy. The panel at the top
 ## isn't part of the screen. It is there to try the screen on different servers.
 
+const AccountRow := preload("account_row.gd")
 const BuildingRow := preload("building_row.gd")
 const DailyRewardRow := preload("daily_reward_row.gd")
 const ItemRow := preload("item_row.gd")
@@ -31,7 +32,10 @@ var _vip_row: VipRow
 var _daily_reward_row: DailyRewardRow
 var _quest_list: QuestList
 var _store_list: StoreList
+var _account_row: AccountRow
 var _news: PackedStringArray = []
+## Whether the player has to leave their old base behind to go on.
+var _is_account_gone := false
 
 @onready var _server_panel: ServerPanel = %ServerPanel
 @onready var _status: Label = %Status
@@ -51,6 +55,7 @@ var _news: PackedStringArray = []
 @onready var _units: Container = %Units
 @onready var _research: Container = %Research
 @onready var _reports: Label = %Reports
+@onready var _account: Container = %Account
 
 
 func _ready() -> void:
@@ -60,7 +65,7 @@ func _ready() -> void:
 	redraw.timeout.connect(_redraw)
 	add_child(redraw)
 
-	_try_again.pressed.connect(_sign_in)
+	_try_again.pressed.connect(_on_try_again_pressed)
 	_server_panel.server_chosen.connect(_play_on)
 	_server_panel.new_player_pressed.connect(_play_as_new_player)
 	_server_panel.choose_fake_server()
@@ -85,6 +90,7 @@ func _play_on(connection: FourXConnection) -> void:
 	_client.store.changed.connect(_redraw)
 	_client.events.changed.connect(_redraw)
 	_client.reports.changed.connect(_redraw)
+	_client.account.changed.connect(_redraw)
 	_client.connection_lost.connect(_tell.bind("The connection is gone."))
 	_client.connection_restored.connect(_tell.bind("The connection is back."))
 	_client.session_ended.connect(_on_session_ended)
@@ -110,7 +116,7 @@ func _sign_in() -> void:
 	if client != _client:
 		return
 	if not result.ok:
-		_offer_to_sign_in("Can't sign in: %s" % result.reason)
+		_offer_to_go_on(result.reason, "Can't sign in: %s" % result.reason)
 		return
 
 	_clear_rows()
@@ -122,12 +128,28 @@ func _sign_in() -> void:
 ## forever.
 func _on_session_ended(reason: String) -> void:
 	_clear_rows()
-	_offer_to_sign_in(Wording.end_of_session(reason))
+	_offer_to_go_on(reason, Wording.end_of_session(reason))
 
 
-func _offer_to_sign_in(why: String) -> void:
-	_status.text = why
+func _on_account_deleted() -> void:
+	_clear_rows()
+	_offer_to_go_on("deletion", Wording.end_of_session("deletion"))
+
+
+## Nobody gets a new base in the place of the old one without knowing.
+func _offer_to_go_on(reason: String, why: String) -> void:
+	_is_account_gone = reason == FourXResult.ACCOUNT_DELETED
+	_status.text = Wording.end_of_session(reason) if _is_account_gone else why
+	_try_again.text = "Start over" if _is_account_gone else "Try again"
 	_try_again.show()
+
+
+func _on_try_again_pressed() -> void:
+	if _is_account_gone:
+		_client.sign_out()
+
+	@warning_ignore("missing_await")
+	_sign_in()
 
 
 func _on_build_finished(build: FourXBuild) -> void:
@@ -172,6 +194,11 @@ func _add_rows() -> void:
 	_store_list.told.connect(_tell)
 	_store.add_child(_store_list)
 
+	_account_row = AccountRow.new(_client)
+	_account_row.told.connect(_tell)
+	_account_row.deleted.connect(_on_account_deleted)
+	_account.add_child(_account_row)
+
 	for role_id: String in _client.role_ids():
 		_add_row(RoleRow.new(_client, role_id), _role)
 	for item_id: String in _client.item_ids():
@@ -204,12 +231,14 @@ func _clear_rows() -> void:
 		_daily_reward_row.queue_free()
 		_quest_list.queue_free()
 		_store_list.queue_free()
+		_account_row.queue_free()
 	_resource_labels.clear()
 	_rows.clear()
 	_vip_row = null
 	_daily_reward_row = null
 	_quest_list = null
 	_store_list = null
+	_account_row = null
 
 
 func _redraw() -> void:
@@ -227,6 +256,7 @@ func _redraw() -> void:
 		_daily_reward_row.redraw()
 		_quest_list.redraw()
 		_store_list.redraw()
+		_account_row.redraw()
 	for row: OrderRow in _rows:
 		row.redraw()
 

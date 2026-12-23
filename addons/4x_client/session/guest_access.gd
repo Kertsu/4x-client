@@ -67,6 +67,14 @@ func _take_tokens(answer: Answer) -> Answer:
 		problems.append("a token is empty")
 		return Answer.unreadable(problems[0])
 
+	# Only the answer to the secret has it. Once an account is deleted, its secret starts a new one,
+	# also when the answer that said so got lost.
+	var account_id := tokens.text("accountId", "")
+	if account_id and _session.account_id and account_id != _session.account_id:
+		return Answer.refusal(FourXResult.ACCOUNT_DELETED)
+	if account_id:
+		_session.account_id = account_id
+
 	# Saved before anything else, because the one before it works no more.
 	_session.refresh_token = refresh_token
 	_sessions.save_session(_address, _session)

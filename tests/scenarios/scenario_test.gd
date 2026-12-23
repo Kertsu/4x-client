@@ -107,6 +107,12 @@ func add_event(template_id: String, begins_in: float, ends_in: float = INF) -> v
 		_fake.add_event(template_id, begins_in, ends_in)
 
 
+## The engine deletes the accounts whose day has come. The fake server does so by itself.
+func run_maintenance() -> void:
+	if _engine:
+		await _engine.run_maintenance()
+
+
 ## Lets `joining` into the alliance that `leader` leads. The client can't ask for that yet, so on
 ## the engine this sends what it needs past the transcripts.
 func let_into_alliance(joining: OtherPlayer, leader: FourXClient, leader_line: Line) -> void:

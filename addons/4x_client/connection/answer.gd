@@ -6,6 +6,8 @@ const Answer := preload("answer.gd")
 ## The status when nothing came back in time.
 const NO_STATUS := 0
 
+## Done, with nothing to say about it.
+const NO_CONTENT := 204
 const FIRST_REFUSAL := 400
 const UNAUTHORIZED := 401
 const BUSY := 503
@@ -33,9 +35,9 @@ static func of(http_status: int, text: String, retry_after: String = "") -> Answ
 	var is_json := json.parse(text) == OK and json.data is Dictionary
 
 	var answer := Answer.new()
-	# The engine always answers in JSON. Anything else comes from something in between, such as a
-	# hotel's sign-in page, and decides nothing.
-	if http_status >= FIRST_SERVER_ERROR or is_json:
+	# The engine answers in JSON, or says that there is nothing to say. Anything else comes from
+	# something in between, such as a hotel's sign-in page, and decides nothing.
+	if http_status >= FIRST_SERVER_ERROR or http_status == NO_CONTENT or is_json:
 		answer.status = http_status
 		answer.retry_after_seconds = retry_after.to_float()
 	if is_json:
