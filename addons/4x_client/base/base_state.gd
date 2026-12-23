@@ -15,6 +15,9 @@ const ROUNDED_OFF := 1.0
 ## For a base in which nothing is going to change.
 const NEVER_MS := 9_223_372_036_854_775_807
 
+## For marches that may have any number of units.
+const NO_LIMIT := -1
+
 var id: String
 ## When it was like this.
 var as_of_ms: int
@@ -27,6 +30,12 @@ var role: String
 var build_queues: int
 var training_queues: int
 var research_queues: int
+## Marches that may be out at once, and those that are, also of kinds that the client can't send.
+## The engine counts reinforcements among them, for as long as they aren't home again.
+var march_limit: int
+var marches_out: int
+## The most units that one march may have, or `NO_LIMIT`.
+var march_size: int
 
 var _amounts: Dictionary[String, float] = {}
 ## `INF` for a resource without a limit.
@@ -42,6 +51,7 @@ var _builds: Array[FourXBuild] = []
 var _trainings: Array[FourXTraining] = []
 var _researches: Array[FourXResearch] = []
 var _perks: Array[FourXPerk] = []
+var _marches: Array[FourXMarch] = []
 
 
 ## Reads a base view, the engine's answer to everything about a base.
@@ -110,6 +120,16 @@ static func of(view: JsonRecord) -> BaseState:
 			)
 		)
 
+	# Units that help an ally take up the place of a march, too.
+	state.marches_out = view.list("reinforcing", []).size()
+	state.march_limit = view.whole_number("marchLimit")
+	state.march_size = view.whole_number("marchSize", NO_LIMIT)
+	for march: JsonRecord in view.records("marches"):
+		if march.text("phase") != FourXMarch.HOME:
+			state.marches_out += 1
+		if march.has("spawnId") and not march.has("rallyId"):
+			state._marches.append(FourXMarch.of(march))
+
 	return state
 
 
@@ -155,6 +175,21 @@ func find_current(earlier: FourXTimed) -> FourXTimed:
 	for perk: FourXPerk in _perks:
 		if perk.item_id == used.item_id:
 			return perk
+
+	return null
+
+
+## Every march against a hostile army in the answer, oldest first. Those that are home are there for
+## a while.
+func marches() -> Array[FourXMarch]:
+	return _marches
+
+
+## The march with this id, or null when the answer doesn't have it.
+func find_march(march_id: String) -> FourXMarch:
+	for march: FourXMarch in _marches:
+		if march.id == march_id:
+			return march
 
 	return null
 
@@ -265,6 +300,19 @@ func next_end_after(now_ms: int) -> int:
 	for perk: FourXPerk in _perks:
 		if perk.ends_ms > now_ms:
 			next_ms = mini(next_ms, perk.ends_ms)
+
+	return next_ms
+
+
+## The first moment after `now_ms` at which a march arrives or comes home, or `NEVER_MS`. What the
+## answer has already isn't ahead, also when it happened at this very moment.
+func next_move_after(now_ms: int) -> int:
+	var next_ms := NEVER_MS
+	for march: FourXMarch in _marches:
+		if not march.outcome and march.arrives_ms > now_ms:
+			next_ms = mini(next_ms, march.arrives_ms)
+		if march.phase != FourXMarch.HOME and march.returns_ms > now_ms:
+			next_ms = mini(next_ms, march.returns_ms)
 
 	return next_ms
 

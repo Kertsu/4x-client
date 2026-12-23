@@ -25,6 +25,9 @@ const EMPTY := {
 	"research": {},
 	"perks": [],
 	"queueLimits": {"build": 1, "training": 1, "research": 1},
+	"marches": [],
+	"marchLimit": 1,
+	"marchSize": null,
 }
 
 
@@ -75,4 +78,32 @@ static func training(id: String, unit_id: String, count: int, seconds: float) ->
 		"unitId": unit_id,
 		"count": count,
 		"endsAt": IsoTime.from_unix_ms(AS_OF_MS + int(seconds * 1000)),
+	}
+
+
+## Two guards on their way to a spawn, or to somewhere else when that is empty. `outcome` is how it
+## went, as the engine says it, or for a fight who won. What the phase is follows from the rest.
+static func march(
+	id: String, spawn_id: String, arrives: float, returns: float, outcome: String = ""
+) -> Dictionary:
+	var result: Variant = null
+	if outcome in ["attacker", "defender", "draw"]:
+		result = {"outcome": "fought", "winner": outcome, "attackerLosses": {"guard": 1}}
+	elif outcome:
+		result = {"outcome": outcome}
+	var target: Variant = null
+	if spawn_id:
+		target = spawn_id
+	return {
+		"id": id,
+		"spawnId": target,
+		"encounterId": "wolves",
+		"level": 1,
+		"target": {"x": 0, "y": 0},
+		"army": {"guard": 2},
+		"phase": "outbound" if arrives > 0.0 else "returning" if returns > 0.0 else "done",
+		"startedAt": IsoTime.from_unix_ms(AS_OF_MS - 60_000),
+		"arrivesAt": IsoTime.from_unix_ms(AS_OF_MS + int(arrives * 1000)),
+		"returnsAt": IsoTime.from_unix_ms(AS_OF_MS + int(returns * 1000)),
+		"result": result,
 	}

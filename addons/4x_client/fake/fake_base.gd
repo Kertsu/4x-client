@@ -213,6 +213,9 @@ func _to_exact_view() -> Dictionary:
 		"researchQueue": researches.map(_research_to_view),
 		"perks": perks.map(_perk_to_view),
 		"queueLimits": _queue_limits(),
+		"marches": [],
+		"marchLimit": Grants.total(_grants(), Grants.MARCHES),
+		"marchSize": _most_units_in_a_march(),
 	}
 
 
@@ -252,7 +255,8 @@ func _perk_to_view(perk: FourXPerk) -> Dictionary:
 	}
 
 
-func _queue_limits() -> Dictionary:
+## What everything that the base has lets it do more of.
+func _grants() -> Array[Dictionary]:
 	var sources: Array[Dictionary] = [_pack.grants]
 	for level: BuildingLevel in Economy.built(_pack, levels):
 		sources.append(level.grants)
@@ -264,11 +268,26 @@ func _queue_limits() -> Dictionary:
 		if perk.item_id in _pack.items:
 			sources.append(_pack.items[perk.item_id].grants)
 
+	return sources
+
+
+func _queue_limits() -> Dictionary:
+	var sources := _grants()
 	return {
 		"build": Grants.total(sources, Grants.BUILD_QUEUES),
 		"training": Grants.total(sources, Grants.TRAINING_QUEUES),
 		"research": Grants.total(sources, Grants.RESEARCH_QUEUES),
 	}
+
+
+## Null when nothing sets a limit.
+func _most_units_in_a_march() -> Variant:
+	var sources := _grants().filter(
+		func(grants: Dictionary) -> bool: return Grants.MARCH_SIZE in grants
+	)
+	if sources.is_empty():
+		return null
+	return Grants.total(sources, Grants.MARCH_SIZE)
 
 
 ## The current level of every research that has one.
