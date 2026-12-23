@@ -255,7 +255,8 @@ func _sleep(seconds: float) -> void:
 
 func _return_overdue_parcels() -> void:
 	for parcel: Parcel in _parcels.duplicate():
-		if parcel.patience_left_seconds() <= 0.0:
+		# Whoever got the result of the one before can have freed the client.
+		if parcel in _parcels and parcel.patience_left_seconds() <= 0.0:
 			# What a busy server said holds for everything that waits for it, sent or not.
 			if _is_told_to_wait:
 				parcel.answer = _last_answer
