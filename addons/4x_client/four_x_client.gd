@@ -22,7 +22,8 @@ extends Node
 ## connection fails and waits for a busy server, and the order runs only once.
 ##
 ## What isn't about the base itself has a [FourXPart] of its own, such as
-## [member daily_reward], [member quests], [member map], [member store] and [member marches].
+## [member daily_reward], [member quests], [member map], [member store], [member marches],
+## [member events] and [member profile].
 
 ## There is news about the base: from an order, a job that ended, a march that moved, or a read. Ask
 ## again for what the screen shows.
@@ -74,6 +75,7 @@ const SignIn := preload("session/sign_in.gd")
 const SystemClock := preload("time/system_clock.gd")
 const TrainingRules := preload("training/training_rules.gd")
 const UpgradeRules := preload("building/upgrade_rules.gd")
+const Wardrobe := preload("profile/wardrobe.gd")
 
 const MS_PER_SECOND := 1000.0
 
@@ -89,12 +91,16 @@ var store: FourXStore
 var marches: FourXMarches
 ## The timed events: those that come, those that run, and those that are over but still pay.
 var events: FourXEvents
+## How other players see this one: a name, a picture, a frame and a motto.
+var profile: FourXProfile
 
 var _connection: FourXConnection
 var _pack: Pack
 var _sessions: SessionStore
 var _clock: Clock
 var _courier: Courier
+## What the player has unlocked, for the profile and for the items that unlock something.
+var _wardrobe: Wardrobe
 
 ## Null until signed in.
 var _keeper: BaseKeeper
@@ -129,7 +135,13 @@ func _init(
 
 	daily_reward = FourXDailyReward.new(_new_part_keeper(), _pack)
 	quests = FourXQuests.new(_new_part_keeper())
-	map = FourXMap.new(_new_part_keeper(), _pack, _clock)
+	var map_keeper := _new_part_keeper()
+	map = FourXMap.new(map_keeper, _pack, _clock)
+	var profile_keeper := _new_part_keeper()
+	_wardrobe = Wardrobe.new(profile_keeper, _pack)
+	profile = FourXProfile.new(profile_keeper, _pack, _wardrobe)
+	# The map shows the player's own name and picture too.
+	profile_keeper.ordered.connect(map_keeper.outdate)
 	store = FourXStore.new(_new_part_keeper(), _pack)
 	marches = FourXMarches.new(_new_part_keeper(), _pack)
 	events = FourXEvents.new(_new_part_keeper())
@@ -362,13 +374,19 @@ func missing_for_research(research_id: String) -> Array[FourXMissing]:
 
 ## Everything that using [param count] of an item still needs. Empty when it can be used. The first
 ## entry has the reason the server would give. The server takes 1 to 10,000 items at once.
-## Only one perk at a time. [param job] is the running job that a speed-up is for, and no other item
-## needs one.
+## Only one perk at a time, and only one item that unlocks something. [param job] is the running job
+## that a speed-up is for, and no other item needs one.
+##
+## That a player has unlocked something already isn't known until the server has said it. This
+## question makes the client read it, and [signal FourXPart.changed] of [member profile] tells when
+## it has. The same signal comes after an item has unlocked something.
 func missing_for_item(item_id: String, count: int = 1, job: FourXJob = null) -> Array[FourXMissing]:
 	if not is_signed_in():
 		return [FourXMissing.new(FourXResult.NOT_SIGNED_IN)]
 
-	return ItemRules.missing(_pack, _base(), item_id, count, job, _now_ms())
+	var item := find_item(item_id)
+	var is_unlocked := item != null and _wardrobe.has_all_of(item)
+	return ItemRules.missing(_pack, _base(), item_id, count, job, _now_ms(), is_unlocked)
 
 
 ## Everything that stands in the way of choosing a role. Empty when it can be chosen. The first
@@ -437,10 +455,10 @@ func research(research_id: String) -> FourXResult:
 
 
 ## Uses [param count] of an item: opens crates of resources, ends [param job] sooner with
-## speed-ups, or lets a perk work for its time. All of them are spent, also when a store has no room
-## for what they give or fewer would have ended the job. A job that ends by it is told like any
-## other, before this gives its result. A perk ends the one of its group, see
-## [method perk_replaced_by].
+## speed-ups, lets a perk work for its time, or unlocks a picture or a frame of [member profile] for
+## good. All of them are spent, also when a store has no room for what they give or fewer would have
+## ended the job. A job that ends by it is told like any other, before this gives its result. A perk
+## ends the one of its group, see [method perk_replaced_by].
 ##
 ## Refusals, besides those of every order (see [method upgrade]). After
 ## [constant FourXResult.NO_ANSWER] or [code]SERVER_BUSY[/code] the items may be gone. Nothing is
@@ -448,7 +466,8 @@ func research(research_id: String) -> FourXResult:
 ## [br]- [code]BAD_REQUEST[/code]: the server takes 1 to 10,000 items at once.
 ## [br]- [code]UNKNOWN_ITEM[/code]: the server's pack has no such item.
 ## [br]- [constant FourXResult.ITEM_NOT_SUPPORTED]: the add-on can't use this kind of item yet.
-## [br]- [code]INVALID_COUNT[/code]: a perk is used one at a time.
+## [br]- [code]INVALID_COUNT[/code]: a perk, or what unlocks something, is used one at a time.
+## [br]- [code]ALREADY_UNLOCKED[/code]: the player has what it unlocks.
 ## [br]- [code]INSUFFICIENT_ITEMS[/code]: the base has fewer.
 ## [br]- [code]INVALID_TARGET[/code]: a speed-up needs a running job of the kind it is for. This one
 ## may just have ended.
@@ -463,7 +482,12 @@ func use_item(item_id: String, count: int = 1, job: FourXJob = null) -> FourXRes
 		body["target"] = {"queue": job.queue(), "jobId": job.id}
 	var is_perk := item != null and item.effect == FourXItem.PERK
 	var perk := FourXPerk.new(item_id, 0, 0) if is_perk else null
-	return await _give_order("items/%s/use" % item_id.uri_encode(), body, perk)
+	var base_id := _base().id
+	var result := await _give_order("items/%s/use" % item_id.uri_encode(), body, perk)
+	# A game that hears of the change can have signed the player out by now.
+	if item and item.effect == FourXItem.UNLOCK and _base().id == base_id:
+		_wardrobe.note_use(item, result)
+	return result
 
 
 ## Makes a role the player's. It is for good: the server has no way to change it later. So let the

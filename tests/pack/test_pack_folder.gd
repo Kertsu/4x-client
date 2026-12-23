@@ -81,6 +81,10 @@ func test_reads_the_whole_pack_the_engine_reads() -> void:
 			"foreman",
 			"shield",
 			"war-drum",
+			"herald",
+			"plain-picture",
+			"laurel-frame",
+			"name-tag",
 			"medal",
 		]
 	)

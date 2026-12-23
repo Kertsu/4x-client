@@ -1,0 +1,4 @@
+[
+    { "id": "veteran-avatar", "effect": { "type": "unlock", "avatar": "veteran" } },
+    { "id": "laurel-frame", "effect": { "type": "unlock", "frame": "laurel" } }
+]

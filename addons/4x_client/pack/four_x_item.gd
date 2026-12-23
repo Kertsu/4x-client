@@ -9,6 +9,8 @@ const RESOURCES := "resources"
 const SPEED_UP := "speedup"
 ## It works for [member seconds], and gives [member grants] while it does.
 const PERK := "perk"
+## It unlocks [member avatar] or [member frame] for good, see [member FourXClient.profile].
+const UNLOCK := "unlock"
 
 const Grants := preload("grants.gd")
 const JsonRecord := preload("../shared/json_record.gd")
@@ -16,8 +18,9 @@ const JsonRecord := preload("../shared/json_record.gd")
 const ANY_QUEUE := "any"
 
 var id: String
-## [constant RESOURCES], [constant SPEED_UP], [constant PERK], or the engine's word for something
-## this version of the add-on can't do yet, such as [code]drop[/code]. See [method is_supported].
+## [constant RESOURCES], [constant SPEED_UP], [constant PERK], [constant UNLOCK], or the engine's
+## word for something this version of the add-on can't do yet, such as [code]drop[/code]. See
+## [method is_supported].
 var effect: String
 ## What one of them gives, by resource id. The base takes no more than its stores have room for.
 ## Empty for any other effect.
@@ -31,6 +34,10 @@ var grants: Dictionary[String, int] = {}
 ## Only one perk of a group works at a time. A perk without one in the pack has its own id here, and
 ## any other effect has none. [method FourXClient.perk_replaced_by] says what that means right now.
 var group: String
+## The picture or the frame that it unlocks. One of them is empty, and both are for any other
+## effect.
+var avatar: String
+var frame: String
 
 ## The engine's name for the jobs that a speed-up works on, or `ANY_QUEUE`.
 var _queue: String
@@ -49,13 +56,16 @@ func _init(entry: JsonRecord) -> void:
 		seconds = details.whole_number("seconds")
 		grants = Grants.of(details)
 		group = details.text("group", id)
+	elif effect == UNLOCK:
+		avatar = details.text("avatar", "")
+		frame = details.text("frame", "")
 
 
 ## Whether [method FourXClient.use_item] can use it. The base can have other items too. They can be
 ## shown, and orders can cost them. A speed-up only for jobs the client doesn't have yet, such as
 ## healing, counts as supported, but there is no job that it [method works_on].
 func is_supported() -> bool:
-	return effect in [RESOURCES, SPEED_UP, PERK]
+	return effect in [RESOURCES, SPEED_UP, PERK, UNLOCK]
 
 
 ## Whether it is a speed-up for the jobs in [param queue]. A job says which one that is:

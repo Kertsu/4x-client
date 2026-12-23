@@ -2,6 +2,14 @@ class_name FourXHttpConnection
 extends FourXConnection
 ## The way to a real 4x-engine server.
 
+const JsonText := preload("../shared/json_text.gd")
+
+const METHODS: Dictionary[String, HTTPClient.Method] = {
+	Request.GET: HTTPClient.METHOD_GET,
+	Request.POST: HTTPClient.METHOD_POST,
+	Request.PATCH: HTTPClient.METHOD_PATCH,
+}
+
 const LOCALHOST := "localhost"
 const LOCALHOST_IPV4 := "127.0.0.1"
 
@@ -52,8 +60,8 @@ func _start(request: Request) -> HTTPRequest:
 
 	var url := _url + request.path
 	var headers := _headers_of(request)
-	var body := "" if request.body == null else JSON.stringify(request.body)
-	var method := HTTPClient.METHOD_POST if request.is_action() else HTTPClient.METHOD_GET
+	var body := "" if request.body == null else JsonText.of(request.body)
+	var method := METHODS[request.method]
 	http.ready.connect(
 		func() -> void:
 			if http.request(url, headers, method, body) != OK:

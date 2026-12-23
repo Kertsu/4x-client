@@ -35,6 +35,7 @@ Set it up before signing in, or change it while playing, with calls such as `Cli
 | Research about to end                          | `add_research("archery", 5)`                                                  |
 | Other players on the map                       | `add_player("Ada")`, or at a tile: `add_player("Ada", Vector2i(4, 0))`        |
 | What a player shows of themselves              | `set_profile(id, "avatar", "frame", "motto", "TAG")`                          |
+| A name that is taken                           | `add_player("Rex")`                                                           |
 | A beaten army on the map, back in 60 seconds   | `beat_spawn("spawn-1", 60)`                                                   |
 | How a march goes, without waiting for it       | `set_units("guard", 20)`, send it, and `skip(60)`                             |
 | A node that somebody is gathering from         | `set_node("node-1", 200, id)`, with 200 left                                  |
@@ -61,12 +62,21 @@ After `sign_out()` and `sign_in()` a client is a new player, and the calls act o
 
 ## How far it goes
 
-It decides by the engine's rules and answers with the engine's codes, for everything the client can do so far: signing in as a guest, production, storage, upgrades, training, research, roles, the daily reward, quests, the map, marches against hostile armies, the store, timed events, and the items the client can use. [Tests](development.md#the-fake-server-and-the-real-engine) hold its answers to those of the real engine.
+It decides by the engine's rules and answers with the engine's codes, for everything the client can do so far: signing in as a guest, production, storage, upgrades, training, research, roles, the daily reward, quests, the map, marches against hostile armies, the store, timed events, the profile, and the items the client can use. [Tests](development.md#the-fake-server-and-the-real-engine) hold its answers to those of the real engine.
 
-Quests and events count what the client can do: builds, training, research, items, purchases, daily rewards, claims of quests and beaten armies. A step or a rule that counts anything else, such as gathering or a VIP level, stays where it is.
+Quests and events count what the client can do: builds, training, research, items, purchases, new names, daily rewards, claims of quests and beaten armies. A step or a rule that counts anything else, such as gathering or a VIP level, stays where it is.
 
 An event only runs when you say so with `add_event()`. There are no schedules. **It doesn't pay yet:** when the time to claim is over, the engine gives the base every reward that was reached and not claimed, and the fake server gives nothing.
 
 Marches fight by the engine's rules down to the last unit, with what buildings, research, roles and perks add to them. The armies on the map belong to everybody: the marches of all players are settled in the order in which they arrive, whoever looks first. `beat_spawn()` is about the same armies.
 
-It doesn't have what the client can't show or change yet, such as VIP levels and points, wounded units, or troops at the places to gather from: nobody is there unless you say so with the calls above. What buildings, research, roles and perks give is only there for the number of queues, for marches and for fights. A pack that has more still loads. An offer that asks for a VIP level stays locked.
+It doesn't have what the client can't show or change yet, such as VIP levels and points, wounded units, or troops at the places to gather from: nobody is there unless you say so with the calls above. What buildings, research, roles and perks give is only there for the number of queues, for marches, for fights and for the right to rename. A pack that has more still loads. An offer that asks for a VIP level stays locked.
+
+When a VIP level of the pack could give the right to rename, everybody may do it here. `refuse_next_order("RENAME_NOT_ALLOWED")` shows the other case.
+
+The pack's `bannedNamePatterns` are written for JavaScript, and here Godot reads them. Most mean the same in both. These don't:
+
+- `\u0041`, `\u{41}`, `[^]` and `\p{...}` with a `=` or an emoji property in it: Godot may not read the pattern. Then you get an error in the log, and the pattern bans nothing here.
+- `\s` leaves out spaces that aren't in ASCII, such as a no-break space.
+
+For a name that is taken, 55 rare capital letters differ too: Godot knows their small letters, and the engine's database doesn't yet.

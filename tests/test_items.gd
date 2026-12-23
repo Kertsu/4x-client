@@ -30,6 +30,10 @@ func test_shows_every_item_of_the_pack() -> void:
 			"foreman",
 			"shield",
 			"war-drum",
+			"herald",
+			"plain-picture",
+			"laurel-frame",
+			"name-tag",
 			"medal",
 		]
 	)

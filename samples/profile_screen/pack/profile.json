@@ -1,0 +1,8 @@
+{
+    "avatars": [{ "id": "recruit", "default": true }, { "id": "cook", "default": true }, { "id": "veteran" }],
+    "frames": [{ "id": "border", "default": true }, { "id": "laurel" }],
+    "mottoMaxLength": 60,
+    "bannedNamePatterns": ["admin"],
+    "renameCost": { "resources": { "gems": 10 } },
+    "renameCooldownSeconds": 20
+}

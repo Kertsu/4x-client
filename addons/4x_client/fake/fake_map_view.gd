@@ -4,8 +4,10 @@ extends RefCounted
 
 const Answer := preload("../connection/answer.gd")
 const FakeMap := preload("fake_map.gd")
+const FakeProfiles := preload("fake_profiles.gd")
 const FakeSpawns := preload("fake_spawns.gd")
 const IsoTime := preload("../shared/iso_time.gd")
+const JsonText := preload("../shared/json_text.gd")
 const NodeDefinition := preload("../pack/node_definition.gd")
 const Pack := preload("../pack/pack.gd")
 const SpawnDefinition := preload("../pack/spawn_definition.gd")
@@ -14,18 +16,15 @@ const FOUND := 200
 const BAD_REQUEST := 400
 const NOT_FOUND := 404
 
-## How the engine names a base: this, and then the start of its id.
-const NAME_START := "Base-"
-const LONGEST_ID_IN_NAME := 8
-
 ## What says which tiles to show, and the least each can be.
 const AREA_FIELDS: Dictionary[String, int] = {"x": 0, "y": 0, "width": 1, "height": 1}
 
 var _pack: Pack
 var _map: FakeMap
 var _spawns: FakeSpawns
-## By base id, with the fields of the engine's answer.
-var _bases: Dictionary[String, Dictionary] = {}
+var _profiles: FakeProfiles
+## The tile where each base starts, by its id.
+var _bases: Dictionary[String, Vector2i] = {}
 var _nodes: Dictionary[String, NodeStatus] = {}
 
 
@@ -38,35 +37,15 @@ class NodeStatus:
 	var full_ms := 0
 
 
-func _init(pack: Pack, map: FakeMap, spawns: FakeSpawns) -> void:
+func _init(pack: Pack, map: FakeMap, spawns: FakeSpawns, profiles: FakeProfiles) -> void:
 	_pack = pack
 	_map = map
 	_spawns = spawns
+	_profiles = profiles
 
 
-## `name` is the engine's own when it is empty.
-func add_base(base_id: String, tile: Vector2i, name: String = "") -> void:
-	var id_length := mini(LONGEST_ID_IN_NAME, _pack.longest_name - NAME_START.length())
-	_bases[base_id] = {
-		"id": base_id,
-		"x": tile.x,
-		"y": tile.y,
-		"profile": {"name": name if name else NAME_START + base_id.left(id_length)},
-	}
-	set_profile(base_id, _pack.default_avatar, "", "", "")
-
-
-func set_profile(
-	base_id: String, avatar: String, frame: String, motto: String, alliance_tag: String
-) -> void:
-	if not _knows(base_id, _bases):
-		return
-
-	var profile: Dictionary = _bases[base_id]["profile"]
-	profile["avatar"] = avatar
-	profile["frame"] = _or_null(frame)
-	profile["motto"] = _or_null(motto)
-	profile["allianceTag"] = _or_null(alliance_tag)
+func add_base(base_id: String, tile: Vector2i) -> void:
+	_bases[base_id] = tile
 
 
 func beat_spawn(spawn_id: String, back_ms: int, now_ms: int) -> void:
@@ -119,7 +98,7 @@ func answer(query: String, now_ms: int) -> Answer:
 		return _refuse(NOT_FOUND, "UNKNOWN_WORLD")
 
 	_spawns.settle_to(now_ms)
-	return Answer.of(FOUND, JSON.stringify(_to_view(area, now_ms)))
+	return Answer.of(FOUND, JsonText.of(_to_view(area, now_ms)))
 
 
 ## Whether `id` is there. A typo in a game's code is easy to miss otherwise.
@@ -130,12 +109,11 @@ func _knows(id: String, among: Dictionary) -> bool:
 
 
 func _to_view(area: Rect2i, now_ms: int) -> Dictionary:
-	var bases := _bases.values().filter(
-		func(base: Dictionary) -> bool: return area.intersects(_tiles_of(base))
+	var bases := _bases.keys().filter(
+		func(base_id: String) -> bool: return area.intersects(_tiles_of(base_id))
 	)
 	bases.sort_custom(
-		func(left: Dictionary, right: Dictionary) -> bool:
-			return _tiles_of(left).position < _tiles_of(right).position
+		func(left: String, right: String) -> bool: return _bases[left] < _bases[right]
 	)
 	var spawns := _pack.map.spawns.values().filter(
 		func(spawn: SpawnDefinition) -> bool: return area.has_point(spawn.tile)
@@ -147,16 +125,19 @@ func _to_view(area: Rect2i, now_ms: int) -> Dictionary:
 	return {
 		"asOf": IsoTime.from_unix_ms(now_ms),
 		"baseSize": _pack.map.base_size,
-		"bases": bases,
+		"bases": bases.map(_base_to_view),
 		"spawns": spawns.map(_spawn_to_view.bind(now_ms)),
 		"nodes": nodes.map(_node_to_view.bind(now_ms)),
 	}
 
 
-func _tiles_of(base: Dictionary) -> Rect2i:
-	var x: int = base["x"]
-	var y: int = base["y"]
-	return Rect2i(Vector2i(x, y), Vector2i.ONE * _pack.map.base_size)
+func _tiles_of(base_id: String) -> Rect2i:
+	return Rect2i(_bases[base_id], Vector2i.ONE * _pack.map.base_size)
+
+
+func _base_to_view(base_id: String) -> Dictionary:
+	var tile := _bases[base_id]
+	return {"id": base_id, "x": tile.x, "y": tile.y, "profile": _profiles.to_view(base_id)}
 
 
 func _spawn_to_view(spawn: SpawnDefinition, now_ms: int) -> Dictionary:

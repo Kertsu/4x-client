@@ -20,7 +20,9 @@ const MapPiece := preload("res://addons/4x_client/map/map_piece.gd")
 const Pack := preload("res://addons/4x_client/pack/pack.gd")
 const OfferList := preload("res://addons/4x_client/store/offer_list.gd")
 const QuestBoard := preload("res://addons/4x_client/quest/quest_board.gd")
+const ShownProfile := preload("res://addons/4x_client/profile/shown_profile.gd")
 const Transcript := preload("transcript.gd")
+const Unlocks := preload("res://addons/4x_client/profile/unlocks.gd")
 
 const UUID_PATTERN := "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
 const WORLD_PATTERN := '(?:"map_world_id":"|worldId=)([^"&]+)'
@@ -142,6 +144,12 @@ static func _take(request: Request, content: JsonRecord) -> Object:
 		if request.is_action():
 			return FourXReward.of(content)
 		return QuestBoard.of(content, 0)
+
+	if request.path.ends_with("/profile"):
+		return ShownProfile.of(content, 0)
+
+	if request.path.ends_with("/profile/unlocks"):
+		return Unlocks.of(content, 0)
 
 	if request.path.begins_with("/map?"):
 		return MapPiece.of(content, content.moment_ms("asOf"), _pack, "")

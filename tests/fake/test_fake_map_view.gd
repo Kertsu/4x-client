@@ -54,6 +54,12 @@ func test_a_name_is_as_long_as_the_pack_allows() -> void:
 	assert_has(names, "Base-" + base_id.left(7))
 
 
+func test_can_show_whatever_a_player_wrote() -> void:
+	server.set_profile(server.add_player(), "first", "", "a\vb")
+
+	assert_true((await _show(AREA)).is_ok())
+
+
 func test_shows_bases_from_left_to_right() -> void:
 	server.add_player()
 	var places: Array[int] = []

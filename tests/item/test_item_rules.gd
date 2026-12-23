@@ -121,6 +121,17 @@ func test_only_a_perk_takes_the_place_of_another() -> void:
 	assert_null(ItemRules.perk_replaced_by(small_pack, with_tent, "crate", NOW_MS))
 
 
+## The engine looks for that before it counts them, so also when the base has none left.
+func test_what_is_unlocked_can_not_be_unlocked_again() -> void:
+	assert_eq(_reasons("plain-picture", 1), ["INSUFFICIENT_ITEMS"])
+	var missing := ItemRules.missing(pack, base, "plain-picture", 2, null, NOW_MS, true)
+
+	assert_eq(missing.size(), 3)
+	assert_eq([missing[0].reason, missing[0].available], ["INVALID_COUNT", 1])
+	assert_eq([missing[1].reason, missing[1].id], ["ALREADY_UNLOCKED", "plain-picture"])
+	assert_eq(missing[2].reason, "INSUFFICIENT_ITEMS")
+
+
 func _missing(
 	item_id: String, count: int, job: FourXJob = null, later_ms: int = 0
 ) -> Array[FourXMissing]:

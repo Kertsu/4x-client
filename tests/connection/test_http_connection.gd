@@ -30,6 +30,18 @@ func test_sends_an_action_the_way_the_engine_wants_it() -> void:
 	assert_string_ends_with(server.received[0], '\r\n\r\n{"buildingId":"hall"}')
 
 
+func test_sends_a_change_the_way_the_engine_wants_it() -> void:
+	server.set_answer("200 OK", "{}")
+	var body := {"name": "Žoë\v漢"}
+	var request := Request.action("/bases/b/profile", body, "a key", Request.PATCH)
+	assert_true(request.is_action())
+	await connection.send(request)
+
+	assert_string_starts_with(server.received[0], "PATCH /bases/b/profile HTTP/1.1\r\n")
+	assert_string_contains(server.received[0], "\r\nIdempotency-Key: a key\r\n")
+	assert_string_ends_with(server.received[0], '\r\n\r\n{"name":"Žoë\\u000b漢"}')
+
+
 func test_sends_a_read_without_key_or_body() -> void:
 	server.set_answer("200 OK", "{}")
 	await connection.send(Request.read("/bases/b"))

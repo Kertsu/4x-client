@@ -13,6 +13,7 @@
 | `building/`, `training/`, `research/` | The rules of one order each                             | `base`, `order`, `pack`                      |
 | `item/`                               | The rules for using an item                             | `shared`, `base`, `order`, `pack`            |
 | `role/`                               | The rules for choosing a role                           | `base`, `order`, `pack`                      |
+| `rename/`                             | The rules for another name                              | `base`, `order`, `pack`                      |
 | `part/`                               | What all parts beside the base share                    | `shared`, `time`, `connection`, `base`       |
 | `daily_reward/`                       | The reward for every day in a row, a part               | `shared`, `time`, `pack`, `part`             |
 | `quest/`                              | What to do next and its rewards, a part                 | `shared`, `time`, `pack`, `part`, `order`    |
@@ -20,6 +21,7 @@
 | `map/`                                | The map around the base, a part                         | `pack`, `part`, and all that `part` uses     |
 | `store/`                              | What is on sale and what buying it needs, a part        | `shared`, `time`, `pack`, `base`, `part`, `order` |
 | `event/`                              | The timed events, a part                                | `shared`, `pack`, `base`, `part`, `order`    |
+| `profile/`                            | How others see the player, a part                       | `rename`, `order`, and all that `map` uses   |
 | `session/`                            | Signing in, and remembering the player                  | `shared`, `connection`                       |
 | `fake/`                               | The fake server                                         | all of the above but `session` and the parts |
 | `four_x_client.gd`                    | What a game can ask, do and listen to                   | all of the above but `fake`                  |
@@ -45,6 +47,8 @@ These choices carry the rest, and each is easy to undo by accident:
 - **The new refresh token is stored before anything else is sent,** and the secret before the server hears of it. So the player comes back to the same base, whenever the game is closed.
 - **A sleep shows when the phone's clock runs ahead of its ticks,** because ticks stop while it sleeps. Long waits are cut into pieces of 5 seconds to notice it. A changed clock looks the same; then the base is read once too often, and that is all.
 - **The number of queues follows the perks.** The server's number is for the moment of its answer. `order/queue_limits.gd` takes off what a perk granted that has ended since, because `base/` doesn't know the pack.
+- **What an item unlocks is known without a read.** The item names it, and it is for good. `profile/wardrobe.gd` adds it to what the server said before. So `use_item()` gives its result with it, and other orders on the base don't make the profile old.
+- **A change of the profile makes the whole map old.** The map shows the player's own name too. Its pieces hold for 10 seconds, which is long for somebody who has just changed it. Only what is on the screen is read again.
 - **Amounts arrive rounded down.** So a store counts as full, or empty, up to one unit late rather than early, when the server surely agrees.
 
 ## What can be replaced
@@ -115,7 +119,7 @@ What isn't about the base itself becomes a part. Reading, joining reads, being o
     	return known if known else DailyRewardStatus.new()
     ```
 
-    `_keeper.claim()` is for an order that gives a reward, and `_keeper.give_order()` for any other. A part can keep several answers, each with an age of its own.
+    `_keeper.claim()` is for an order that gives a reward, and `_keeper.give_order()` for any other. With `Request.PATCH`, that one changes what is there instead of doing something new. A part can keep several answers, each with an age of its own.
 
 3. A property of the client for it, made in `_init` with `_new_part_keeper()`.
 4. The folder in the table above and in `tests/architecture/dependency_rules.gd`, the same rules in the fake server, and a scenario recorded on the real engine. `tests/scenarios/transcript.gd` has to know what the client takes from the answers. Until it does, the whole answers are compared.
@@ -126,7 +130,7 @@ A part whose answers go together with the base, such as the store, whose prices 
 
 A part whose answers depend on what the player does, such as the progress of quests, sets `follows_base` on its keeper. It is old then after every order, also one of another part, after every job that ends, and after every arrival and return of a march. `base_keeper.gd` is the one place that knows all of these, and its signal `moved_on` says so. It says so again 5 seconds and a minute after the last of these, because another server may be a little behind and not count it before then.
 
-When anything else makes a part old, whoever knows it calls `outdate()` on the part's keeper. It can be called at any time and costs nothing until somebody asks.
+When anything else makes a part old, whoever knows it calls `outdate()` on the part's keeper. It can be called at any time and costs nothing until somebody asks. When that is an order of another part, connect its keeper's `ordered`, as the client does for the map and the profile.
 
 A part that keeps no answer because the base says it all, such as the marches, sets `shows_base` on its keeper. Then it is known as soon as the player is in, and the news of the base is its own. It asks `find_base()`, and gives its orders with `give_order_on_base()`.
 
