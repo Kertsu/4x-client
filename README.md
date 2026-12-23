@@ -26,4 +26,4 @@ Each file covers one topic, so read only the one you need.
 | The fake server and the states it can be put in                  | [docs/fake-server.md](docs/fake-server.md)   |
 | Running the samples, the tests and the checks                    | [docs/development.md](docs/development.md)   |
 | How the add-on is built, and how to add an order or a part       | [docs/architecture.md](docs/architecture.md) |
-| Code layout, naming, errors, commits, branches                   | [docs/conventions.md](docs/conventions.md)   |
+| Code layout, naming, errors, commits, issues, branches           | [docs/conventions.md](docs/conventions.md)   |
