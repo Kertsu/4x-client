@@ -1,7 +1,7 @@
 class_name FourXAlliances
 extends FourXPart
-## The alliance the player is in, founding, joining and leaving one, letting others in, and leading
-## it. It is [member FourXClient.alliance].
+## The alliance the player is in, founding, joining and leaving one, letting others in, leading it,
+## and its ranks and titles. It is [member FourXClient.alliance].
 ##
 ## The members of an alliance don't fight each other. Every player is in one at most.
 ##
@@ -17,6 +17,7 @@ extends FourXPart
 const Answer := preload("../connection/answer.gd")
 const Clock := preload("../time/clock.gd")
 const FoundingRules := preload("founding_rules.gd")
+const Hierarchy := preload("hierarchy.gd")
 const JoiningRules := preload("joining_rules.gd")
 const JoinRequests := preload("join_requests.gd")
 const JsonRecord := preload("../shared/json_record.gd")
@@ -24,6 +25,7 @@ const KeptAnswer := preload("../part/kept_answer.gd")
 const LeadingRules := preload("leading_rules.gd")
 const Membership := preload("membership.gd")
 const Pack := preload("../pack/pack.gd")
+const RankRules := preload("rank_rules.gd")
 const Request := preload("../connection/request.gd")
 
 const PATH := "alliance"
@@ -225,20 +227,22 @@ func are_requests_known() -> bool:
 
 
 ## What stands in the way of letting somebody in, as far as the client can tell. Empty when it sees
-## nothing. It is [code]NOT_IN_ALLIANCE[/code] or [code]ALLIANCE_FULL[/code]. Whether the player may
-## decide it, only the server knows, unless they lead the alliance.
+## nothing. It is [code]NOT_IN_ALLIANCE[/code], [code]NOT_PERMITTED[/code] for a player who may not
+## decide it, [code]ALLIANCE_FULL[/code] or [code]RANK_FULL[/code]. To turn somebody away, the
+## player only needs [code]can("approveRequests")[/code], see [method can].
 func missing_for_approving() -> Array[FourXMissing]:
-	if not _keeper.find_base():
-		return [FourXMissing.new(FourXResult.NOT_SIGNED_IN)]
-	var alliance := mine()
-	if not alliance:
-		return [FourXMissing.new("NOT_IN_ALLIANCE")]
+	var missing := _missing_alliance()
+	if not missing.is_empty():
+		return missing
 
-	return JoiningRules.missing_for_approving(_pack, alliance.members.size())
+	if not can(RankRules.APPROVE_REQUESTS):
+		missing.append(FourXMissing.new("NOT_PERMITTED"))
+	missing.append_array(RankRules.missing_for_newcomer(_pack, _hierarchy()))
+	return missing
 
 
-## Lets somebody in who has asked, by [member FourXJoinRequest.base_id]. The leader can do that, and
-## in some games members of a high rank.
+## Lets somebody in who has asked, by [member FourXJoinRequest.base_id]. They get the lowest rank
+## and no title. The player needs [code]can("approveRequests")[/code] for it, see [method can].
 ##
 ## Refusals, besides those of every order (see [method FourXClient.upgrade]). None of them ends a
 ## request:
@@ -264,16 +268,14 @@ func reject(base_id: String) -> FourXResult:
 ## [code]NOT_IN_ALLIANCE[/code]. Ask it while the player writes: [code]DESCRIPTION_TOO_LONG[/code]
 ## says how long the text is and may be.
 ##
-## The other three orders of a leader have no such question. What they need is in [method mine]: who
-## leads the alliance and who is in it.
+## [method hand_over_to] and [method disband] have no such question. What they need is in
+## [method mine]: who leads the alliance and who is in it.
 func missing_for_describing(description: String) -> Array[FourXMissing]:
-	if not _keeper.find_base():
-		return [FourXMissing.new(FourXResult.NOT_SIGNED_IN)]
-	var alliance := mine()
-	if not alliance:
-		return [FourXMissing.new("NOT_IN_ALLIANCE")]
+	var missing := _missing_alliance()
+	if not missing.is_empty():
+		return missing
 
-	var is_leader := alliance.leader_id == _keeper.find_base().id
+	var is_leader := mine().leader_id == _own_id()
 	return LeadingRules.missing_for_describing(is_leader, description)
 
 
@@ -291,10 +293,22 @@ func set_description(description: String) -> FourXResult:
 	return _result_of(await _keeper.give_order(PATH + "/description", body, Request.PUT))
 
 
+## Everything that keeps the player from sending this member away with [method kick], by
+## [member FourXAllianceMember.base_id]. Empty when the client sees nothing. The first entry has the
+## reason the server would give. Until [method FourXPart.is_known], that is
+## [code]NOT_IN_ALLIANCE[/code]. Ask it for every member, to show the button or not.
+func missing_for_kicking(base_id: String) -> Array[FourXMissing]:
+	var missing := _missing_alliance()
+	if not missing.is_empty():
+		return missing
+
+	return RankRules.missing_for_kicking(_pack, _hierarchy(), _own_id(), base_id)
+
+
 ## Sends a member away, by [member FourXAllianceMember.base_id]. The leader can do that with
-## everybody else, and in some games members of a high rank with those below them. The client
-## doesn't know ranks, so only the server can tell. They wait before the next alliance like somebody
-## who left, and can ask to join this one again after that.
+## everybody else, and a member whose rank has [code]kick[/code] with those of a lower rank. They
+## wait before the next alliance like somebody who left, and can ask to join this one again after
+## that. They come back with the lowest rank and no title.
 ##
 ## Refusals, besides those of every order (see [method FourXClient.upgrade]):
 ## [br]- [code]NOT_IN_ALLIANCE[/code]: the player is in none any more.
@@ -307,8 +321,8 @@ func kick(base_id: String) -> FourXResult:
 
 
 ## Makes another member the leader, by [member FourXAllianceMember.base_id]. The player stays in the
-## alliance as a member, and only the new leader can give the lead back. Only the leader can do
-## this.
+## alliance as a member, and only the new leader can give the lead back. The player gets the rank
+## that the new leader had, and the title of the new leader is free. Only the leader can do this.
 ##
 ## The refusals are those of [method kick].
 func hand_over_to(base_id: String) -> FourXResult:
@@ -326,6 +340,108 @@ func hand_over_to(base_id: String) -> FourXResult:
 ## [br]- [code]NOT_PERMITTED[/code]: the player doesn't lead it.
 func disband() -> FourXResult:
 	return await _get_out(PATH + "/disband")
+
+
+## Every rank of the pack, the lowest first. New members get that one. Empty for a game without
+## ranks. The leader is above them all and has none.
+func rank_ids() -> Array[String]:
+	return _pack.alliance.ranks.keys()
+
+
+## Every title of the pack, in the pack's order. Empty for a game without titles.
+func title_ids() -> Array[String]:
+	return _pack.alliance.titles.keys()
+
+
+## What the pack says about a rank. Null for one it doesn't have.
+func find_rank(rank_id: String) -> FourXAllianceRank:
+	return _pack.alliance.ranks.get(rank_id)
+
+
+## What the pack says about a title. Null for one it doesn't have.
+func find_title(title_id: String) -> FourXAllianceTitle:
+	return _pack.alliance.titles.get(title_id)
+
+
+## Whether the player may do something in their alliance, by the engine's names:
+## [br]- [code]approveRequests[/code]: letting others in and turning them away.
+## [br]- [code]kick[/code]: sending members of a lower rank away. For one of them, there is
+## [method missing_for_kicking].
+## [br]- [code]postAnnouncements[/code] and [code]editIdentity[/code]: writing to all members, and
+## changing the name or the tag. The client has no order for these yet.
+##
+## The leader can do everything, and a member what the pack says of their rank. In a game without
+## ranks, only the leader can do any of it. It is false for a player in no alliance, and until
+## [method FourXPart.is_known].
+func can(permission: String) -> bool:
+	return mine() != null and RankRules.can(_pack, _hierarchy(), _own_id(), permission)
+
+
+## Everything that keeps the player from giving this member the rank with [method set_rank]. Empty
+## when the client sees nothing, also for the rank that they have. The first entry has the reason
+## the server would give. Until [method FourXPart.is_known], that is [code]NOT_IN_ALLIANCE[/code].
+func missing_for_rank(base_id: String, rank_id: String) -> Array[FourXMissing]:
+	var missing := _missing_alliance()
+	if not missing.is_empty():
+		return missing
+
+	return RankRules.missing_for_rank(_pack, _hierarchy(), _own_id(), base_id, rank_id)
+
+
+## Gives another member a rank, by [member FourXAllianceMember.base_id] and one of
+## [method rank_ids]. If it is too low for the title they have, they lose that. Only the leader can
+## do this.
+##
+## Refusals, besides those of [method kick]:
+## [br]- [code]UNKNOWN_RANK[/code]: the server's pack doesn't have it.
+## [br]- [code]RANK_FULL[/code]: as many members as the game allows have it.
+func set_rank(base_id: String, rank_id: String) -> FourXResult:
+	var body := {"baseId": base_id, "rankId": rank_id}
+	return _result_of(await _keeper.give_order(PATH + "/rank", body))
+
+
+## The same as [method missing_for_rank], for [method set_title]. An empty [param title_id] is for
+## taking the title away.
+func missing_for_title(base_id: String, title_id: String) -> Array[FourXMissing]:
+	var missing := _missing_alliance()
+	if not missing.is_empty():
+		return missing
+
+	return RankRules.missing_for_title(_pack, _hierarchy(), _own_id(), base_id, title_id)
+
+
+## Gives another member a title, by [member FourXAllianceMember.base_id] and one of
+## [method title_ids], in the place of the one they have. An empty [param title_id] takes it away.
+## Only the leader can do this.
+##
+## Refusals, besides those of [method kick]:
+## [br]- [code]UNKNOWN_TITLE[/code]: the server's pack doesn't have it.
+## [br]- [code]RANK_TOO_LOW[/code]: they need a higher rank first, see
+## [member FourXAllianceTitle.min_rank_id].
+## [br]- [code]TITLE_FULL[/code]: all its seats are taken.
+func set_title(base_id: String, title_id: String) -> FourXResult:
+	var body := {"baseId": base_id, "titleId": null}
+	if title_id:
+		body["titleId"] = title_id
+	return _result_of(await _keeper.give_order(PATH + "/title", body))
+
+
+## What keeps the player from doing anything in an alliance at all.
+func _missing_alliance() -> Array[FourXMissing]:
+	if not _keeper.find_base():
+		return [FourXMissing.new(FourXResult.NOT_SIGNED_IN)]
+	if not mine():
+		return [FourXMissing.new("NOT_IN_ALLIANCE")]
+	return []
+
+
+## Only for a player in an alliance.
+func _hierarchy() -> Hierarchy:
+	return _membership().hierarchy
+
+
+func _own_id() -> String:
+	return _keeper.find_base().id
 
 
 ## Gives an order after which the player is in no alliance and has to wait for the next.

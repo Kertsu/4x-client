@@ -2,7 +2,7 @@
 
 `FourXClient` is the one class a game talks to. This page shows how its parts fit together. Every method, signal and reason is described in Godot's own help: press F1 and search for `FourXClient`.
 
-[samples/base_screen](../samples/base_screen) is a whole screen made this way, [samples/map_screen](../samples/map_screen) a map to drag around, and [samples/profile_screen](../samples/profile_screen) two players who change their profiles, found alliances, join each other's and lead them.
+[samples/base_screen](../samples/base_screen) is a whole screen made this way, [samples/map_screen](../samples/map_screen) a map to drag around, and [samples/profile_screen](../samples/profile_screen) two players who change their profiles, found alliances, join each other's, lead them and give out ranks.
 
 ## Set it up
 
@@ -763,14 +763,14 @@ for base in Client.map.bases_in(area):
 - **`INVALID_TAG`** is all of that. `needed` is how many characters the tag has and `available` the fewest or the most, and both are 0 for a character that can't be in one.
 - **Taken or banned,** only the server knows: `NAME_TAKEN`, `TAG_TAKEN`, `NAME_NOT_ALLOWED` and `TAG_NOT_ALLOWED`.
 - **The wait after leaving.** A pack can make players wait before they are in another alliance. That is `ALLIANCE_COOLDOWN`, with the seconds in `needed`. The server doesn't say until when, so the client only knows it after a `leave()` or `disband()` of its own that worked since signing in. After a restart, after one of these that ended with `NO_ANSWER`, and when somebody else sent the player away or ended the alliance, nothing is missing and the server refuses with it.
-- **When the leader leaves,** the highest rank is next, and of several the member who has been in longest. The last one out ends the alliance, and its name and tag are free at once.
+- **When the leader leaves,** the highest [rank](#ranks-and-titles) is next, and of several the member who has been in longest. The last one out ends the alliance, and its name and tag are free at once.
 - **Others come and go without a word.** While a screen asks, the client reads the alliance again every 30 seconds, so a new member, a new leader or a new name can take that long to show. `is_ally()` answers from the same, and the tags on the map from the map, which is read every 10 seconds.
 
 When an order here gives its result, such as `found()`, `leave()` or `kick()`, the alliance is up to date, and the map is read again when somebody asks for it. So the tags on it are right a moment later.
 
 ### Joining one
 
-A player asks to join, and the leader lets them in or not. The server has no list of alliances yet, so a player gets the id from somebody who is in one, as `mine().id`:
+A player asks to join, and the leader or a member of [the right rank](#ranks-and-titles) lets them in or not. The server has no list of alliances yet, so a player gets the id from somebody who is in one, as `mine().id`:
 
 ```gdscript
 var lookup := await alliance.look_up(alliance_id)    # any alliance, to see it before asking
@@ -792,7 +792,7 @@ The other side sees who asks, by name and picture:
 for request in alliance.requests():                  # oldest first
 	add_request(request.base_id, request.name, request.avatar)
 
-for missing in alliance.missing_for_approving():     # the alliance can be full
+for missing in alliance.missing_for_approving():     # may the player do it, and is there room
 	show_missing(missing)
 
 await alliance.approve(base_id)
@@ -803,8 +803,8 @@ await alliance.reject(base_id)
 - **Let in or turned away.** Nobody tells the client, so it looks every 10 seconds while a screen asks for `asked()` or `mine()`. When `asked()` is empty all of a sudden, `mine()` is there for a player who was let in, with the new allies. Otherwise they were turned away, or the alliance has ended: then `look_up()` gives `UNKNOWN_ALLIANCE`. The map is read again when the alliance has changed, so the new tag is on it a moment later.
 - **`requests()` is read only while you ask for it,** and then every 10 seconds. So ask while the player looks at the list. It is empty for a player in no alliance, and until the first answer: `are_requests_known()` tells that apart from nobody asking. Every member can see it.
 - **The names come a moment after the list,** one by one, because the server's list has only ids. Until then `name` and `avatar` are empty, and `changed` tells of each. The client keeps them for 5 minutes, so a new name of somebody who still waits can take that long to show. After the phone slept it reads them again.
-- **Who may decide** is up to the server: the leader, and in some games members of a high rank. The others get `NOT_PERMITTED`.
-- **What only the server knows.** Asking: `UNKNOWN_ALLIANCE`, `WRONG_WORLD`, `BAD_REQUEST` for something that is no id, and the wait of a player who didn't leave with this client. Deciding: `UNKNOWN_REQUEST` when it is gone, and `RANK_FULL`. A refusal ends no request.
+- **Who may decide.** The leader, and members whose rank lets them. `can("approveRequests")` tells it for both buttons, and `missing_for_approving()` also whether there is room: `ALLIANCE_FULL`, and `RANK_FULL` when the lowest rank, which new members get, has no seat left.
+- **What only the server knows.** Asking: `UNKNOWN_ALLIANCE`, `WRONG_WORLD`, `BAD_REQUEST` for something that is no id, and the wait of a player who didn't leave with this client. Deciding: `UNKNOWN_REQUEST` when it is gone. A refusal ends no request.
 
 ### Leading one
 
@@ -815,17 +815,51 @@ for missing in alliance.missing_for_describing(field.text):    # while the playe
 	show_missing(missing)
 await alliance.set_description(field.text)
 
-await alliance.kick(member.base_id)                  # of one in mine().members
+if alliance.missing_for_kicking(member.base_id).is_empty():
+	await alliance.kick(member.base_id)              # of one in mine().members
 await alliance.hand_over_to(member.base_id)          # the player stays as a member
 await alliance.disband()                             # for everybody, at once and for good
 ```
 
 - **Ask the player before `disband()`.** The server doesn't, and nothing brings the alliance back. Its name and tag are free at once, and the requests to join it are gone.
-- **Who may do what.** Only the leader may describe the alliance, hand it over and end it: compare `mine().leader_id` with the member that has `is_own`, and show these buttons or not. Sending somebody away is different. In a game with ranks, some members can do that with those of a lower rank. The client doesn't know ranks yet, so it holds nothing back, and the server refuses with `NOT_PERMITTED`.
+- **Who may do what.** Only the leader may describe the alliance, hand it over and end it: compare `mine().leader_id` with the member that has `is_own`, and show these buttons or not. Sending somebody away is different: a member can do that too, if their rank lets them, but only with those of a lower rank. So ask `missing_for_kicking()` for every member. It is empty where the button belongs. The client holds no order back, because what it knows can be half a minute old, and the server has the last word.
 - **The description** is kept as it is, with its lines and spaces, and an empty one takes it away. It can have 500 characters, in every game, and most emojis count as two or more. Beyond that it is `DESCRIPTION_TOO_LONG`, with the length in `needed` and the most in `available`. The server doesn't look for banned words in it, and every player can read it.
 - **`UNKNOWN_MEMBER`** means that somebody is no other member: they have left a moment before, or it is the player. To go, there is `leave()`.
 - **Who was sent away** sees it when the client looks again, within 30 seconds while a screen asks for the alliance, or with their next order in it. `changed` comes, `mine()` is null, and the allies and the requests are gone. The map is read again, so the tag goes a moment later. It is the same for all others when the leader ends the alliance. The server says neither who did it nor why.
 - **They wait like somebody who left,** and so does every member of an alliance that has ended, see above. After that, whoever was sent away can ask to join the same one again.
+
+### Ranks and titles
+
+A content pack can give an alliance ranks and titles. A rank lets a member do some of what otherwise only the leader can. A title is a post with few seats. Only the leader gives them:
+
+```gdscript
+for rank_id in alliance.rank_ids():                  # lowest first, empty for a pack without ranks
+	add_rank(rank_id, alliance.find_rank(rank_id).cap)
+for title_id in alliance.title_ids():
+	add_title(title_id, alliance.find_title(title_id).seats)
+
+for member in alliance.mine().members:
+	draw_member(member.name, member.rank_id, member.title_id)
+
+if alliance.can("approveRequests"):                  # whether the player may, by the engine's names
+	show_requests()
+
+for missing in alliance.missing_for_rank(base_id, "officer"):
+	show_missing(missing)
+await alliance.set_rank(base_id, "officer")
+for missing in alliance.missing_for_title(base_id, "quartermaster"):
+	show_missing(missing)
+await alliance.set_title(base_id, "quartermaster")   # "" takes it away
+```
+
+- **What they are called** is the game's own text. The client only has their ids. After an update, the server can have one that the game has no name for yet, so have words for that case.
+- **New members get the lowest rank** and no title, also those who come back.
+- **An empty `rank_id`** is the leader's, who is above all ranks, so go by `mine().leader_id` to find them. It is also everybody's in a pack without ranks. And when an update adds ranks, the members from before have none until the leader gives them one. They count as the lowest rank and may do nothing. `find_rank("")` is null.
+- **`can()`** takes `approveRequests`, `kick`, `postAnnouncements` and `editIdentity`. The leader can do everything, and a member what `find_rank()` has in `permissions`. Without ranks, only the leader can do any of it. It is false until the alliance is known. The client has no orders for the last two yet.
+- **`RANK_FULL` and `TITLE_FULL`** have in `needed` how many members have it, and in `available` the most that can. A rank whose `cap` is `NO_CAP` has room for any number. Nothing is missing for what a member has already.
+- **`RANK_TOO_LOW`** has in `id` the lowest rank that the title needs, its `min_rank_id`. Whoever gets a lower rank than that loses the title.
+- **Another leader** has neither a rank nor a title. After `hand_over_to()`, the old one gets the rank that the new one had, without a title.
+- **A member who was given one** sees it within 30 seconds while a screen asks for the alliance, and `changed` comes. The server tells nobody.
 
 ## Deleting the account
 
@@ -870,7 +904,8 @@ Besides:
 
 ## What it doesn't do yet
 
-- Find an alliance without its id, or invite somebody. Ranks, titles, and changing an alliance's name or tag.
+- Find an alliance without its id, or invite somebody.
+- Change an alliance's name or tag, write to all its members, or claim what a rank or a title pays.
 - Count the troops of allies in the garrison, or tell of an attack on the base.
 - Everything else the engine has: attacks on other bases, rallies and so on. An order the client doesn't know can't be given through it.
 - Send units to anything but a hostile army or a node, or show the map of another world. A march of another kind, sent with something else than this client, takes up its place in `limit()` but isn't in `all()`. So do units that help an ally.

@@ -13,7 +13,7 @@ The client half of [4x-engine](https://github.com/Kertsu/4x-engine): a Godot add
 
 ## Try it
 
-`scripts/sample.sh` opens a plain base screen on the fake server, `scripts/sample.sh map_screen` a map, and `scripts/sample.sh profile_screen` two players with a profile each, who can found alliances, join each other's and lead them. It needs Godot 4.7.2 and nothing else.
+`scripts/sample.sh` opens a plain base screen on the fake server, `scripts/sample.sh map_screen` a map, and `scripts/sample.sh profile_screen` two players with a profile each, who can found alliances, join each other's, lead them and give out ranks. It needs Godot 4.7.2 and nothing else.
 
 ## Docs
 

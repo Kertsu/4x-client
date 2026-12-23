@@ -25,7 +25,7 @@ There are three: the base screen, a map to drag around, and two players who can 
 
 The map has a content pack of its own, so its engine is `scripts/run_engine.sh ../pinned-engine samples/map_screen/pack`. Press "New player" a few times to see others on it: those from before still stand there. Tap an army to send guards against it, or a place to gather from to let them fetch something. "Call back" brings them home early. "Save guards" keeps how many go as a formation, and "Send formation" sends it with one tap. Tick "Guards the base" to see who would defend it.
 
-The profiles are only on the fake server, because both players are on it at once. Give one of them the name of the other to see it refused. Once one has an alliance, "Tell the other player the alliance's id" fills it in for the other one, who can look it up and ask to join. "Let somebody ask to join" makes a neighbour do that. The buttons of a leader are there for both, so you can see the server refuse them.
+The profiles are only on the fake server, because both players are on it at once. Give one of them the name of the other to see it refused. Once one has an alliance, "Tell the other player the alliance's id" fills it in for the other one, who can look it up and ask to join. "Let somebody ask to join" makes a neighbour do that. The buttons of a leader are there for both, so you can see the server refuse them. Hold the mouse over one to read what is missing. Make the other player an officer, and they can let somebody in.
 
 ## The tests
 
@@ -50,7 +50,7 @@ Luck is the same on both when a scenario says so: `fix_rolls()` gives the number
 
 The engine gives a new base any free place at the edge of the map, so the map in `tests/content/` has room for only two, and is the same when seen in a mirror along its diagonal. `transcript.gd` uses that mirror, so the recorded answers don't depend on who got which place. Keep it that way: put new things on the diagonal. The way there is then as long from both places, too. A third player in a scenario is refused with `MAP_FULL`.
 
-A scenario for three or more players has a script with a pack of its own: `pack_folder()` says which, and `tests/content_with_room/` is one with a bigger map. In `tests/content_for_three/`, all three can be in one alliance. Nobody can say who gets which place there, so the recorded answers leave the places out. Don't look at the map in such a scenario. The runner starts the engine again for another pack, on a database of its own.
+A scenario for three or more players has a script with a pack of its own: `pack_folder()` says which, and `tests/content_with_room/` is one with a bigger map. In `tests/content_for_three/`, all three can be in one alliance, and in `tests/content_with_ranks/` that has ranks and titles. Nobody can say who gets which place there, so the recorded answers leave the places out. Don't look at the map in such a scenario. The runner starts the engine again for another pack, on a database of its own.
 
 `tests/content_with_nodes/` is for what makes marches carry more and gather faster, with percents that aren't whole numbers. The nodes stand on the diagonal here too.
 

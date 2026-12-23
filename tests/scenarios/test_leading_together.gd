@@ -43,6 +43,21 @@ func test_a_member_sends_nobody_away() -> void:
 	assert_eq(_members(ada.client).size(), 3)
 
 
+func test_a_pack_without_ranks_has_none_to_give() -> void:
+	await _start()
+	await _let_in(ada)
+	var leading := client.alliance
+	assert_eq((await leading.set_rank(_id_of(ada), "officer")).reason, "UNKNOWN_RANK")
+	assert_eq(reasons(leading.missing_for_rank(_id_of(ada), "officer")), ["UNKNOWN_RANK"])
+	assert_eq((await leading.set_title(_id_of(ada), "herald")).reason, "UNKNOWN_TITLE")
+	assert_eq(reasons(leading.missing_for_title(_id_of(ada), "herald")), ["UNKNOWN_TITLE"])
+	assert_true((await leading.set_title(_id_of(ada), "")).ok)
+	assert_eq([leading.can("kick"), leading.mine().members[1].rank_id], [true, ""])
+
+	await _look_later(ada.client)
+	assert_false(ada.client.alliance.can("approveRequests"))
+
+
 func test_who_was_sent_away_sees_no_requests_any_more() -> void:
 	await _start()
 	await _let_in(ada)

@@ -1,6 +1,7 @@
 extends RefCounted
 ## One alliance on the fake server.
 
+const Hierarchy := preload("../alliance/hierarchy.gd")
 const IsoTime := preload("../shared/iso_time.gd")
 const Uuid := preload("../shared/uuid.gd")
 
@@ -9,10 +10,27 @@ var name: String
 ## Empty for none.
 var tag: String
 var description := ""
-var leader_id: String
+var leader_id: String:
+	get:
+		return hierarchy.leader_id
+	set(base_id):
+		hierarchy.leader_id = base_id
+## Who leads it, and everybody's rank and title.
+var hierarchy := Hierarchy.new()
 var founded_ms: int
 ## When each member came in, by the id of their base. Whoever has been in longest comes first.
 var joined_ms: Dictionary[String, int] = {}
+
+
+func set_seat(base_id: String, rank_id: String, title_id: String = "") -> void:
+	hierarchy.rank_ids[base_id] = rank_id
+	hierarchy.title_ids[base_id] = title_id
+
+
+func remove(base_id: String) -> void:
+	joined_ms.erase(base_id)
+	hierarchy.rank_ids.erase(base_id)
+	hierarchy.title_ids.erase(base_id)
 
 
 ## With the fields of the engine's answer. `profile_of` gives the profile of a base:
@@ -26,8 +44,8 @@ func to_view(profile_of: Callable) -> Dictionary:
 				{
 					"baseId": base_id,
 					"joinedAt": IsoTime.from_unix_ms(joined_ms[base_id]),
-					"rankId": null,
-					"titleId": null,
+					"rankId": _or_null(hierarchy.rank_ids[base_id]),
+					"titleId": _or_null(hierarchy.title_ids[base_id]),
 					"profile": profile_of.call(base_id),
 				}
 			)

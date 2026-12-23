@@ -66,7 +66,7 @@ func test_a_lead_that_was_handed_over_shows_with_the_result() -> void:
 	assert_eq(_members(), [_own_id()] + ids)
 
 
-## In a game with ranks the server can say yes, and only it knows.
+## What the client knows can be old, so the server decides.
 func test_the_client_holds_no_order_back() -> void:
 	var ids := await _found_with(["Ada", "Bob"])
 	await alliance.hand_over_to(ids[0])

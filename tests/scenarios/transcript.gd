@@ -35,7 +35,7 @@ const Unlocks := preload("res://addons/4x_client/profile/unlocks.gd")
 const VipStatus := preload("res://addons/4x_client/vip/vip_status.gd")
 
 ## The orders about an alliance that are answered with it.
-const ALLIANCE_ORDERS: Array[String] = ["approve", "description", "kick", "leader"]
+const ALLIANCE_ORDERS: Array[String] = ["approve", "description", "kick", "leader", "rank", "title"]
 
 const UUID_PATTERN := "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
 const WORLD_PATTERN := '(?:"map_world_id":"|worldId=)([^"&]+)'
@@ -232,6 +232,7 @@ static func _fields_of(object: Object, is_mirrored: bool) -> Dictionary:
 	if object is Membership:
 		# They are the members once more, in the order of ids that are random.
 		fields.erase("ally_ids")
+		fields.erase("hierarchy")
 	if object is MapPiece:
 		# By their place, like the engine, but the mirror has changed that.
 		var bases: Array = fields["bases"]
