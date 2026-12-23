@@ -209,6 +209,21 @@ func test_shows_a_new_name_of_the_player_in_the_alliance() -> void:
 	assert_eq([me.avatar, me.motto], ["second", "For the hall"])
 
 
+## The engine adds amounts up from the last time it saved the base, and that shows in the last
+## digit: it would be 297 if founding and leaving saved it.
+func test_an_alliance_does_not_save_the_base() -> void:
+	await client.sign_in()
+	await client.upgrade("woodcutter")
+	await pass_time(61)
+	await client.alliance.found("The Hall", "HALL")
+	await pass_time(1)
+	await client.alliance.leave()
+	await pass_time(22)
+	client.notification(NOTIFICATION_APPLICATION_RESUMED)
+	await until_answered()
+	assert_eq(client.amount_of("wood"), 298)
+
+
 func _look() -> void:
 	await _look_at_alliance_of(client)
 
