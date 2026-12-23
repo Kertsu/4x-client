@@ -1,0 +1,17 @@
+[
+    { "id": "barracks", "startingLevel": 1, "levels": [{ "buildSeconds": 0 }] },
+    {
+        "id": "hospital",
+        "levels": [
+            { "buildSeconds": 5, "hospital": { "capacity": 5, "woundedPercent": 50 } },
+            { "buildSeconds": 5, "hospital": { "capacity": 8, "woundedPercent": 62.5 } }
+        ],
+        "slots": [{}, {}]
+    },
+    { "id": "tent", "levels": [{ "buildSeconds": 5, "hospital": { "capacity": 2, "woundedPercent": 50 } }] },
+    {
+        "id": "garden",
+        "levels": [{ "buildSeconds": 5, "effects": [{ "type": "hospitalCapacity", "percent": 10 }] }],
+        "slots": [{}, {}]
+    }
+]

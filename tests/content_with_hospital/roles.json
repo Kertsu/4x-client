@@ -1,0 +1,4 @@
+[
+    { "id": "healer", "effects": [{ "type": "hospitalCapacity", "percent": 30.2 }, { "type": "load", "percent": 40 }] },
+    { "id": "raider", "effects": [{ "type": "hospitalCapacity", "percent": -60 }] }
+]

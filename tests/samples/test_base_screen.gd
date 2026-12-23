@@ -355,6 +355,18 @@ func test_says_in_what_state_an_event_is() -> void:
 	assert_eq(Wording.event(event, 5), "sprint, begins in 0:05: 7 points. Missing: farm level 3")
 
 
+func test_shows_the_wounded() -> void:
+	await _until(func() -> bool: return _text_of("%Status") == "Online")
+	assert_eq(_text_of("%Hospital"), "No hospital, so whoever falls is dead")
+	assert_true(_is_on_screen("%Units", "guard, 0 at home"))
+
+	_press("3 wounded")
+	await _until(func() -> bool: return _is_on_screen("%Units", "guard, 0 at home, 3 wounded"))
+	assert_eq(_text_of("%Hospital"), "Hospital: 3 wounded, holds 25")
+	assert_true(_is_on_screen("%Units", "archer, 0 at home"))
+	assert_lt(_width_needed(), _width_of_the_window(), "the page still fits")
+
+
 func test_shows_an_inbox() -> void:
 	await _until(func() -> bool: return _texts_in("%Reports") == "New: 0")
 	_press_in("%DailyReward", 0)

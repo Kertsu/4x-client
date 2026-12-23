@@ -57,6 +57,7 @@ var _is_account_gone := false
 @onready var _jobs: Label = %Jobs
 @onready var _items: Container = %Items
 @onready var _buildings: Container = %Buildings
+@onready var _hospital: Label = %Hospital
 @onready var _units: Container = %Units
 @onready var _research: Container = %Research
 @onready var _reports: Container = %Reports
@@ -269,6 +270,7 @@ func _redraw() -> void:
 	_status.text = "Online" if _client.is_online() else "No connection. Trying again…"
 	_jobs.text = Wording.all_running(_client)
 	_events.text = Wording.all_events(_client)
+	_hospital.text = Wording.hospital(_client)
 	for resource_id: String in _resource_labels:
 		_resource_labels[resource_id].text = Wording.resource(_client, resource_id)
 	if _daily_reward_row:

@@ -297,6 +297,19 @@ func test_tells_a_resource_from_an_item() -> void:
 	assert_false(base.has_resource("key"))
 
 
+## Three more are being healed, which only another version of the game can have started.
+func test_the_wounded_are_not_at_home() -> void:
+	var fields := {
+		"units": {"guard": 5},
+		"wounded": {"guard": 2},
+		"healQueue": [{"id": "h1", "unitId": "guard", "count": 3}],
+		"hospitalCapacity": 30,
+	}
+	var base := BaseViews.state(fields)
+	assert_eq([base.units_at("guard", _after(0)), base.wounded_of("guard")], [5, 2])
+	assert_eq(base.hospital_capacity, 30)
+
+
 func test_what_it_has_never_heard_of_is_nothing() -> void:
 	var base := BaseViews.state({})
 
@@ -306,6 +319,7 @@ func test_what_it_has_never_heard_of_is_nothing() -> void:
 	assert_eq(base.level_at("hall", 0, _after(0)), 0)
 	assert_eq(base.research_level_at("archery", _after(0)), 0)
 	assert_eq(base.units_at("guard", _after(0)), 0)
+	assert_eq(base.wounded_of("guard"), 0)
 
 
 func test_notes_what_it_can_not_read() -> void:

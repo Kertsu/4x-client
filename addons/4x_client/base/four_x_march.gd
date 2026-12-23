@@ -41,7 +41,9 @@ var phase: String
 ## Empty while it isn't known, and for good if the server forgot the march before the client could
 ## read what became of it.
 var outcome: String
-## The units it lost, by their id. When it lost all, nobody is on the way home.
+## The units it lost, by their id. When it lost all, nobody is on the way home. Some of them may
+## only be wounded. That is decided when the march is home, and only its [FourXMarchReport] says
+## who.
 var losses: Dictionary[String, int] = {}
 ## What it carries home from a win, as the content pack promises it. A full store takes less.
 var reward := FourXReward.new()

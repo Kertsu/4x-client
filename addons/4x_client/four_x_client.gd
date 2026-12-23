@@ -350,9 +350,28 @@ func level_of(building_id: String, slot: int = 0) -> int:
 	return _base().level_at(building_id, slot, _now_ms())
 
 
-## The units that are in the base.
+## The units that are in the base, without the wounded.
 func units_of(unit_id: String) -> int:
 	return _base().units_at(unit_id, _now_ms())
+
+
+## How many of a unit lie wounded in the hospital. They aren't among [method units_of], and can't
+## march. A fight on the map brings them when the march is home, see
+## [member FourXMarchReport.wounded]. Units that are being healed aren't counted here any more.
+func wounded_of(unit_id: String) -> int:
+	return _base().wounded_of(unit_id)
+
+
+## The most wounded units that the hospital holds, all kinds together. 0 for a base without one:
+## whoever falls there is dead. Units that are being healed take up room until they are done, so it
+## can be full with fewer in [method wounded_of]. When it shrinks, nobody has to leave, so there can
+## also be more.
+##
+## It is the server's number, with all that buildings, research, the role and the VIP level change
+## about it. So right after [signal build_finished] or [signal research_finished] it can still be
+## the old one. Ask again at every [signal base_changed].
+func hospital_capacity() -> int:
+	return _base().hospital_capacity
 
 
 ## The finished level of a research. 0 for one that was never finished.

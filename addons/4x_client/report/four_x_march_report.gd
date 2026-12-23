@@ -12,8 +12,14 @@ var level: int
 ## [constant FourXMarch.WON], [constant FourXMarch.LOST], [constant FourXMarch.DRAW],
 ## [constant FourXMarch.NO_TARGET] or [constant FourXMarch.RECALLED].
 var outcome: String
-## The units the march lost, by their id. Empty when it lost none, or didn't fight.
+## The units the march lost, by their id, dead and wounded alike. Empty when it lost none, or didn't
+## fight.
 var losses: Dictionary[String, int] = {}
+## Those of [member losses] who are only wounded, by their id: a share of each unit, as far as the
+## hospital had room when the march came home. So don't add the two up:
+## [code]losses[unit_id] - wounded.get(unit_id, 0)[/code] died. Empty when all of them did, or
+## nobody fell.
+var wounded: Dictionary[String, int] = {}
 ## The units the hostile army lost, the same way.
 var enemy_losses: Dictionary[String, int] = {}
 
@@ -26,5 +32,6 @@ func seen_by(own_id: String) -> FourXReport:
 	seen.level = level
 	seen.outcome = outcome
 	seen.losses = losses.duplicate()
+	seen.wounded = wounded.duplicate()
 	seen.enemy_losses = enemy_losses.duplicate()
 	return _copy_into(seen, own_id)

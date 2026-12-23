@@ -101,7 +101,7 @@ A building has more, in a `FourXBuildingBonus`: `production_per_hour`, `consumpt
 - **A level says all that it gives,** not what it adds to the one before. Only the level that the base has counts, so a level can also give less of something. Go through the names of both levels to find what is gone.
 - **It is about one building.** Several of one kind add up, see [below](#several-buildings-of-one-kind). Only of `wounded_percent` the highest counts.
 - **`production_per_hour` is what the level makes while it runs,** whatever its inputs and the stores are like. What the whole base makes right now is `rate_of()`.
-- **No limit isn't 0.** A level that trains units without a limit has `FourXBuildingBonus.UNLIMITED` as its `train_capacity`, a number bigger than any order. A sum with it in is bigger still, so compare with `>=`. A building that trains nobody has 0. A level without a hospital has a `hospital_capacity` of 0 and takes nobody.
+- **No limit isn't 0.** A level that trains units without a limit has `FourXBuildingBonus.UNLIMITED` as its `train_capacity`, a number bigger than any order. A sum with it in is bigger still, so compare with `>=`. A building that trains nobody has 0. A level without a hospital has a `hospital_capacity` of 0 and takes nobody. What the whole base has room for is `hospital_capacity()` of the client.
 - **Some grants are limits.** `marchSize`, `rallySize`, `garrisonCapacity` and `transferLoad` have no limit until something gives one. So the first of these takes something away: before it, a march could have any size.
 - **`transferTax`** is an effect that costs. Its percents are points on top of the tax, so less is better.
 - **Names the game doesn't know.** A grant, a modifier or an effect of a newer engine is there by its name, so have words for that case. One without a percent has 0. Only a grant that isn't a number is left out.
@@ -217,7 +217,7 @@ Client.missing_for_role("mason")      # empty when it can be chosen
 await Client.choose_role("mason")
 ```
 
-`grants` are capacities, by the engine's names, and they add up. The client counts `buildQueues`, `trainingQueues`, `researchQueues`, `marches`, `marchSize` and `rename` in what it says about orders from the moment the role is chosen. Everything else a role gives works on the server. The client says what it is, and [not what it comes to](#what-it-doesnt-do-yet).
+`grants` are capacities, by the engine's names, and they add up. The client counts `buildQueues`, `trainingQueues`, `researchQueues`, `marches`, `marchSize` and `rename` in what it says about orders from the moment the role is chosen. `hospital_capacity()` has what it changes about the [hospital](#the-wounded) from then on, too. Everything else a role gives works on the server. The client says what it is, and [not what it comes to](#what-it-doesnt-do-yet).
 
 What a role is called and how it reads to a player is the game's own, by its id. A pack without roles gives no ids.
 
@@ -427,6 +427,7 @@ Client.marches.returned.connect(func(march: FourXMarch) -> void:
 
 - **`outcome`** is `WON`, `LOST`, `DRAW`, `NO_TARGET` when nobody was there any more, or `RECALLED`. Only the server knows it, because another player can get there first. So it is empty until the client has read it: a moment after the arrival, or once there is a connection.
 - **When `returned` comes, the base has everything:** the units that are left, the items, and the resources that the stores had room for. `reward` is what the content pack promises, so a full store can have taken less. The [report](#reports) of the march says what it really was, a moment later.
+- **Some of `losses` may only be [wounded](#the-wounded).** The march doesn't say who, because that is decided when it is home. Its report does.
 - **When `losses` is all of `army`, nobody walks home,** although the march is there until its time is over. A game may want to draw nothing then.
 - **A march that was called back never arrives.** It takes as long to come home as it has walked, and only `returned` tells of it.
 - **A beaten army is gone for a while,** for every player. The map shows that right after `arrived`. A march can still be sent there, and fights if the army is back by the time it arrives.
@@ -457,6 +458,27 @@ await Client.marches.send_to_spawn(spawn.id, at_home)
 - **How many there are can change,** like `marches.limit()`. When a perk ends that let one more march leave, the last formation is gone from `all()`. The server keeps its army, and it is back with the next such perk. But **saving another formation in the meantime makes the server forget it.** A game may want to say so.
 - **A unit that an update took out of the pack** can still be in a formation. `all()` and `find()` show it like the server does. Save the line-up without it, because the server refuses it with `UNKNOWN_UNIT`.
 - **What you get is yours.** Changing it changes nothing in the client. Give it to `set_army()` for that.
+
+## The wounded
+
+A lost fight doesn't have to cost every unit. When the base has a hospital with room, some of those who fell come back wounded:
+
+```gdscript
+Client.wounded_of("knight")                  # how many lie in the hospital
+Client.hospital_capacity()                   # the most it holds, all kinds together. 0 without one
+
+for unit_id in report.losses:                # of a FourXMarchReport
+	var wounded: int = report.wounded.get(unit_id, 0)
+	show_fallen(unit_id, wounded, report.losses[unit_id] - wounded)    # the rest died
+```
+
+- **Who is wounded** is decided when the march is home, with the hospital of that moment. So one that is finished while the units walk still helps them. When `returned` comes, `wounded_of()` has them. Only the [report](#reports) says whom this march brought, a moment later.
+- **`losses` has them all,** dead and wounded. So don't add `wounded` to it.
+- **How many** is a percent of each unit's losses, rounded down, so a single one that falls is dead unless that is 100. [What a level gives](#what-a-level-gives) says it as `wounded_percent`. When the hospital gets full, the units come in the order of their ids, and the rest die.
+- **The wounded aren't in `units_of()`.** They can't march until they are healed, and the client can't do that yet.
+- **`hospital_capacity()` is the server's number,** with everything in it that buildings, research, the role and the VIP level change. So it can be another one than the levels of the buildings add up to. Right after a `build_finished` it can still be the old one, so ask again at every `base_changed`.
+- **A hospital can shrink,** for example with a role that takes room away. Nobody has to leave then, so there can be more wounded than `hospital_capacity()`. Nobody new gets in until there is room again.
+- **Healing takes up room.** When units are being healed, by something else than this client, `wounded_of()` doesn't count them any more, but they keep their places until they are done. So a hospital can be full with fewer wounded than it holds.
 
 ## Timed events
 
@@ -503,7 +525,7 @@ Client.reports.changed.connect(redraw)
 for report in Client.reports.all():          # the newest first, 50 at most
 	var date := Time.get_datetime_dict_from_unix_time(report.happened_ms / 1000)
 	if report is FourXMarchReport:             # a march against a hostile army
-		add_fight(date, report.outcome, report.losses, report.enemy_losses, report.reward)
+		add_fight(date, report.outcome, report.losses, report.wounded, report.enemy_losses, report.reward)
 	elif report.kind == FourXReport.PURCHASE:
 		add_purchase(date, report.payload.offerId, report.reward)
 	else:
@@ -723,12 +745,13 @@ Besides:
 - Find an alliance without its id, or invite somebody. Ranks, titles, and changing an alliance's name or tag.
 - Say which formations guard the base. Saving a line-up leaves that as it is.
 - Everything else the engine has: gathering, attacks on other bases, rallies and so on. An order the client doesn't know can't be given through it.
+- Heal the [wounded](#the-wounded), or say who is being healed.
 - Send units to anything but a hostile army, or show the map of another world. A march of another kind, sent with something else than this client, takes up its place in `limit()` but isn't in `all()`. So do units that help an ally.
 - Tell how a fight would go before the units leave, or what a full store has turned away.
 - Tell what a rally gets for beating an army. The content pack has `rallyReward` for that.
 - Tell how a march went that the server forgot before the client could read it. The server keeps the last five that came home, and drops the oldest when a new one leaves. Both signals still come, with an empty `outcome`. Its [report](#reports) has it.
 - Items other than crates of resources, speed-ups, perks, VIP points and what unlocks a picture or a frame. See [above](#use-items).
-- Say what the base has in all from its buildings, research, role, perks and VIP level, such as how strong its units are or how fast they gather. The server counts it. The client only says [what each of them gives](#what-a-level-gives).
+- Say what the base has in all from its buildings, research, role, perks and VIP level, such as how strong its units are or how fast they gather. The server counts it. Queues, marches and the room in the hospital are the exceptions. The client only says [what each of them gives](#what-a-level-gives).
 - Show or claim what an alliance reaches in a timed event, or show a ranking.
 - Sign out on every phone without deleting anything, or tell Apple that an account made with Sign in with Apple is gone. There are only guests so far.
 - Buy with real money.

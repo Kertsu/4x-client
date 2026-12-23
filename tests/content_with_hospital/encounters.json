@@ -1,0 +1,9 @@
+[
+    {
+        "id": "wolves",
+        "levels": [
+            { "army": { "guard": 4 }, "reward": { "food": 30 } },
+            { "army": { "guard": 500 } }
+        ]
+    }
+]

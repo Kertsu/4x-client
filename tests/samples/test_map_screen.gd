@@ -102,6 +102,16 @@ func test_saves_a_formation_and_sends_it() -> void:
 	await _until(func() -> bool: return _formation_texts()[0].ends_with("at home {  }"))
 
 
+func test_says_who_was_only_wounded() -> void:
+	var report := FourXMarchReport.new()
+	report.spawn_id = "camp"
+	report.outcome = FourXMarch.LOST
+	report.losses = {"guard": 5}
+	assert_string_contains(_describe(report), 'lost { "guard": 5 }, beat')
+	report.wounded = {"guard": 2}
+	assert_string_contains(_describe(report), 'lost { "guard": 5 } (only wounded: { "guard": 2 })')
+
+
 func test_calls_an_army_back() -> void:
 	_look_at(_nearest_army())
 	_press("Send guards")
@@ -120,6 +130,10 @@ func test_says_which_army_only_a_rally_can_fight() -> void:
 	assert_string_contains(_text_of("%Missing"), "RALLY_REQUIRED")
 	_press("Send guards")
 	await _until(func() -> bool: return _text_of("%News").contains("RALLY_REQUIRED"))
+
+
+func _describe(report: FourXMarchReport) -> String:
+	return screen.call("_describe_report", report)
 
 
 ## One that the guards can beat.

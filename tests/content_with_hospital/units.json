@@ -1,0 +1,4 @@
+[
+    { "id": "guard", "trainCost": { "food": 1 }, "trainSeconds": 1, "trainedIn": "barracks", "stats": { "hp": 10, "atk": 10 } },
+    { "id": "archer", "trainCost": { "food": 1 }, "trainSeconds": 1, "trainedIn": "barracks", "stats": { "hp": 10, "atk": 10 } }
+]

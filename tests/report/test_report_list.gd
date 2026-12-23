@@ -21,6 +21,13 @@ func test_a_fight_has_everything_the_server_said() -> void:
 	assert_eq(report.payload.keys(), _fight().keys())
 
 
+## The engine leaves the wounded out when there are none.
+func test_says_who_of_the_fallen_was_only_wounded() -> void:
+	assert_eq(_only_march(_fight()).wounded, {})
+	var report := _only_march(_fight({"wounded": {"guard": 2.0}}))
+	assert_eq([report.losses, report.wounded], [{"guard": 3}, {"guard": 2}])
+
+
 ## In a march the items are among the resources, and everywhere else beside them.
 func test_a_reward_is_the_same_thing_in_every_kind() -> void:
 	var march := _only_march(_fight({"reward": {"food": 30.9, "wood": 0, "items": {"key": 2}}}))
@@ -132,10 +139,12 @@ func test_keeps_the_order_of_the_server() -> void:
 
 func test_what_a_game_does_to_a_report_stays_with_it() -> void:
 	var profiles := {"other": {"name": "Ada", "avatar": "second", "allianceTag": null}}
-	var list := _read([_entry("march.fought", _fight({"profiles": profiles}))])
+	var payload := _fight({"profiles": profiles, "wounded": {"guard": 1.0}})
+	var list := _read([_entry("march.fought", payload.duplicate(true))])
 	var report: FourXMarchReport = list.reports[0].seen_by(OWN_ID)
 	report.id = "mine"
 	report.losses["guard"] = 99
+	report.wounded["guard"] = 99
 	report.enemy_losses.clear()
 	report.reward.resources["food"] = 99
 	report.reward.items["key"] = 99
@@ -147,9 +156,10 @@ func test_what_a_game_does_to_a_report_stays_with_it() -> void:
 	var again: FourXMarchReport = list.reports[0].seen_by(OWN_ID)
 	assert_eq(again.id, "one")
 	assert_eq([again.losses, again.enemy_losses], [{"guard": 3}, {"wolf": 5}])
+	assert_eq(again.wounded, {"guard": 1})
 	assert_eq([again.reward.resources, again.reward.items], [{"food": 30}, {}])
 	assert_eq(again.players[0].name, "Ada")
-	assert_eq([again.payload], [_fight({"profiles": profiles})])
+	assert_eq([again.payload], [payload])
 
 
 func test_is_old_after_a_minute_or_when_the_server_pays() -> void:

@@ -175,12 +175,19 @@ func set_formation(slot: int, army: Dictionary[String, int]) -> void:
 	_change(func(base: FakeBase) -> void: base.formations.set_army(slot, army))
 
 
+## Puts wounded units into the hospital, also more than it has room for. They aren't among those of
+## [method set_units].
+func set_wounded(unit_id: String, count: int) -> void:
+	_change(func(base: FakeBase) -> void: base.wounded[unit_id] = count)
+
+
 func set_items(item_id: String, count: int) -> void:
 	_change(func(base: FakeBase) -> void: base.items[item_id] = count)
 
 
-## Meets what an order needs, and adds the queues and marches this level gives and what it makes
-## units stronger by. What else the research improves isn't part of the fake server.
+## Meets what an order needs, and adds the queues and marches this level gives, what it makes units
+## stronger by and the room it makes in the hospital. What else the research improves isn't part of
+## the fake server.
 func set_research(research_id: String, level: int) -> void:
 	_change(func(base: FakeBase) -> void: base.research[research_id] = level)
 
