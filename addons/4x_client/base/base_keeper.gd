@@ -373,6 +373,10 @@ func _signal_of(move: MarchMoves.Move) -> Signal:
 
 ## What in the base has ended by now and wasn't told.
 func _find_ended() -> Array[FourXTimed]:
+	# Whoever heard that things moved on can have freed the client, and `_perk_group_of` with it.
+	if _is_stopped:
+		return []
+
 	var now := now_ms()
 	return state.timed().filter(
 		func(each: FourXTimed) -> bool:

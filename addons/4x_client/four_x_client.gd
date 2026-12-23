@@ -84,6 +84,7 @@ const SessionFiles := preload("session/session_files.gd")
 const SessionMemory := preload("session/session_memory.gd")
 const SessionStore := preload("session/session_store.gd")
 const SignIn := preload("session/sign_in.gd")
+const StoppableClock := preload("time/stoppable_clock.gd")
 const SystemClock := preload("time/system_clock.gd")
 const TrainingRules := preload("training/training_rules.gd")
 const UpgradeRules := preload("building/upgrade_rules.gd")
@@ -124,7 +125,8 @@ var account: FourXAccount
 var _connection: FourXConnection
 var _pack: Pack
 var _sessions: SessionStore
-var _clock: Clock
+## Everything here has its time and its alarms from this one, so that they end with the client.
+var _clock: StoppableClock
 var _courier: Courier
 ## What the player has unlocked, for the profile and for the items that unlock something.
 var _wardrobe: Wardrobe
@@ -153,7 +155,7 @@ func _init(
 ) -> void:
 	_connection = connection
 	_pack = Pack.new(pack)
-	_clock = clock if clock else SystemClock.new()
+	_clock = StoppableClock.new(clock if clock else SystemClock.new())
 	if sessions:
 		_sessions = sessions
 	elif connection.address():
@@ -208,10 +210,10 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_RESUMED:
 		_bring_up_to_date()
 	elif what == NOTIFICATION_PREDELETE:
-		# A game can still hold a part, and that would go on reading.
-		for part_keeper: PartKeeper in _part_keepers:
-			part_keeper.stop()
+		# A game can still hold a part, and an order that waits holds all it needs. Those would go on.
+		_stop_keeping(_keeper)
 		_courier.forget_everything()
+		_clock.stop()
 
 
 ## Brings the player into their base: the one from last time, or a new one. Call it once the client
@@ -707,12 +709,17 @@ func _leave_base(answer: Answer) -> void:
 	# Held until the end, because its orders still have to give their results.
 	var keeper := _keeper
 	_keeper = null
+	_stop_keeping(keeper)
+	_courier.access = null
+	_courier.drop_everything(answer)
+
+
+## `keeper` is null before anybody has signed in.
+func _stop_keeping(keeper: BaseKeeper) -> void:
 	if keeper:
 		keeper.stop()
 	for part_keeper: PartKeeper in _part_keepers:
 		part_keeper.stop()
-	_courier.access = null
-	_courier.drop_everything(answer)
 
 
 ## The stored session stays, so that the player can come back.

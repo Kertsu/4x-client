@@ -3,6 +3,9 @@ extends "res://addons/4x_client/time/clock.gd"
 
 const MS_PER_SECOND := 1000
 
+## How many alarms were ever asked for.
+var alarms_set := 0
+
 ## Any numbers will do, as long as nothing relies on them being small or related.
 var _ticks_ms := 77_000
 var _wall_ms := 1_767_225_600_000
@@ -25,6 +28,7 @@ func wall_ms() -> int:
 
 
 func alarm_in(seconds: float) -> Alarm:
+	alarms_set += 1
 	var alarm := Alarm.new()
 	var pending := PendingAlarm.new()
 	pending.at_ms = _ticks_ms + ceili(seconds * MS_PER_SECOND)
