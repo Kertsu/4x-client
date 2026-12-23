@@ -1,6 +1,6 @@
 extends Control
-## Two players on one fake server, each with a profile to change and an alliance to found. Try a
-## name that the other one has.
+## Two players on one fake server, each with a profile to change and an alliance to found or join.
+## Try a name that the other one has.
 ##
 ## Like the other samples it uses only the add-on's public classes. The buttons at the top aren't
 ## part of a game. They put the fake server in the states a profile can be in.
@@ -22,7 +22,8 @@ var _cards: Array[PlayerCard] = []
 @onready var _no_connection: CheckBox = %NoConnection
 @onready var _skip: Button = %Skip
 @onready var _lose_answer: Button = %LoseAnswer
-@onready var _add_member: Button = %AddMember
+@onready var _share_ids: Button = %ShareIds
+@onready var _add_request: Button = %AddRequest
 @onready var _players: Container = %Players
 
 
@@ -36,7 +37,8 @@ func _ready() -> void:
 	_no_connection.toggled.connect(func(is_on: bool) -> void: _fake.is_reachable = not is_on)
 	_skip.pressed.connect(func() -> void: _fake.skip(SECONDS_TO_SKIP))
 	_lose_answer.pressed.connect(func() -> void: _fake.lose_next_answer())
-	_add_member.pressed.connect(_put_somebody_into_every_alliance)
+	_share_ids.pressed.connect(_tell_the_others_every_id)
+	_add_request.pressed.connect(_let_somebody_ask_every_alliance)
 	_fake.answer_delay_seconds = ANSWER_DELAY_SECONDS
 	for index: int in PLAYERS:
 		await _add_player()
@@ -59,12 +61,22 @@ func _add_player() -> void:
 		_fake.set_items(item_id, 1)
 
 
-## The client can't ask to join yet, so the fake server puts them there.
-func _put_somebody_into_every_alliance() -> void:
+## The server has no list of alliances. In a game, somebody who is in one shares its id, for example
+## in a chat.
+func _tell_the_others_every_id() -> void:
 	for card: PlayerCard in _cards:
 		var alliance := card.find_alliance()
 		if alliance:
-			_fake.set_alliance(_fake.add_player(), alliance.id)
+			for other: PlayerCard in _cards:
+				if other != card:
+					other.take_alliance_id(alliance.id)
+
+
+func _let_somebody_ask_every_alliance() -> void:
+	for card: PlayerCard in _cards:
+		var alliance := card.find_alliance()
+		if alliance:
+			_fake.add_join_request(_fake.add_player(), alliance.id)
 
 
 func _redraw() -> void:

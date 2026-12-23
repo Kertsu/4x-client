@@ -21,6 +21,7 @@ The first version. Played through against 4x-engine at commit `3e162cd`.
 - Ask for the timed events with `client.events`: which ones come, run or are over and still pay, for how long, the player's points, what they have to reach first, and the tiers with their rewards.
 - Ask for the player's name, picture, frame and motto with `client.profile`, what of it is unlocked and what a new name still needs, and change them. Items unlock more pictures and frames.
 - Ask for the player's alliance and its members with `client.alliance`, who on the map is an ally, and what founding one still needs. Found one and leave it.
+- Join an alliance: look one up by its id, ask to join, see whether the request still waits, and take it back. See who asks to join the player's, by name and picture, and let them in or turn them away.
 - Ask for the reports of what happened to the base, also while the player was away, with `client.reports`: how a march went and what it really brought, purchases, daily rewards and what the server paid by itself.
 - Ask for the player's account with `client.account`: its id for the support, and how long it is until it is deleted. Delete it, and take that back until the day has come. After that, signing in gives `ACCOUNT_DELETED` until the game starts over.
 - Listen for finished jobs, perks that ended, a changed base, and the connection going away and coming back.

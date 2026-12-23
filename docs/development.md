@@ -21,11 +21,11 @@ The tests use [GUT](https://github.com/bitwes/Gut). `scripts/test.sh` gets it th
 
 ## The samples
 
-There are three: the base screen, a map to drag around, and two players who can change their profile and found an alliance. All start on the fake server. The buttons at the top put that in the states a player can run into. In the first two, choose "Real engine" to play on the one from `scripts/run_engine.sh`. That one starts empty every time, so a player from before is refused with `ACCOUNT_DELETED`, and "New player" starts again.
+There are three: the base screen, a map to drag around, and two players who can change their profile, found an alliance and join the other's. All start on the fake server. The buttons at the top put that in the states a player can run into. In the first two, choose "Real engine" to play on the one from `scripts/run_engine.sh`. That one starts empty every time, so a player from before is refused with `ACCOUNT_DELETED`, and "New player" starts again.
 
 The map has a content pack of its own, so its engine is `scripts/run_engine.sh ../pinned-engine samples/map_screen/pack`. Press "New player" a few times to see others on it: those from before still stand there. Tap an army to send guards against it.
 
-The profiles are only on the fake server, because both players are on it at once. Give one of them the name of the other to see it refused. Once one has an alliance, "Add a member to every alliance" puts a neighbour into it, because the client can't ask to join yet.
+The profiles are only on the fake server, because both players are on it at once. Give one of them the name of the other to see it refused. Once one has an alliance, "Tell the other player the alliance's id" fills it in for the other one, who can look it up and ask to join. "Let somebody ask to join" makes a neighbour do that.
 
 ## The tests
 
@@ -47,6 +47,8 @@ Every scenario has a world to itself, so nobody in it meets the players of anoth
 `join()` brings a second player. The recorded answers have everything of the first player and then everything of the second, because two servers can answer two players in a different order. So a scenario in which one player waits for what the other did has to await that first.
 
 The engine gives a new base any free place at the edge of the map, so the map in `tests/content/` has room for only two, and is the same when seen in a mirror along its diagonal. `transcript.gd` uses that mirror, so the recorded answers don't depend on who got which place. Keep it that way: put new things on the diagonal. The way there is then as long from both places, too. A third player in a scenario is refused with `MAP_FULL`.
+
+A scenario for three or more players has a script with a pack of its own: `pack_folder()` says which, and `tests/content_with_room/` is one with a bigger map. Nobody can say who gets which place there, so the recorded answers leave the places out. Don't look at the map in such a scenario. The runner starts the engine again for another pack, on a database of its own.
 
 When a scenario changes, or the add-on moves on to a newer engine:
 

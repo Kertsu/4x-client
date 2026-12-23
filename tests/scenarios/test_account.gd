@@ -158,11 +158,15 @@ func test_what_others_see_of_a_player_who_is_gone() -> void:
 	assert_true((await client.alliance.found("The Hall", "HALL")).ok)
 	var other := join()
 	await other.client.sign_in()
-	await let_into_alliance(other, client, line)
+	# Two who came in at the same moment are in any order on the engine.
+	await pass_time(1)
+	await let_into_alliance(other, client)
 	await client.account.delete()
 	skip(SECONDS_TO_WAIT + 5)
 	await run_maintenance()
 
+	# The other one has just read the alliance, so only a new look shows what happened since.
+	other.client.notification(NOTIFICATION_APPLICATION_RESUMED)
 	other.client.alliance.is_known()
 	await pass_time(1)
 	var mine := other.client.alliance.mine()

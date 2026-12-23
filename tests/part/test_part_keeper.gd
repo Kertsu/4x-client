@@ -152,6 +152,42 @@ func test_a_part_can_look_before_it_asks() -> void:
 	assert_true(kept.is_due())
 
 
+func test_an_order_leaves_out_what_does_not_follow_it() -> void:
+	keeper.keep("one", _count)
+	var other := keeper.keep("other", _count)
+	other.follows_orders = false
+	keeper.start(base)
+	_order()
+	connection.answer(200, {})
+	connection.answer(200, {"count": 1})
+
+	assert_eq(_sent(), ["do", "one", "base-1"])
+
+
+func test_looks_something_up_without_keeping_it() -> void:
+	assert_eq((await keeper.look_up("/list")).code(), FourXResult.NOT_SIGNED_IN)
+	keeper.start(base)
+	@warning_ignore("missing_await")
+	_keep_lookup()
+	assert_eq(connection.sent[0].path, "/list")
+	connection.answer(200, {"count": 1})
+
+	assert_eq(answers[0].body, {"count": 1.0})
+	assert_eq(changes, 0)
+
+
+func test_what_is_looked_up_goes_before_the_background() -> void:
+	var one := keeper.keep("one", _count)
+	var other := keeper.keep("other", _count)
+	keeper.start(base)
+	_ask([one, other])
+	@warning_ignore("missing_await")
+	_keep_lookup()
+	connection.answer(200, {"count": 1})
+
+	assert_eq(_sent(), ["one", "list"])
+
+
 func test_a_read_can_give_up_and_be_tried_again() -> void:
 	var kept := keeper.keep("one", _count)
 	keeper.start(base)
@@ -549,6 +585,10 @@ func _claim(claims: Array[FourXClaim]) -> void:
 
 func _keep_answer() -> void:
 	answers.append(await keeper.give_order("do"))
+
+
+func _keep_lookup() -> void:
+	answers.append(await keeper.look_up("/list"))
 
 
 ## The last step of every path.

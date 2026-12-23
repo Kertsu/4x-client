@@ -39,10 +39,11 @@ func skip(seconds: float) -> void:
 	_ahead_of_ticks_ms += roundi(seconds * MS_PER_SECOND)
 
 
-## Opens a new world. Every base that is founded from now on is in it.
-func open_world() -> void:
+## Opens a new world that plays with the pack in this folder. Every base that is founded from now on
+## is in it.
+func open_world(pack_folder: String) -> void:
 	await _set_state()
-	await _control_with("/world", null)
+	await _control_with("/world", {"packFolder": ProjectSettings.globalize_path(pack_folder)})
 
 
 ## A server runs it every few minutes when it is set to.

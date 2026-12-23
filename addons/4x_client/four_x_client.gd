@@ -103,7 +103,7 @@ var events: FourXEvents
 var reports: FourXReports
 ## How other players see this one: a name, a picture, a frame and a motto.
 var profile: FourXProfile
-## The alliance the player is in, with its members.
+## The alliance the player is in, with its members and who asks to join, and the way into one.
 var alliance: FourXAlliances
 ## The VIP ladder: the player's points and level, and what the next one takes.
 var vip: FourXVip
@@ -174,10 +174,10 @@ func _init(
 	events = FourXEvents.new(_new_part_keeper())
 	reports = FourXReports.new(_new_part_keeper(), QuestResets.next_ms.bind(_pack))
 	var alliance_keeper := _new_part_keeper()
-	alliance = FourXAlliances.new(alliance_keeper, _pack)
+	alliance = FourXAlliances.new(alliance_keeper, _pack, _clock, map_keeper.outdate)
 	# The map shows its tag, and the alliance shows the name and the picture of every member.
 	alliance_keeper.ordered.connect(map_keeper.outdate)
-	profile_keeper.ordered.connect(alliance_keeper.outdate)
+	profile_keeper.ordered.connect(alliance_keeper.outdate_for_order)
 	_deletion = Deletion.new(_courier)
 	_deletion.worked.connect(_leave_base)
 	account = FourXAccount.new(_new_part_keeper(), _deletion)

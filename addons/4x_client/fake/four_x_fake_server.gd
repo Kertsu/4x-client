@@ -20,6 +20,7 @@ const Fact := preload("fact.gd")
 const FakeAlliances := preload("fake_alliances.gd")
 const FakeBase := preload("fake_base.gd")
 const FakeEvents := preload("fake_events.gd")
+const FakeJoinRequests := preload("fake_join_requests.gd")
 const FakeMap := preload("fake_map.gd")
 const FakeMapView := preload("fake_map_view.gd")
 const FakeMarch := preload("fake_march.gd")
@@ -385,6 +386,23 @@ func set_alliance(base_id: String, alliance_id: String) -> void:
 	doorbell_rang.emit()
 
 
+## Lets a player ask to join an alliance, by the ids that [method set_alliance] takes. They don't
+## have to wait after leaving another. If they are in one, nothing happens.
+func add_join_request(base_id: String, alliance_id: String) -> void:
+	if not _profiles.has(base_id):
+		push_error("The fake server has no base %s." % base_id)
+		return
+	if not _alliances.find(alliance_id):
+		push_error("The fake server has no alliance %s." % alliance_id)
+		return
+	if _alliances.find_of(base_id):
+		push_error("The base %s is in an alliance." % base_id)
+		return
+
+	_alliances.ask(base_id, alliance_id, _now_ms())
+	doorbell_rang.emit()
+
+
 ## Lets a hostile army on the map be beaten, and be back in [param seconds].
 func beat_spawn(spawn_id: String, seconds: float) -> void:
 	_map_view.beat_spawn(spawn_id, _ms_in(seconds), _now_ms())
@@ -460,10 +478,24 @@ func _handle(request: Request) -> Answer:
 	var refusal := _sessions.find_refusal(request.token, _now_ms())
 	if refusal:
 		return refusal
-	if request.path.begins_with("/map?"):
-		return _map_view.answer(request.path.get_slice("?", 1), _now_ms())
+	var shown := _show_to_everybody(request)
+	if shown:
+		return shown
 
 	return _handle_player(_sessions.get_player(request.token), request)
+
+
+## What every player gets the same answer about. Null when the request is for something else.
+func _show_to_everybody(request: Request) -> Answer:
+	if request.method != Request.GET:
+		return null
+	if request.path.begins_with("/map?"):
+		return _map_view.answer(request.path.get_slice("?", 1), _now_ms())
+	if request.path.begins_with("/alliances/"):
+		return _show_alliance(request.path.trim_prefix("/alliances/").uri_decode())
+	if request.path.begins_with("/bases/") and request.path.ends_with("/profile"):
+		return _show_profile(request.path.get_slice("/", 2))
+	return null
 
 
 func _handle_player(player: FakePlayer, request: Request) -> Answer:
@@ -488,6 +520,23 @@ func _handle_player(player: FakePlayer, request: Request) -> Answer:
 	return _take_order(player, request, steps.slice(2))
 
 
+func _show_alliance(alliance_id: String) -> Answer:
+	if not FakeJoinRequests.is_id(alliance_id):
+		return _refuse(BAD_REQUEST, "BAD_REQUEST", "not an id")
+	var alliance := _alliances.find(alliance_id)
+	if not alliance:
+		return _refuse(NOT_FOUND, "UNKNOWN_ALLIANCE", "there is no such alliance")
+
+	return _give(_alliances.alliance_to_view(alliance))
+
+
+func _show_profile(base_id: String) -> Answer:
+	if not _profiles.has(base_id):
+		return _refuse(NOT_FOUND, "NOT_FOUND", "base not found")
+
+	return _give(_profiles.to_view(base_id))
+
+
 ## `steps` is the path under the base, empty for the base itself.
 func _show_part(player: FakePlayer, steps: PackedStringArray) -> Answer:
 	var base := player.base.settled_to(_now_ms())
@@ -495,14 +544,17 @@ func _show_part(player: FakePlayer, steps: PackedStringArray) -> Answer:
 	match "/".join(steps):
 		"sign-in":
 			part = FakeStreak.to_view(_pack, base, _now_ms())
-		"profile":
-			part = _profiles.to_view(base.id)
 		"profile/unlocks":
 			part = _profiles.unlocks_to_view(base.id)
 		"alliance":
 			part = _alliances.to_view(base.id)
 		"vip":
 			part = FakeVip.to_view(_pack, base)
+		"alliance/requests":
+			var alliance := _alliances.find_of(base.id)
+			if not alliance:
+				return _refuse_for_alliance("NOT_IN_ALLIANCE")
+			part = _alliances.requests_to_view(alliance)
 		"quests":
 			# After this question the engine saves the base. Amounts are added up in other pieces from
 			# there on, which can show in the last digit.
@@ -534,6 +586,7 @@ func _delete_due_accounts() -> void:
 		if player.is_founded:
 			if _alliances.find_of(player.base.id):
 				_alliances.leave(player.base.id, _now_ms())
+			_alliances.take_back(player.base.id)
 			_profiles.reset(player.base.id)
 		_sessions.forget(player)
 		_players.erase(guest_secret)
@@ -621,6 +674,11 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 			refusal = _found_alliance(player, body, request.key)
 		"alliance" when steps[1] == "leave":
 			refusal = _leave_alliance(player, request.key)
+		"alliance" when steps[1] == "request":
+			refusal = _ask_to_join(player, request, body)
+		"alliance" when steps[1] in ["approve", "reject"]:
+			var asking_id: String = body.baseId
+			refusal = _decide(player, asking_id, steps[1] == "approve", request.key)
 		"sign-in":
 			refusal = _claim_daily_reward(player, settled, request.key)
 		"quests":
@@ -799,9 +857,7 @@ func _found_alliance(player: FakePlayer, body: Dictionary, key: String) -> Answe
 	var tag: String = body.get("tag", "")
 	var problem := _alliances.problem(player.base.id, alliance_name, tag, _now_ms())
 	if problem:
-		var conflicts := ["ALREADY_IN_ALLIANCE", "ALLIANCE_COOLDOWN", "NAME_TAKEN", "TAG_TAKEN"]
-		var status := CONFLICT if problem in conflicts else BAD_REQUEST
-		return _refuse(status, problem, "refused for the alliance")
+		return _refuse_for_alliance(problem)
 
 	var alliance := _alliances.found(player.base.id, alliance_name, tag, _now_ms())
 	player.results[key] = _alliances.alliance_to_view(alliance)
@@ -811,11 +867,59 @@ func _found_alliance(player: FakePlayer, body: Dictionary, key: String) -> Answe
 ## Null when the player is out.
 func _leave_alliance(player: FakePlayer, key: String) -> Answer:
 	if not _alliances.find_of(player.base.id):
-		return _refuse(CONFLICT, "NOT_IN_ALLIANCE", "refused for the alliance")
+		return _refuse_for_alliance("NOT_IN_ALLIANCE")
 
 	_alliances.leave(player.base.id, _now_ms())
 	player.results[key] = _alliances.to_view(player.base.id)
 	return null
+
+
+## Null when the player asks now, or has taken it back.
+func _ask_to_join(player: FakePlayer, request: Request, body: Dictionary) -> Answer:
+	var base_id := player.base.id
+	if request.method == Request.DELETE:
+		if not _alliances.take_back(base_id):
+			return _refuse_for_alliance("UNKNOWN_REQUEST")
+		player.results[request.key] = _alliances.to_view(base_id)
+		return null
+
+	var alliance_id: String = body.allianceId
+	var problem := _alliances.problem_with_asking(base_id, alliance_id, _now_ms())
+	if problem:
+		return _refuse_for_alliance(problem)
+
+	player.results[request.key] = _alliances.ask(base_id, alliance_id, _now_ms())
+	return null
+
+
+## Null when they are in, or turned away.
+func _decide(player: FakePlayer, asking_id: String, is_approved: bool, key: String) -> Answer:
+	var problem := _alliances.problem_with_deciding(player.base.id, asking_id, is_approved)
+	if problem:
+		return _refuse_for_alliance(problem)
+
+	player.results[key] = _alliances.decide(player.base.id, asking_id, is_approved, _now_ms())
+	return null
+
+
+func _refuse_for_alliance(problem: String) -> Answer:
+	var status := BAD_REQUEST
+	if problem in ["UNKNOWN_ALLIANCE", "UNKNOWN_REQUEST"]:
+		status = NOT_FOUND
+	elif (
+		problem
+		in [
+			"ALREADY_IN_ALLIANCE",
+			"NOT_IN_ALLIANCE",
+			"ALLIANCE_COOLDOWN",
+			"ALLIANCE_FULL",
+			"NOT_PERMITTED",
+			"NAME_TAKEN",
+			"TAG_TAKEN",
+		]
+	):
+		status = CONFLICT
+	return _refuse(status, problem, "refused for the alliance")
 
 
 ## Null when it was given.

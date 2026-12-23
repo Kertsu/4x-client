@@ -2,7 +2,7 @@
 
 `FourXClient` is the one class a game talks to. This page shows how its parts fit together. Every method, signal and reason is described in Godot's own help: press F1 and search for `FourXClient`.
 
-[samples/base_screen](../samples/base_screen) is a whole screen made this way, [samples/map_screen](../samples/map_screen) a map to drag around, and [samples/profile_screen](../samples/profile_screen) two players who change their profiles and found alliances.
+[samples/base_screen](../samples/base_screen) is a whole screen made this way, [samples/map_screen](../samples/map_screen) a map to drag around, and [samples/profile_screen](../samples/profile_screen) two players who change their profiles, found alliances and join each other's.
 
 ## Set it up
 
@@ -511,6 +511,44 @@ for base in Client.map.bases_in(area):
 
 When `found()` or `leave()` gives its result, the alliance is up to date, and the map is read again when somebody asks for it. So the tag is on it a moment later.
 
+### Joining one
+
+A player asks to join, and the leader lets them in or not. The server has no list of alliances yet, so a player gets the id from somebody who is in one, as `mine().id`:
+
+```gdscript
+var lookup := await alliance.look_up(alliance_id)    # any alliance, to see it before asking
+if lookup.ok:
+	show_alliance(lookup.alliance)                     # like mine(), and it doesn't change
+
+for missing in alliance.missing_for_asking():
+	show_missing(missing)
+
+await alliance.ask_to_join(alliance_id)
+if alliance.asked():                                 # the id of the alliance, "" for none
+	show_waiting()
+await alliance.cancel_request()
+```
+
+The other side sees who asks, by name and picture:
+
+```gdscript
+for request in alliance.requests():                  # oldest first
+	add_request(request.base_id, request.name, request.avatar)
+
+for missing in alliance.missing_for_approving():     # the alliance can be full
+	show_missing(missing)
+
+await alliance.approve(base_id)
+await alliance.reject(base_id)
+```
+
+- **One at a time.** Asking another alliance takes the first request back. Asking the same one again puts the player at the end of its list.
+- **Let in or turned away.** Nobody tells the client, so it looks every 10 seconds while a screen asks for `asked()` or `mine()`. When `asked()` is empty all of a sudden, `mine()` is there for a player who was let in, with the new allies. Otherwise they were turned away, or the alliance has ended: then `look_up()` gives `UNKNOWN_ALLIANCE`. The map is read again when the alliance has changed, so the new tag is on it a moment later.
+- **`requests()` is read only while you ask for it,** and then every 10 seconds. So ask while the player looks at the list. It is empty for a player in no alliance, and until the first answer: `are_requests_known()` tells that apart from nobody asking. Every member can see it.
+- **The names come a moment after the list,** one by one, because the server's list has only ids. Until then `name` and `avatar` are empty, and `changed` tells of each. The client keeps them for 5 minutes, so a new name of somebody who still waits can take that long to show. After the phone slept it reads them again.
+- **Who may decide** is up to the server: the leader, and in some games members of a high rank. The others get `NOT_PERMITTED`.
+- **What only the server knows.** Asking: `UNKNOWN_ALLIANCE`, `WRONG_WORLD`, `BAD_REQUEST` for something that is no id, and the wait of a player who didn't leave with this client. Deciding: `UNKNOWN_REQUEST` when it is gone, and `RANK_FULL`. A refusal ends no request.
+
 ## Deleting the account
 
 Both app stores ask for it: a player who can make an account has to be able to delete it inside the game, without writing to anybody. `account` is the part for that:
@@ -554,7 +592,7 @@ Besides:
 
 ## What it doesn't do yet
 
-- Join an alliance, invite somebody, or do anything with its members. Ranks, titles, and changing its name, tag or description.
+- Find an alliance without its id, invite somebody, or put a member out. Ranks, titles, and changing an alliance's name, tag or description.
 - Everything else the engine has: gathering, attacks on other bases, rallies and so on. An order the client doesn't know can't be given through it.
 - Send units to anything but a hostile army, or show the map of another world. A march of another kind, sent with something else than this client, takes up its place in `limit()` but isn't in `all()`. So do units that help an ally.
 - Tell how a fight would go before the units leave, or what a full store has turned away.
