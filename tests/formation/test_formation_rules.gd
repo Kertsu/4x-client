@@ -96,6 +96,57 @@ func test_units_count_once_they_are_trained() -> void:
 	assert_eq(_at_home({"guard": 20}, NOW_MS + 30_000), {"guard": 15})
 
 
+## The rest is as in the engine's own tests of `garrison`.
+func test_nobody_defends_without_a_formation_that_guards() -> void:
+	_set_formations([[{"guard": 3}, false], [{}, false]])
+	assert_eq(_garrison(), {})
+
+
+func test_each_unit_defends_once() -> void:
+	view["units"] = {"guard": 5, "carrier": 2}
+	_set_formations([[{"guard": 3}, true], [{"guard": 4, "carrier": 2}, false]])
+	assert_eq(_garrison(), {"guard": 3})
+	_set_formations([[{"guard": 3}, true], [{"guard": 4, "carrier": 2}, true]])
+	assert_eq(_garrison(), {"guard": 5, "carrier": 2})
+	_set_formations([[{"guard": 9}, true], [{"guard": 4, "carrier": 1}, true]])
+	assert_eq(_garrison(), {"guard": 5, "carrier": 1})
+
+
+func test_whoever_is_not_at_home_is_not_in_the_garrison() -> void:
+	_set_formations([[{"carrier": 4}, true], [{}, true]])
+	assert_eq(_garrison(), {})
+
+
+## The engine asks only the base who is at home, and not the pack.
+func test_units_that_the_pack_would_not_let_go_defend() -> void:
+	_set_formations([[{"dragon": 9, "archer": 1}, true]])
+	assert_eq(_garrison(), {"dragon": 3, "archer": 1})
+
+
+func test_the_garrison_grows_at_the_moment_units_are_trained() -> void:
+	view["trainingQueue"] = [BaseViews.training("t1", "guard", 5, 30)]
+	_set_formations([[{"guard": 12}, true], [{"guard": 9}, true]])
+	assert_eq(_garrison(NOW_MS + 29_999), {"guard": 10})
+	assert_eq(_garrison(NOW_MS + 30_000), {"guard": 15})
+
+
+func test_a_formation_that_goes_with_a_perk_defends_no_more() -> void:
+	_set_formations([[{"guard": 4}, true], [{}, false], [{"guard": 4}, true]])
+	assert_eq(_garrison(NOW_MS + 49_999), {"guard": 8})
+	assert_eq(_garrison(NOW_MS + 50_000), {"guard": 4})
+
+
+## Each is an army and whether it guards the base.
+func _set_formations(entries: Array) -> void:
+	view["formations"] = entries.map(
+		func(entry: Array) -> Dictionary: return {"army": entry[0], "defends": entry[1]}
+	)
+
+
+func _garrison(now_ms: int = NOW_MS) -> Dictionary[String, int]:
+	return FormationRules.garrison(pack, BaseViews.state(view), now_ms)
+
+
 func _armies(now_ms: int) -> Array:
 	return FormationRules.usable(pack, BaseViews.state(view), now_ms).map(
 		func(formation: Formation) -> Dictionary: return formation.army

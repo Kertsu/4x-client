@@ -262,7 +262,7 @@ func test_a_freed_client_leaves_no_part_behind() -> void:
 	assert_true(held.get_ref() == null)
 
 
-## Saves one that guards the base, which a game can't do yet.
+## Saves an army and that it guards the base with one order, which a game can't do.
 func _tick(slot: int, army: Dictionary[String, int]) -> void:
 	var path := "formations/%d" % slot
 	await client._keeper.give_order(path, _body(army, true), null, RequestScript.PUT)

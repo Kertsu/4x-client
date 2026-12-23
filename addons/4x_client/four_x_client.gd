@@ -98,7 +98,7 @@ var map: FourXMap
 var store: FourXStore
 ## What the base has sent out: marches against the hostile armies on the map.
 var marches: FourXMarches
-## The line-ups that the player has saved for marches.
+## The line-ups that the player has saved for marches, and which of them guard the base.
 var formations: FourXFormations
 ## The timed events: those that come, those that run, and those that are over but still pay.
 var events: FourXEvents

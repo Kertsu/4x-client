@@ -32,9 +32,27 @@ func test_an_army_that_is_put_in_leaves_alone_who_guards_the_base() -> void:
 	)
 
 
+func test_letting_one_guard_the_base_leaves_alone_its_army() -> void:
+	formations.set_army(0, {"guard": 1})
+	formations.set_defending(0, true)
+	formations.set_defending(1, true)
+	formations.set_defending(1, false)
+	formations.set_defending(2, true)
+	assert_eq(
+		formations.to_view(3),
+		[
+			{"army": {"guard": 1}, "defends": true},
+			{"army": {}, "defends": false},
+			{"army": {}, "defends": true},
+		]
+	)
+
+
 func test_a_copy_goes_its_own_way() -> void:
 	formations.set_army(0, {"guard": 1})
 	var copy := formations.copy()
+	copy.set_defending(0, true)
+	assert_eq(formations.to_view(1), [{"army": {"guard": 1}, "defends": false}])
 	copy.set_army(0, {"guard": 2})
 	copy.save(1, Formation.new({"guard": 3}), 2)
 	assert_eq(_armies(2), [{"guard": 1}, {}])

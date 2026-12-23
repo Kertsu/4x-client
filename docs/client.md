@@ -479,9 +479,26 @@ await Client.marches.send_to_spawn(spawn.id, at_home)
 
 - **A formation takes no units.** It only says who would go. So it can name more than the base has, and two can name the same ones. Show what is at home next to what is saved.
 - **`units_at_home_for()` can be more than one march may have.** Which units stay behind then is for the player to choose, so the client doesn't. `missing_for_spawn()` says `MARCH_SIZE_EXCEEDED`, with both numbers. Units that can't fight or that the pack doesn't have are left out, and when nobody is at home it is empty, which `missing_for_spawn()` calls `INVALID_COUNT`.
-- **How many there are can change,** like `marches.limit()`. When a perk ends that let one more march leave, the last formation is gone from `all()`. The server keeps its army, and it is back with the next such perk. But **saving another formation in the meantime makes the server forget it.** A game may want to say so.
+- **How many there are can change,** like `marches.limit()`. When a perk ends that let one more march leave, the last formation is gone from `all()`. The server keeps its army, and it is back with the next such perk. But **saving another formation in the meantime makes the server forget it,** and so does letting another one guard the base. A game may want to say so.
 - **A unit that an update took out of the pack** can still be in a formation. `all()` and `find()` show it like the server does. Save the line-up without it, because the server refuses it with `UNKNOWN_UNIT`.
 - **What you get is yours.** Changing it changes nothing in the client. Give it to `set_army()` for that.
+
+### The garrison
+
+Formations can also guard the base while the player is away. Without one that does, a base that is attacked defends itself with nobody:
+
+```gdscript
+await Client.formations.set_defending(0, true)            # false: not any more
+Client.formations.is_defending(0)
+
+var garrison := Client.formations.garrison()              # who would defend the base this moment
+```
+
+- **It follows by itself** when units are trained, sent off or come home, and when formations come and go. Ask again after `changed`, like for everything else.
+- **No unit counts twice,** also when two formations that guard the base name it. One that guards the base can still be sent away. Then it is missing. [The wounded](#the-wounded) aren't at home either.
+- **An empty garrison has two reasons.** Either `is_defending()` is false for all of them, or those that guard the base have nobody at home. An empty formation can guard it, too, and helps nobody. A game may want to warn, with other words for each.
+- **Ticking sends the whole formation,** so the server checks its army again. With a unit that an update took out of the pack, both `true` and `false` are refused with `UNKNOWN_UNIT`. `missing_for_change(0, Client.formations.find(0))` says it before. Save the line-up without that unit first. Tell the player to: `garrison()` has the unit, like on the server, but the server can't work out a fight with it.
+- **The army and the guarding don't undo each other,** also when the player changes both at once.
 
 ## The wounded
 
@@ -767,7 +784,7 @@ Besides:
 ## What it doesn't do yet
 
 - Find an alliance without its id, or invite somebody. Ranks, titles, and changing an alliance's name or tag.
-- Say which formations guard the base. Saving a line-up leaves that as it is.
+- Count the troops of allies in the garrison, or tell of an attack on the base.
 - Everything else the engine has: gathering, attacks on other bases, rallies and so on. An order the client doesn't know can't be given through it.
 - Heal the [wounded](#the-wounded), or say who is being healed.
 - Send units to anything but a hostile army, or show the map of another world. A march of another kind, sent with something else than this client, takes up its place in `limit()` but isn't in `all()`. So do units that help an ally.

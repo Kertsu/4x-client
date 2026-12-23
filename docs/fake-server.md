@@ -24,6 +24,7 @@ Set it up before signing in, or change it while playing, with calls such as `Cli
 | Several buildings of one kind                  | `set_level("farm", 2, 1)`, `add_build("farm", 5, 1)`: 1 is the second farm    |
 | A building in a slot the pack has lost         | `set_level("farm", 1, 3)`, when the pack has three slots                      |
 | A formation with a unit that the pack has lost | `set_formation(0, {"catapult": 5})`                                           |
+| A formation that guards the base               | `set_defending(0, true)`, also with a unit that the pack has lost              |
 | Finished research                              | `set_research("archery", 1)`                                                  |
 | The player's role                              | `set_role("mason")`, or `set_role("")` for none                               |
 | Days in a row, with today's reward waiting     | `set_streak(6)`                                                               |

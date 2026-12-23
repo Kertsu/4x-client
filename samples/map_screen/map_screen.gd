@@ -1,7 +1,7 @@
 extends Control
 ## A map to drag around: the player's base, other players, hostile armies and places to gather from.
-## Tap an army to send guards against it, and watch them walk. Save how many go as a formation, and
-## send that with one tap.
+## Tap an army to send guards against it, and watch them walk. Save how many go as a formation, send
+## that with one tap, and let it guard the base.
 ##
 ## Like the base screen it uses only the add-on's public classes. The rows of buttons at the top
 ## aren't part of a game. They put the fake server in the states a map can be in.
@@ -55,6 +55,7 @@ var _chosen_spawn := ""
 @onready var _train: Button = %Train
 @onready var _missing: Label = %Missing
 @onready var _formations: Control = %Formations
+@onready var _garrison: Label = %Garrison
 @onready var _marches: Control = %Marches
 @onready var _news: Label = %News
 @onready var _reports: Label = %Reports
@@ -139,6 +140,7 @@ func _sign_in() -> void:
 	_missing.text = ""
 	_news.text = ""
 	_reports.text = ""
+	_garrison.text = ""
 	_show_marches([])
 	_show_formations(0)
 	_status.text = "Signing in…"
@@ -161,6 +163,7 @@ func _on_session_ended(reason: String) -> void:
 	_map.queue_redraw()
 	_show_marches([])
 	_show_formations(0)
+	_garrison.text = ""
 	_status.text = "You were signed out: %s" % reason
 
 
@@ -180,6 +183,7 @@ func _redraw() -> void:
 	_show_reports()
 	_show_what_is_missing()
 	_show_formations(_client.formations.all().size())
+	_garrison.text = _describe_garrison()
 
 
 func _look_closer(tile: Vector2i) -> void:
@@ -247,10 +251,22 @@ func _show_formations(count: int) -> void:
 		var added := FormationRow.new(_client, slot)
 		added.save_pressed.connect(_save_formation.bind(slot))
 		added.send_pressed.connect(_send_formation.bind(slot))
+		added.guard_toggled.connect(_let_guard.bind(slot))
 		_formations.add_child(added)
 
 	for row: FormationRow in _formations.get_children():
 		row.redraw(_chosen_spawn)
+
+
+## Who would defend the base, or why nobody would.
+func _describe_garrison() -> String:
+	var garrison := _client.formations.garrison()
+	if garrison:
+		return "Garrison: %s" % garrison
+	for slot: int in _client.formations.all().size():
+		if _client.formations.is_defending(slot):
+			return "Garrison: nobody of those who guard the base is at home"
+	return "Garrison: nobody, because no formation guards the base"
 
 
 ## One row for every march that isn't home, oldest first.
@@ -307,6 +323,11 @@ func _send_formation(slot: int) -> void:
 func _save_formation(slot: int) -> void:
 	var result := await _client.formations.set_army(slot, _army())
 	_tell("Saved" if result.ok else "Can't save it: %s" % result.reason)
+
+
+func _let_guard(is_on: bool, slot: int) -> void:
+	var result := await _client.formations.set_defending(slot, is_on)
+	_tell("Saved" if result.ok else "Can't change it: %s" % result.reason)
 
 
 func _send_army(army: Dictionary[String, int]) -> void:

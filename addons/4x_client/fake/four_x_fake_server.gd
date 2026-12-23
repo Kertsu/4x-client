@@ -178,6 +178,12 @@ func set_formation(slot: int, army: Dictionary[String, int]) -> void:
 	_change(func(base: FakeBase) -> void: base.formations.set_army(slot, army))
 
 
+## Lets a formation guard the base or not, also when the player couldn't, like
+## [method set_formation].
+func set_defending(slot: int, defends: bool) -> void:
+	_change(func(base: FakeBase) -> void: base.formations.set_defending(slot, defends))
+
+
 ## Puts wounded units into the hospital, also more than it has room for. They aren't among those of
 ## [method set_units].
 func set_wounded(unit_id: String, count: int) -> void:

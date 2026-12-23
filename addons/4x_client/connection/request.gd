@@ -15,6 +15,9 @@ var path: String
 ## Null for a request without one. A callable gives it when the request leaves for the first time,
 ## for an order that has to know what the server answered to those before it.
 var body: Variant
+## For a `body` that is a callable: whether it can be written yet, so `func() -> bool`. While it
+## can't, the order waits and everything else goes past it.
+var can_write_body: Callable
 ## Lets the server see that a request sent again is the same one, so that it runs only once. Empty
 ## for a request that needs none.
 var key: String
@@ -55,6 +58,10 @@ func write_body() -> void:
 	if body is Callable:
 		var write: Callable = body
 		body = write.call()
+
+
+func is_held_up() -> bool:
+	return body is Callable and can_write_body.is_valid() and not can_write_body.call()
 
 
 func is_action() -> bool:

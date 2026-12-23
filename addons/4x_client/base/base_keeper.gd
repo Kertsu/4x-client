@@ -67,6 +67,11 @@ var _checked_ms := 0
 var _told: Array[String] = []
 ## Perks whose order isn't decided yet. The end of one that they may replace waits for that.
 var _ordered_perks: Array[FourXPerk] = []
+## Whether `state` has all that orders with a callable as their body did. After one that ended
+## undecided, only the next base says so.
+var _is_state_sure := true
+## How many such orders aren't decided yet.
+var _repeating_orders := 0
 var _march_moves := MarchMoves.new()
 ## What marches did up to `state` and wasn't told yet.
 var _moves: Array[MarchMoves.Move] = []
@@ -149,6 +154,10 @@ func _learn(answer: Answer, ordered: FourXTimed, ended: Array[FourXTimed]) -> St
 
 	_server_clock.learn(newer.as_of_ms, answer.sent_ticks_ms, answer.received_ticks_ms)
 	state = newer
+	if not _is_state_sure:
+		# The answer to another order can say so while the read still fails.
+		reader.is_awaited = false
+	_is_state_sure = true
 	reader.path = "/bases/%s" % state.id
 	# A job that takes no time has ended at the very moment the answer is from.
 	_checked_ms = newer.as_of_ms - 1
@@ -158,7 +167,8 @@ func _learn(answer: Answer, ordered: FourXTimed, ended: Array[FourXTimed]) -> St
 
 
 ## Gives an order whose answer is the base: a POST to `path` under it, or another method. `started`
-## is the job or perk that it starts, if it starts one. `body` can be a callable, see `Request`.
+## is the job or perk that it starts, if it starts one. `body` can be a callable, see `Request`, for
+## an order that says again what is in `state`. It waits until that is sure to be true.
 ## `content` gets all that the server answered, for an order that has something beside the base.
 func give_order(
 	path: String,
@@ -169,9 +179,19 @@ func give_order(
 ) -> FourXResult:
 	var address := "/bases/%s/%s" % [state.id, path]
 	var request := Request.action(address, body, Uuid.random(), method)
+	if body is Callable:
+		request.can_write_body = _can_repeat_state
+		_repeating_orders += 1
+		if not _is_state_sure:
+			_read_for_orders()
+			# Whoever heard of the new base can have signed the player out.
+			if _is_stopped:
+				return FourXResult.refusal(FourXResult.NO_ANSWER)
 	if started is FourXPerk:
 		_ordered_perks.append(started)
 	var answer := await _courier.deliver(request)
+	if body is Callable:
+		_repeating_orders -= 1
 	if started is FourXPerk:
 		_ordered_perks.erase(started)
 
@@ -180,7 +200,9 @@ func give_order(
 		if started is FourXPerk and not _find_ended().is_empty():
 			_tell([])
 		# It may have run after all, or the base isn't what the player was looking at.
-		read_again()
+		if body is Callable and not answer.is_final():
+			_is_state_sure = false
+		_read_for_orders()
 		return FourXResult.refusal(answer.code(), answer.message())
 
 	content.merge(answer.body)
@@ -195,6 +217,18 @@ func give_order(
 
 	_tell(ended)
 	return FourXResult.success()
+
+
+func _can_repeat_state() -> bool:
+	return _is_state_sure
+
+
+## Reads the base, before what nobody waits for if an order has to know it. Only then, because a
+## read that fails would hold up those of the parts.
+func _read_for_orders() -> void:
+	if not _is_state_sure:
+		reader.is_awaited = _repeating_orders > 0
+	read_again()
 
 
 ## Brings the picture up to date. Without a connection that happens as soon as there is one.
