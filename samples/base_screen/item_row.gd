@@ -60,6 +60,8 @@ func _chosen_job() -> FourXJob:
 func _list_jobs() -> void:
 	var running: Array[FourXJob] = []
 	var jobs := _client.builds() as Array + _client.trainings() as Array
+	if _client.healing():
+		jobs.append(_client.healing())
 	for job: FourXJob in jobs + _client.researches() as Array:
 		if _item.works_on(job.queue()):
 			running.append(job)

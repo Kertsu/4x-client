@@ -393,6 +393,38 @@ func test_shows_the_wounded() -> void:
 	assert_lt(_width_needed(), _width_of_the_window(), "the page still fits")
 
 
+func test_heals_the_wounded() -> void:
+	await _until(func() -> bool: return _text_of("%Status") == "Online")
+	assert_false(_has_a_row("%Healing"))
+
+	_press("3 wounded")
+	await _until(func() -> bool: return _is_on_screen("%Healing", "guard, 3 wounded"))
+	assert_true(_has_a_row("%Healing"))
+	assert_true(_is_on_screen("%Healing", "Costs 10 food, 0:02"))
+	assert_lt(_width_needed(), _width_of_the_window(), "the page still fits")
+	_press("Heal")
+	await _until(func() -> bool: return _text_of("%Jobs").begins_with("healing 1 × guard"))
+	assert_eq(_text_of("%Hospital"), "Hospital: 2 wounded, 1 being healed, holds 25")
+	assert_true(_is_on_screen("%Healing", "Missing: a free queue"))
+
+	_press("Sleep 1 hour")
+	await _until(func() -> bool: return _text_of("%News").contains("1 × guard healed."))
+	assert_true(_is_on_screen("%Units", "guard, 1 at home, 2 wounded"))
+
+
+func test_has_words_for_the_hospital() -> void:
+	var folder := FourXPackFolder.new("res://samples/base_screen/pack")
+	var server := FourXFakeServer.new(folder)
+	server.add_healing("guard", 2, 60)
+	var client := FourXClient.new(server, folder)
+	add_child_autofree(client)
+	await client.sign_in()
+	assert_eq(Wording.hospital(client), "Hospital: 0 wounded, 2 being healed, holds 0")
+
+	var few: Array[FourXMissing] = [FourXMissing.new("INSUFFICIENT_WOUNDED", "guard", 4, 3)]
+	assert_eq(Wording.missing(few), "Missing: only 3 wounded")
+
+
 func test_shows_an_inbox() -> void:
 	await _until(func() -> bool: return _texts_in("%Reports") == "New: 0")
 	_press_in("%DailyReward", 0)
@@ -550,6 +582,13 @@ func _is_shown(control_name: String) -> bool:
 func _is_on_screen(container_name: String, text: String) -> bool:
 	return screen.get_node(container_name).find_children("*", "Label", true, false).any(
 		func(label: Label) -> bool: return label.text == text
+	)
+
+
+## Whether a part of the screen shows any of its rows.
+func _has_a_row(part_name: String) -> bool:
+	return screen.get_node(part_name).get_children().any(
+		func(row: Control) -> bool: return row.visible
 	)
 
 

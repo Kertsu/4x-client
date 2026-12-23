@@ -42,12 +42,14 @@ var amounts: Dictionary[String, float] = {}
 ## By building and slot, like in the base view.
 var levels: Dictionary[String, PackedInt32Array] = {}
 var units: Dictionary[String, int] = {}
-## Those in the hospital.
+## Those in the hospital, without who is being healed.
 var wounded: Dictionary[String, int] = {}
 var items: Dictionary[String, int] = {}
 var research: Dictionary[String, int] = {}
 var builds: Array[FourXBuild] = []
 var trainings: Array[FourXTraining] = []
+## At most one.
+var healings: Array[FourXHealing] = []
 var researches: Array[FourXResearch] = []
 var perks: Array[FourXPerk] = []
 ## Oldest first.
@@ -140,6 +142,7 @@ func _events_until(now_ms: int) -> Array[Event]:
 	var jobs: Array[FourXJob] = []
 	jobs.append_array(builds)
 	jobs.append_array(trainings)
+	jobs.append_array(healings)
 	jobs.append_array(researches)
 	for job: FourXJob in jobs:
 		events.append(Event.new(job.ends_ms, _finish.bind(job)))
@@ -187,9 +190,17 @@ func credit(gain: Dictionary[String, float], count: int) -> Dictionary[String, f
 	return added
 
 
+## Takes wounded units into treatment until `ends_ms`. They keep their places in the hospital.
+func start_healing(unit_id: String, count: int, ends_ms: int) -> void:
+	wounded[unit_id] -= count
+	if wounded[unit_id] == 0:
+		wounded.erase(unit_id)
+	healings.append(FourXHealing.new(Uuid.random(), ends_ms, unit_id, count))
+
+
 ## Lets a running job end sooner, but no earlier than now. If that is now, it has ended.
 func speed_up(job_id: String, seconds: int) -> void:
-	for job: FourXJob in builds + trainings + researches:
+	for job: FourXJob in builds + trainings + healings + researches:
 		if job.id == job_id:
 			job.ends_ms = maxi(_as_of_ms, job.ends_ms - seconds * MS_PER_SECOND)
 			if job.ends_ms == _as_of_ms:
@@ -306,6 +317,7 @@ func _to_exact_view() -> Dictionary:
 		"wounded": wounded,
 		"hospitalCapacity": _hospital().capacity,
 		"trainingQueue": trainings.map(_training_to_view),
+		"healQueue": healings.map(_healing_to_view),
 		"items": items,
 		"research": research,
 		"researchQueue": researches.map(_research_to_view),
@@ -335,6 +347,15 @@ func _training_to_view(training: FourXTraining) -> Dictionary:
 		"unitId": training.unit_id,
 		"count": training.count,
 		"endsAt": IsoTime.from_unix_ms(training.ends_ms),
+	}
+
+
+func _healing_to_view(healing: FourXHealing) -> Dictionary:
+	return {
+		"id": healing.id,
+		"unitId": healing.unit_id,
+		"count": healing.count,
+		"endsAt": IsoTime.from_unix_ms(healing.ends_ms),
 	}
 
 
@@ -471,6 +492,7 @@ func _copy() -> FakeBase:
 	copy.research = research.duplicate()
 	copy.builds = builds.duplicate()
 	copy.trainings = trainings.duplicate()
+	copy.healings = healings.duplicate()
 	copy.researches = researches.duplicate()
 	copy.perks = perks.duplicate()
 	for march: FakeMarch in marches:
@@ -528,6 +550,11 @@ func _finish(job: FourXJob) -> void:
 		trainings.erase(training)
 		var details := {"unitId": training.unit_id, "count": training.count}
 		note(Fact.new("unit.trained", job.ends_ms, details))
+	elif job is FourXHealing:
+		# The base had them before, so nothing counts them and there is no report.
+		var healing: FourXHealing = job
+		units[healing.unit_id] = units.get(healing.unit_id, 0) + healing.count
+		healings.erase(healing)
 	elif job is FourXResearch:
 		var finished: FourXResearch = job
 		research[finished.research_id] = finished.level
@@ -570,6 +597,8 @@ func _take_in(losses: Dictionary[String, int]) -> Dictionary[String, int]:
 	var taken := 0
 	for unit_id: String in wounded:
 		taken += wounded[unit_id]
+	for healing: FourXHealing in healings:
+		taken += healing.count
 
 	var admitted := _hospital().admit(losses, taken)
 	for unit_id: String in admitted:

@@ -35,6 +35,8 @@ signal base_changed
 signal build_finished(build: FourXBuild)
 ## Units joined the base. It comes like [signal build_finished].
 signal training_finished(training: FourXTraining)
+## Wounded units are well and back among [method units_of]. It comes like [signal build_finished].
+signal healing_finished(healing: FourXHealing)
 ## A research reached its next level. It comes like [signal build_finished].
 signal research_finished(research: FourXResearch)
 ## A perk doesn't work any more. It comes like [signal build_finished], also when something ended
@@ -69,6 +71,7 @@ const Clock := preload("time/clock.gd")
 const Courier := preload("connection/courier.gd")
 const Deletion := preload("account/deletion.gd")
 const EventStanding := preload("event/event_standing.gd")
+const HealingRules := preload("healing/healing_rules.gd")
 const ItemRules := preload("item/item_rules.gd")
 const Pack := preload("pack/pack.gd")
 const PackSource := preload("pack/pack_source.gd")
@@ -357,15 +360,16 @@ func units_of(unit_id: String) -> int:
 
 ## How many of a unit lie wounded in the hospital. They aren't among [method units_of], and can't
 ## march. A fight on the map brings them when the march is home, see
-## [member FourXMarchReport.wounded]. Units that are being healed aren't counted here any more.
+## [member FourXMarchReport.wounded]. Those of the running [method healing] aren't counted here any
+## more.
 func wounded_of(unit_id: String) -> int:
 	return _base().wounded_of(unit_id)
 
 
 ## The most wounded units that the hospital holds, all kinds together. 0 for a base without one:
-## whoever falls there is dead. Units that are being healed take up room until they are done, so it
-## can be full with fewer in [method wounded_of]. When it shrinks, nobody has to leave, so there can
-## also be more.
+## whoever falls there is dead. Those of the running [method healing] take up room until they are
+## well, so it can be full with fewer in [method wounded_of]. When it shrinks, nobody has to leave,
+## so there can also be more.
 ##
 ## It is the server's number, with all that buildings, research, the role and the VIP level change
 ## about it. So right after [signal build_finished] or [signal research_finished] it can still be
@@ -397,6 +401,12 @@ func builds() -> Array[FourXBuild]:
 ## The running training jobs, oldest first.
 func trainings() -> Array[FourXTraining]:
 	return _base().trainings_at(_now_ms())
+
+
+## The wounded who are being healed, or null. The whole base heals one kind of unit at a time.
+func healing() -> FourXHealing:
+	var running := _base().healings_at(_now_ms())
+	return null if running.is_empty() else running[0]
 
 
 ## The running research, oldest first.
@@ -454,6 +464,22 @@ func missing_for_training(unit_id: String, count: int) -> Array[FourXMissing]:
 		return [FourXMissing.new(FourXResult.NOT_SIGNED_IN)]
 
 	return TrainingRules.missing(_pack, _base(), unit_id, count, _now_ms())
+
+
+## The price of healing [param count] units, in one order. It is a share of what training them costs
+## and takes, and never items. The pack says how much, so it can also be nothing at all.
+func cost_of_healing(unit_id: String, count: int) -> FourXCost:
+	return HealingRules.cost(_pack, unit_id, count)
+
+
+## Everything that healing [param count] units still needs. Empty when it can start. The first entry
+## has the reason the server would give. The server takes 1 to 10,000 units in one order, and asks
+## for no hospital.
+func missing_for_healing(unit_id: String, count: int) -> Array[FourXMissing]:
+	if not is_signed_in():
+		return [FourXMissing.new(FourXResult.NOT_SIGNED_IN)]
+
+	return HealingRules.missing(_pack, _base(), unit_id, count, _now_ms())
 
 
 ## The price of the research's next level. Empty at its last one.
@@ -537,6 +563,20 @@ func upgrade(building_id: String, slot: int = 0) -> FourXResult:
 func train(unit_id: String, count: int) -> FourXResult:
 	var training := FourXTraining.new("", 0, unit_id, count)
 	return await _give_order("training", {"unitId": unit_id, "count": count}, training)
+
+
+## Starts healing [param count] of the wounded units of one kind. They leave [method wounded_of] at
+## once and join [method units_of] when all of them are well.
+##
+## Refusals, besides those of every order (see [method upgrade]):
+## [br]- [code]BAD_REQUEST[/code]: the server takes 1 to 10,000 units in one order.
+## [br]- [code]UNKNOWN_UNIT[/code]: the server's pack has no such unit.
+## [br]- [code]HEAL_BUSY[/code]: units are being healed, of this kind or another.
+## [br]- [code]INSUFFICIENT_WOUNDED[/code]: fewer of them are wounded.
+## [br]- [code]INSUFFICIENT_RESOURCES[/code]: the base can't pay.
+func heal(unit_id: String, count: int) -> FourXResult:
+	var job := FourXHealing.new("", 0, unit_id, count)
+	return await _give_order("heal", {"unitId": unit_id, "count": count}, job)
 
 
 ## Starts the next level of a research.
@@ -696,6 +736,8 @@ func _tell_finished(job: FourXJob) -> void:
 		build_finished.emit(job)
 	elif job is FourXTraining:
 		training_finished.emit(job)
+	elif job is FourXHealing:
+		healing_finished.emit(job)
 	elif job is FourXResearch:
 		research_finished.emit(job)
 

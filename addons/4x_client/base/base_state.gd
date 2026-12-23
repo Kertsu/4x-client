@@ -53,6 +53,7 @@ var _research: Dictionary[String, int] = {}
 ## Oldest first.
 var _builds: Array[FourXBuild] = []
 var _trainings: Array[FourXTraining] = []
+var _healings: Array[FourXHealing] = []
 var _researches: Array[FourXResearch] = []
 var _perks: Array[FourXPerk] = []
 var _marches: Array[FourXMarch] = []
@@ -111,6 +112,15 @@ static func of(view: JsonRecord) -> BaseState:
 				job.whole_number("count")
 			)
 		)
+	for job: JsonRecord in view.records("healQueue"):
+		state._healings.append(
+			FourXHealing.new(
+				job.text("id"),
+				job.moment_ms("endsAt"),
+				job.text("unitId"),
+				job.whole_number("count")
+			)
+		)
 	for job: JsonRecord in view.records("researchQueue", []):
 		state._researches.append(
 			FourXResearch.new(
@@ -147,6 +157,7 @@ func jobs() -> Array[FourXJob]:
 	var all: Array[FourXJob] = []
 	all.append_array(_builds)
 	all.append_array(_trainings)
+	all.append_array(_healings)
 	all.append_array(_researches)
 	return all
 
@@ -218,6 +229,11 @@ func trainings_at(now_ms: int) -> Array[FourXTraining]:
 	)
 
 
+## The engine never has more than one.
+func healings_at(now_ms: int) -> Array[FourXHealing]:
+	return _healings.filter(func(healing: FourXHealing) -> bool: return healing.ends_ms > now_ms)
+
+
 func researches_at(now_ms: int) -> Array[FourXResearch]:
 	return _researches.filter(func(job: FourXResearch) -> bool: return job.ends_ms > now_ms)
 
@@ -281,6 +297,9 @@ func units_at(unit_id: String, now_ms: int) -> int:
 	for training: FourXTraining in _trainings:
 		if training.unit_id == unit_id and training.ends_ms <= now_ms:
 			count += training.count
+	for healing: FourXHealing in _healings:
+		if healing.unit_id == unit_id and healing.ends_ms <= now_ms:
+			count += healing.count
 
 	return count
 

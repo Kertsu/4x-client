@@ -8,6 +8,7 @@ const AccountRow := preload("account_row.gd")
 const BuildingRow := preload("building_row.gd")
 const DailyRewardRow := preload("daily_reward_row.gd")
 const EventRewards := preload("event_rewards.gd")
+const HealingRow := preload("healing_row.gd")
 const Inbox := preload("inbox.gd")
 const ItemRow := preload("item_row.gd")
 const OrderRow := preload("order_row.gd")
@@ -58,6 +59,7 @@ var _is_account_gone := false
 @onready var _items: Container = %Items
 @onready var _buildings: Container = %Buildings
 @onready var _hospital: Label = %Hospital
+@onready var _healing: Container = %Healing
 @onready var _units: Container = %Units
 @onready var _research: Container = %Research
 @onready var _reports: Container = %Reports
@@ -87,6 +89,7 @@ func _play_on(connection: FourXConnection) -> void:
 	_client.base_changed.connect(_redraw)
 	_client.build_finished.connect(_on_build_finished)
 	_client.training_finished.connect(_on_training_finished)
+	_client.healing_finished.connect(_on_healing_finished)
 	_client.research_finished.connect(_on_research_finished)
 	_client.perk_ended.connect(_on_perk_ended)
 	_client.vip.changed.connect(_redraw)
@@ -169,6 +172,10 @@ func _on_training_finished(training: FourXTraining) -> void:
 	_tell("%d × %s trained." % [training.count, training.unit_id])
 
 
+func _on_healing_finished(healing: FourXHealing) -> void:
+	_tell("%d × %s healed." % [healing.count, healing.unit_id])
+
+
 func _on_research_finished(job: FourXResearch) -> void:
 	_tell("Research of %s reached level %d." % [job.research_id, job.level])
 
@@ -227,6 +234,7 @@ func _add_rows() -> void:
 		for slot: int in _client.slots_of(building_id):
 			_add_row(BuildingRow.new(_client, building_id, slot), _buildings)
 	for unit_id: String in _client.unit_ids():
+		_add_row(HealingRow.new(_client, unit_id), _healing)
 		_add_row(UnitRow.new(_client, unit_id), _units)
 	for research_id: String in _client.research_ids():
 		_add_row(ResearchRow.new(_client, research_id), _research)

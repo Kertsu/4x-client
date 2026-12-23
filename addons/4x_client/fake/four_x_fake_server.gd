@@ -22,6 +22,7 @@ const FakeAlliances := preload("fake_alliances.gd")
 const FakeBase := preload("fake_base.gd")
 const FakeDrops := preload("fake_drops.gd")
 const FakeEvents := preload("fake_events.gd")
+const FakeHealing := preload("fake_healing.gd")
 const FakeJoinRequests := preload("fake_join_requests.gd")
 const FakeMap := preload("fake_map.gd")
 const FakeMapView := preload("fake_map_view.gd")
@@ -305,6 +306,12 @@ func add_training(unit_id: String, count: int, seconds: float) -> void:
 		func(base: FakeBase) -> void:
 			base.trainings.append(FourXTraining.new(Uuid.random(), _ms_in(seconds), unit_id, count))
 	)
+
+
+## Lets [param count] more wounded units be well in [param seconds], without asking what it costs.
+## Only one such job runs at a time, so while there is one, nothing happens.
+func add_healing(unit_id: String, count: int, seconds: float) -> void:
+	_change(FakeHealing.add.bind(unit_id, count, _ms_in(seconds), _now_ms()))
 
 
 ## Lets a research reach its next level in [param seconds], without asking what it costs or needs.
@@ -690,6 +697,9 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 			var unit_id: String = body.unitId
 			var count: int = body.count
 			refusal = _start_training(settled, unit_id, count)
+		"heal":
+			var missing := FakeHealing.start(_pack, settled, body, _now_ms())
+			refusal = _refuse_for(missing) if missing else null
 		"research":
 			var research_id: String = body.researchId
 			refusal = _start_research(settled, research_id)

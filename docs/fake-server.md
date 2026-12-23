@@ -20,6 +20,7 @@ Set it up before signing in, or change it while playing, with calls such as `Cli
 | Full stores                                    | `fill_storage()`                                                              |
 | Any amount, level, number of units or of items | `set_amount()`, `set_level()`, `set_units()`, `set_items()`                   |
 | Wounded units, also with no room for them      | `set_wounded("guard", 5)`. A building makes room: `set_level("hospital", 1)`  |
+| Units that are being healed                    | `add_healing("guard", 3, 60)`: they are well in 60 seconds                    |
 | What comes out of an egg next                  | `decide_next_roll("golden-egg", "rare-hero")`, once for every roll            |
 | Several buildings of one kind                  | `set_level("farm", 2, 1)`, `add_build("farm", 5, 1)`: 1 is the second farm    |
 | A building in a slot the pack has lost         | `set_level("farm", 1, 3)`, when the pack has three slots                      |
@@ -73,7 +74,7 @@ After `sign_out()` and `sign_in()` a client is a new player, and the calls act o
 
 ## How far it goes
 
-It decides by the engine's rules and answers with the engine's codes, for everything the client can do so far: signing in as a guest, production, storage, upgrades, training, research, roles, VIP points, levels and their reward for every day, the daily reward, quests, the map, marches against hostile armies, formations, the store, timed events, the profile, random rewards, founding, joining, leading and leaving an alliance, reports, the items the client can use, and deleting the account. [Tests](development.md#the-fake-server-and-the-real-engine) hold its answers to those of the real engine.
+It decides by the engine's rules and answers with the engine's codes, for everything the client can do so far: signing in as a guest, production, storage, upgrades, training, healing, research, roles, VIP points, levels and their reward for every day, the daily reward, quests, the map, marches against hostile armies, formations, the store, timed events, the profile, random rewards, founding, joining, leading and leaving an alliance, reports, the items the client can use, and deleting the account. [Tests](development.md#the-fake-server-and-the-real-engine) hold its answers to those of the real engine.
 
 Quests and events count what the client can do: builds, training, research, items, purchases, new names, daily rewards, VIP levels that were reached and rewards claimed for one, claims of quests and beaten armies. A step or a rule that counts anything else, such as gathering, stays where it is.
 
@@ -85,11 +86,11 @@ An event only runs when you say so with `add_event()`. There are no schedules. W
 
 The inbox has a report for everything that the fake server can do and the engine writes one for: marches that came home, purchases, daily rewards, VIP levels that were reached, rewards claimed for one and what was paid for quests and events. So it has none of other players, unless you put one in with `add_report()`. Each is new until the player marks it as read.
 
-Marches fight by the engine's rules down to the last unit, with what buildings, research, roles, perks and VIP levels add to them. When one is home, the hospital takes in some of the fallen by the same rules. Nobody is healed here, so they stay until you say otherwise with `set_wounded()`. The armies on the map belong to everybody: the marches of all players are settled in the order in which they arrive, whoever looks first. `beat_spawn()` is about the same armies.
+Marches fight by the engine's rules down to the last unit, with what buildings, research, roles, perks and VIP levels add to them. When one is home, the hospital takes in some of the fallen by the same rules. They stay until the player heals them, or until you say otherwise with `set_wounded()`. The armies on the map belong to everybody: the marches of all players are settled in the order in which they arrive, whoever looks first. `beat_spawn()` is about the same armies.
 
 An account waits 14 days to be deleted, and 5 seconds more like on the engine. Then the next thing that anybody asks for finds it gone, without waiting for a maintenance. Its base stays on the map under its first name, in no alliance, and takes up its place there. So on a small map, a player who starts over can get `MAP_FULL`.
 
-It doesn't have what the client can't show or change yet, such as units that are being healed, or troops at the places to gather from: nobody is there unless you say so with the calls above. What buildings, research, roles, perks and VIP levels give is only there for the number of queues, for marches, for fights, for the hospital and for the right to rename. The daily reward of a VIP level is there, too. A pack that has more still loads.
+It doesn't have what the client can't show or change yet, such as troops at the places to gather from: nobody is there unless you say so with the calls above. What buildings, research, roles, perks and VIP levels give is only there for the number of queues, for marches, for fights, for the hospital and for the right to rename. The daily reward of a VIP level is there, too. A pack that has more still loads.
 
 An alliance has no ranks here, so only its leader lets others in or sends them away. `refuse_next_order("RANK_FULL")` shows what a full rank does. `set_alliance(id, "")` also shows what a player sees who was sent away. There is one world, so nobody asks in the wrong one. `add_join_request()` lets a neighbour ask, to fill a leader's list without a second client. `add_alliance()` and `set_alliance()` put any base in or out without asking, by the id from `add_player()` or `FourXMapBase.id`, and it can be the player's own. Whoever is in another alliance leaves that first, by the engine's rules for the next leader, the end of an alliance and the wait. The size in the pack holds, and so do its rules for names and tags: what the server would refuse gives an error in the log. Everybody in an alliance has its tag. The one from `set_profile()` is for a neighbour who is in none.
 

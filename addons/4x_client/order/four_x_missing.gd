@@ -26,6 +26,9 @@ extends RefCounted
 ## [br]- [code]QUEUE_BUSY[/code], [code]TRAINING_BUSY[/code], [code]RESEARCH_BUSY[/code]:
 ## [member needed] is the jobs that are running and [member available] how many may run at once. For
 ## training, [member id] is the building.
+## [br]- [code]HEAL_BUSY[/code]: units are being healed. The numbers are like those above.
+## [br]- [code]INSUFFICIENT_WOUNDED[/code]: [member id] is the unit, [member needed] how many were
+## asked for and [member available] how many are wounded, without those that are being healed.
 ## [br]- [code]ALREADY_QUEUED[/code], [code]MAX_LEVEL_REACHED[/code],
 ## [code]TRAINING_BUILDING_NOT_BUILT[/code], [code]UNKNOWN_BUILDING[/code],
 ## [code]UNKNOWN_UNIT[/code], [code]UNKNOWN_RESEARCH[/code]: [member id] is the building, unit or

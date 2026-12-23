@@ -1,1 +1,1 @@
-{ "grants": { "buildQueues": 4, "marches": 2 } }
+{ "grants": { "buildQueues": 4, "marches": 2 }, "heal": { "costPercent": 55, "timePercent": 110 } }

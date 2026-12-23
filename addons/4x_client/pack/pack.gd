@@ -9,6 +9,7 @@ const BuildingDefinition := preload("building_definition.gd")
 const EncounterDefinition := preload("encounter_definition.gd")
 const EncounterLevel := preload("encounter_level.gd")
 const Grants := preload("grants.gd")
+const HealingDefinition := preload("healing_definition.gd")
 const JsonRecord := preload("../shared/json_record.gd")
 const MapDefinition := preload("map_definition.gd")
 const PackSource := preload("pack_source.gd")
@@ -58,6 +59,9 @@ var profile: ProfileDefinition
 ## What alliances are like.
 var alliance: AllianceDefinition
 
+## What healing costs and takes.
+var healing: HealingDefinition
+
 ## What every world's map is like.
 var map: MapDefinition
 
@@ -97,6 +101,7 @@ func _init(source: PackSource) -> void:
 
 	var settings := _read_settings(source, "base")
 	alliance = AllianceDefinition.new(settings)
+	healing = HealingDefinition.new(settings)
 	grants = Grants.of(settings)
 	if not settings.has("grants"):
 		grants[Grants.MARCHES] = Grants.DEFAULT_MARCHES

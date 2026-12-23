@@ -14,9 +14,9 @@ var line: Line
 var sessions: SessionMemory
 var client: FourXClient
 ## What the client told, in order: "changed", "lost", "restored", and jobs like "hall 2",
-## "3 guard", or "farm #1 2" for a building that isn't in the first slot. For a perk, "builder is
-## over". For a march to the den, "den won" when it has arrived and "den home". For a VIP level,
-## "vip 2".
+## "3 guard", "healed 3 guard", or "farm #1 2" for a building that isn't in the first slot. For a
+## perk, "builder is over". For a march to the den, "den won" when it has arrived and "den home".
+## For a VIP level, "vip 2".
 var news: Array[String]
 ## Why the server ended a session, once for every time.
 var ended: Array[String]
@@ -96,6 +96,10 @@ func _make_client(
 	made.training_finished.connect(
 		func(training: FourXTraining) -> void:
 			_note("%d %s" % [training.count, training.unit_id], told)
+	)
+	made.healing_finished.connect(
+		func(healing: FourXHealing) -> void:
+			_note("healed %d %s" % [healing.count, healing.unit_id], told)
 	)
 	made.research_finished.connect(
 		func(job: FourXResearch) -> void: _note("%s %d" % [job.research_id, job.level], told)

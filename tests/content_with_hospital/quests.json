@@ -1,0 +1,15 @@
+{
+    "quests": [
+        {
+            "id": "drill",
+            "reset": "none",
+            "steps": [
+                {
+                    "count": { "on": "unit.trained", "points": { "per": "count", "points": 1 } },
+                    "target": 100,
+                    "reward": { "resources": { "food": 1 } }
+                }
+            ]
+        }
+    ]
+}

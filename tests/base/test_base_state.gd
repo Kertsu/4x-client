@@ -297,17 +297,32 @@ func test_tells_a_resource_from_an_item() -> void:
 	assert_false(base.has_resource("key"))
 
 
-## Three more are being healed, which only another version of the game can have started.
-func test_the_wounded_are_not_at_home() -> void:
+## Three more are being healed, and are neither.
+func test_the_wounded_are_not_at_home_until_they_are_healed() -> void:
 	var fields := {
 		"units": {"guard": 5},
 		"wounded": {"guard": 2},
-		"healQueue": [{"id": "h1", "unitId": "guard", "count": 3}],
+		"healQueue": [BaseViews.training("h1", "guard", 3, 60)],
 		"hospitalCapacity": 30,
 	}
 	var base := BaseViews.state(fields)
 	assert_eq([base.units_at("guard", _after(0)), base.wounded_of("guard")], [5, 2])
 	assert_eq(base.hospital_capacity, 30)
+
+	assert_eq(
+		[base.units_at("guard", _after(59.999)), base.healings_at(_after(59.999)).size()], [5, 1]
+	)
+	assert_eq([base.units_at("guard", _after(60)), base.healings_at(_after(60)).size()], [8, 0])
+	assert_eq([base.units_at("archer", _after(60)), base.wounded_of("guard")], [0, 2])
+	assert_eq(base.next_job_end_after(_after(0)), _after(60))
+
+
+func test_tells_one_healing_from_another() -> void:
+	var healing := FourXHealing.new("h1", 0, "guard", 3)
+	assert_true(healing.is_like(FourXHealing.new("", 9, "guard", 3)))
+	assert_false(healing.is_like(FourXHealing.new("", 0, "archer", 3)))
+	assert_false(healing.is_like(FourXHealing.new("", 0, "guard", 2)))
+	assert_false(healing.is_like(FourXTraining.new("", 0, "guard", 3)))
 
 
 func test_what_it_has_never_heard_of_is_nothing() -> void:
