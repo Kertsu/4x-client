@@ -4,12 +4,18 @@ extends RefCounted
 signal _decided
 
 const Answer := preload("answer.gd")
+const Backoff := preload("../time/backoff.gd")
 const Clock := preload("../time/clock.gd")
 const Parcel := preload("parcel.gd")
 const Request := preload("request.gd")
 const Stopwatch := preload("../time/stopwatch.gd")
 
 const NEVER_FAILED := -1
+
+## The longest wait between two tries.
+const LONGEST_RETRY_DELAY_SECONDS := 15.0
+
+const MS_PER_SECOND := 1000.0
 
 var request: Request
 ## The last thing the server said, also when that decided nothing.
@@ -19,14 +25,20 @@ var failed_ms := NEVER_FAILED
 ## How often it was sent back because of its token.
 var refused_tokens := 0
 
+var _clock: Clock
 var _patience_seconds: float
 var _waiting: Stopwatch
+## For a read that the server fails to answer, while it may answer the others.
+var _backoff := Backoff.new(LONGEST_RETRY_DELAY_SECONDS)
+## Such a read isn't sent before this moment, in ticks.
+var _earliest_ms := 0
 var _is_decided := false
 var _is_awaited := false
 
 
 func _init(sent_request: Request, patience_seconds: float, clock: Clock) -> void:
 	request = sent_request
+	_clock = clock
 	_patience_seconds = patience_seconds
 	_waiting = Stopwatch.new(clock)
 
@@ -46,6 +58,28 @@ func wait_until_decided() -> Answer:
 ## Whether it was decided so fast that its sender doesn't know yet.
 func is_ahead_of_its_sender() -> bool:
 	return _is_decided and not _is_awaited
+
+
+## Takes an answer that decides nothing. When the server failed on this one and doesn't say when to
+## try again, it waits longer every time, because an answer to another one doesn't help it.
+func fail(with: Answer) -> void:
+	answer = with
+	failed_ms = _clock.ticks_ms()
+	if with.status >= Answer.FIRST_SERVER_ERROR and with.retry_after_seconds == 0.0:
+		_earliest_ms = failed_ms + int(_backoff.next_seconds() * MS_PER_SECOND)
+
+
+## Lets it be sent again now.
+func hurry() -> void:
+	_earliest_ms = 0
+
+
+## How long it has to wait because the server failed on it. What a player waits for doesn't.
+func wait_left_ms() -> int:
+	if request.is_action() or request.is_awaited:
+		return 0
+
+	return maxi(0, _earliest_ms - _clock.ticks_ms())
 
 
 ## Whether this read is more urgent than `other`, which has waited longer.

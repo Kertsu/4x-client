@@ -51,7 +51,7 @@ func read_again() -> void:
 	_outdated_ticks_ms = _clock.ticks_ms()
 	_is_asked_again = true
 	if is_reading():
-		_courier.hurry()
+		_courier.hurry(_request)
 	else:
 		@warning_ignore("missing_await")
 		_read_until_current()
