@@ -95,6 +95,11 @@ func drop_everything(answer: Answer) -> void:
 		parcel.decide()
 
 
+## Forgets everything that is still on its way. Whoever waits for it hears nothing more.
+func forget_everything() -> void:
+	_parcels.clear()
+
+
 func _work() -> void:
 	_is_working = true
 	while not _parcels.is_empty():

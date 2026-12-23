@@ -253,6 +253,34 @@ func test_signing_out_ends_a_sign_in() -> void:
 	assert_null(sessions.find_session("line"))
 
 
+func test_a_freed_client_leaves_no_part_behind() -> void:
+	await client.sign_in()
+	var parts := _hold_parts_weakly()
+	client.free()
+
+	assert_gt(parts.size(), 0)
+	for part: String in parts:
+		assert_true(parts[part].get_ref() == null, "%s is still there" % part)
+
+
+## A screen can still hold a part, and through it the connection.
+func test_a_freed_client_gives_up_what_is_on_its_way() -> void:
+	await client.sign_in()
+	var part := client.quests
+	server.is_reachable = false
+	client.notification(NOTIFICATION_APPLICATION_RESUMED)
+	part.is_known()
+	clock.advance(1)
+	client.free()
+	line.sent.clear()
+	clock.advance(600)
+	server.is_reachable = true
+	clock.advance(600)
+
+	assert_eq(_sent(), [])
+	assert_false(part.is_known())
+
+
 func test_ends_when_the_player_continues_on_another_phone() -> void:
 	await client.sign_in()
 	server.end_session()
@@ -378,6 +406,17 @@ func _make_client_on(connection: FourXConnection) -> FourXClient:
 	var made := FourXClient.new(connection, FourXPackFolder.new(PACK_FOLDER), null, clock)
 	add_child_autofree(made)
 	return made
+
+
+## Every part of the client, by its name. In a function of its own, because a test holds what it has
+## named until it ends.
+func _hold_parts_weakly() -> Dictionary[String, WeakRef]:
+	var parts: Dictionary[String, WeakRef] = {}
+	for property: Dictionary in client.get_property_list():
+		var part_name: String = property.name
+		if client.get(part_name) is FourXPart:
+			parts[part_name] = weakref(client.get(part_name))
+	return parts
 
 
 func _upgrade(building_id: String, results: Array[FourXResult]) -> void:
