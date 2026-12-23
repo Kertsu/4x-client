@@ -30,12 +30,10 @@ func _init(keeper: PartKeeper, pack: Pack) -> void:
 	super(keeper)
 	_pack = pack
 	keeper.shows_base = true
-	keeper.march_arrived.connect(
-		func(march: FourXMarch) -> void: arrived.emit(_with_reward(march, _keeper.now_ms()))
-	)
-	keeper.march_returned.connect(
-		func(march: FourXMarch) -> void: returned.emit(_with_reward(march, _keeper.now_ms()))
-	)
+	# Methods, because a lambda would hold this part. The part holds the keeper and the keeper the
+	# lambda, so none of them could ever be freed.
+	keeper.march_arrived.connect(_tell_arrived)
+	keeper.march_returned.connect(_tell_returned)
 
 
 ## The marches that are out and the last few that came home, oldest first.
@@ -133,6 +131,14 @@ func position_of(march: FourXMarch) -> Vector2:
 	# One that was called back has only a part of the way to walk home.
 	var whole_way_ms := travel_seconds(current.tile) * MS_PER_SECOND
 	return home.lerp(target, clampf((current.returns_ms - now_ms) / whole_way_ms, 0.0, 1.0))
+
+
+func _tell_arrived(march: FourXMarch) -> void:
+	arrived.emit(_with_reward(march, _keeper.now_ms()))
+
+
+func _tell_returned(march: FourXMarch) -> void:
+	returned.emit(_with_reward(march, _keeper.now_ms()))
 
 
 ## The march at `now_ms`, with what it carries home. The base doesn't say that, but the pack does.

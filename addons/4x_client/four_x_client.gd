@@ -154,6 +154,7 @@ func _notification(what: int) -> void:
 		# A game can still hold a part, and that would go on reading.
 		for part_keeper: PartKeeper in _part_keepers:
 			part_keeper.stop()
+		_courier.forget_everything()
 
 
 ## Brings the player into their base: the one from last time, or a new one. Call it once the client
