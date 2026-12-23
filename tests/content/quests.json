@@ -148,6 +148,21 @@
             ]
         },
         {
+            "id": "introduce",
+            "reset": "none",
+            "steps": [
+                {
+                    "reach": [{ "buildingId": "signpost", "level": 1 }],
+                    "reward": { "items": { "herald": 1, "name-tag": 3, "plain-picture": 2, "laurel-frame": 1 } }
+                },
+                {
+                    "count": { "on": "base.renamed", "points": 1 },
+                    "target": 2,
+                    "reward": { "resources": { "gems": 1 } }
+                }
+            ]
+        },
+        {
             "id": "spender",
             "reset": "daily",
             "steps": [

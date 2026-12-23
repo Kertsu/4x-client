@@ -268,12 +268,35 @@ func test_says_what_is_wrong_with_a_map() -> void:
 
 func test_knows_how_everybody_starts_to_look() -> void:
 	var pack := Pack.new(PackInMemory.new(GOOD))
-	assert_eq([pack.default_avatar, pack.longest_name], ["default", 16])
+	assert_eq([pack.profile.default_avatar, pack.profile.longest_name], ["default", 16])
+	assert_eq([pack.profile.shortest_name, pack.profile.longest_motto], [3, 0])
+	assert_eq([pack.profile.avatars, pack.profile.frames], [{"default": true}, {}])
+	assert_eq([pack.profile.rename_cost, pack.profile.rename_item_cost], [{}, {}])
+	assert_eq([pack.profile.rename_wait_seconds, pack.profile.banned_patterns.size()], [0, 0])
 
 	var avatars := [{"id": "a"}, {"id": "b", "default": true}, {"id": "c", "default": true}]
 	var kinds := GOOD.merged({"profile": {"avatars": avatars, "nameMaxLength": 12}})
 	pack = Pack.new(PackInMemory.new(kinds))
-	assert_eq([pack.default_avatar, pack.longest_name], ["b", 12])
+	assert_eq([pack.profile.default_avatar, pack.profile.longest_name], ["b", 12])
+	assert_eq(pack.profile.avatars, {"a": false, "b": true, "c": true})
+
+
+func test_knows_what_a_new_name_takes() -> void:
+	var profile := Pack.new(FourXPackFolder.new("res://tests/content")).profile
+
+	assert_eq([profile.rename_cost, profile.rename_item_cost], [{"wood": 25.0}, {"name-tag": 1}])
+	assert_eq(profile.rename_wait_seconds, 90)
+	assert_eq(profile.banned_patterns[0], "^admin")
+	assert_eq(profile.frames, {"border": true, "laurel": false})
+	assert_eq(profile.longest_motto, 40)
+
+
+func test_knows_what_every_vip_level_grants() -> void:
+	var levels := [{"points": 0}, {"points": 5, "grants": {"rename": 1}}]
+	var pack := Pack.new(PackInMemory.new(GOOD.merged({"vip": {"levels": levels}})))
+
+	assert_eq(pack.problems, [])
+	assert_eq(pack.vip_grants, [{}, {"rename": 1}])
 
 
 func test_skips_what_it_does_not_know() -> void:

@@ -46,14 +46,14 @@ func _init(pack: Pack, map: FakeMap, spawns: FakeSpawns) -> void:
 
 ## `name` is the engine's own when it is empty.
 func add_base(base_id: String, tile: Vector2i, name: String = "") -> void:
-	var id_length := mini(LONGEST_ID_IN_NAME, _pack.longest_name - NAME_START.length())
+	var id_length := mini(LONGEST_ID_IN_NAME, _pack.profile.longest_name - NAME_START.length())
 	_bases[base_id] = {
 		"id": base_id,
 		"x": tile.x,
 		"y": tile.y,
 		"profile": {"name": name if name else NAME_START + base_id.left(id_length)},
 	}
-	set_profile(base_id, _pack.default_avatar, "", "", "")
+	set_profile(base_id, _pack.profile.default_avatar, "", "", "")
 
 
 func set_profile(

@@ -12,6 +12,7 @@ const Grants := preload("grants.gd")
 const JsonRecord := preload("../shared/json_record.gd")
 const MapDefinition := preload("map_definition.gd")
 const PackSource := preload("pack_source.gd")
+const ProfileDefinition := preload("profile_definition.gd")
 const QuestDefinition := preload("quest_definition.gd")
 const ResearchDefinition := preload("research_definition.gd")
 const ResourceDefinition := preload("resource_definition.gd")
@@ -20,8 +21,6 @@ const UnitDefinition := preload("unit_definition.gd")
 
 const DEFAULT_DAY_START := 0
 const DEFAULT_WEEK_START := "monday"
-const DEFAULT_AVATAR := {"id": "default", "default": true}
-const DEFAULT_LONGEST_NAME := 16
 
 ## Why the pack can't be used. Empty for a good one.
 var problems: Array[String] = []
@@ -41,6 +40,8 @@ var class_damage: Dictionary[String, Dictionary] = {}
 
 ## What every base may do before anything adds to it, by the engine's names.
 var grants: Dictionary[String, int]
+## What each VIP level adds to that. The client doesn't know yet which one a player has.
+var vip_grants: Array[Dictionary] = []
 
 ## The hour in UTC at which a new day starts for everybody.
 var day_starts_at_hour: int
@@ -49,10 +50,8 @@ var week_starts_on: String
 ## Null for a pack without daily rewards.
 var daily_rewards: RewardLadder
 
-## What everybody looks like who hasn't chosen anything else.
-var default_avatar := ""
-## In letters.
-var longest_name: int
+## What players can show of themselves.
+var profile: ProfileDefinition
 
 ## What every world's map is like.
 var map: MapDefinition
@@ -100,6 +99,8 @@ func _init(source: PackSource) -> void:
 	if not settings.has("grants"):
 		grants[Grants.MARCHES] = Grants.DEFAULT_MARCHES
 	grants.merge(Grants.DEFAULTS)
+	for level: JsonRecord in _read_settings(source, "vip").records("levels", []):
+		vip_grants.append(Grants.of(level))
 
 	var time := _read_settings(source, "time")
 	day_starts_at_hour = time.whole_number("dayStartsAtHourUtc", DEFAULT_DAY_START)
@@ -107,11 +108,7 @@ func _init(source: PackSource) -> void:
 	var ladder: Variant = source.read_kind("signIn", problems)
 	if ladder != null:
 		daily_rewards = RewardLadder.new(JsonRecord.of(ladder, "signIn", problems))
-	var profile := _read_settings(source, "profile")
-	longest_name = profile.whole_number("nameMaxLength", DEFAULT_LONGEST_NAME)
-	for avatar: JsonRecord in profile.records("avatars", [DEFAULT_AVATAR]):
-		if not default_avatar and avatar.flag("default", false):
-			default_avatar = avatar.text("id")
+	profile = ProfileDefinition.new(_read_settings(source, "profile"))
 
 	var layout: Variant = source.read_kind("map", problems)
 	map = MapDefinition.new(

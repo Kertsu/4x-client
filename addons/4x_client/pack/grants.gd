@@ -1,6 +1,7 @@
 extends RefCounted
 ## What something lets a base do more of, such as a second build at the same time: `grants` in the
-## pack. Settings, buildings, research, roles and perks can all have them, and they add up.
+## pack. Settings, buildings, research, roles, perks and VIP levels can all have them, and they add
+## up.
 ##
 ## They are kept by the engine's names. The names here are those the client's own rules need.
 
@@ -11,6 +12,8 @@ const TRAINING_QUEUES := "trainingQueues"
 const RESEARCH_QUEUES := "researchQueues"
 const MARCHES := "marches"
 const MARCH_SIZE := "marchSize"
+## The right to take another name. More than one of it is worth nothing.
+const RENAME := "rename"
 
 ## What a base may do when the pack's settings don't say it.
 const DEFAULTS: Dictionary[String, int] = {

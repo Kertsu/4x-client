@@ -41,6 +41,12 @@ extends RefCounted
 ## hostile army.
 ## [br]- [code]UNKNOWN_ROLE[/code], [code]ROLE_ALREADY_CHOSEN[/code]: [member id] is the role asked
 ## for.
+## [br]- [code]RENAME_NOT_ALLOWED[/code]: nothing the base has gives the right to another name.
+## [br]- [code]INVALID_NAME[/code]: [member id] is the name without the spaces at its ends. When it
+## is too short or too long, [member needed] is how many characters it has, and [member available]
+## the fewest or the most a name can have. Both are 0 when it has a character that no name can have.
+## [br]- [code]RENAME_COOLDOWN[/code]: [member needed] is how many seconds the player still has to
+## wait for another name.
 
 var reason: String
 var id: String

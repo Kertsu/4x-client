@@ -8,5 +8,9 @@
     { "id": "foreman", "effect": { "type": "perk", "seconds": 60, "group": "builders", "grants": { "buildQueues": 2, "trainingQueues": 1, "researchQueues": 1 } } },
     { "id": "shield", "effect": { "type": "perk", "seconds": 300, "grants": { "shield": 1 } } },
     { "id": "war-drum", "effect": { "type": "perk", "seconds": 90, "modifiers": [{ "stat": "atk", "percent": 5 }] } },
+    { "id": "herald", "effect": { "type": "perk", "seconds": 60, "grants": { "rename": 1 } } },
+    { "id": "plain-picture", "effect": { "type": "unlock", "avatar": "plain" } },
+    { "id": "laurel-frame", "effect": { "type": "unlock", "frame": "laurel" } },
+    { "id": "name-tag", "effect": { "type": "vipPoints", "amount": 1 } },
     { "id": "medal", "effect": { "type": "vipPoints", "amount": 5 } }
 ]

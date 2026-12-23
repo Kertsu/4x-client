@@ -1,5 +1,9 @@
 {
     "avatars": [{ "id": "plain" }, { "id": "first", "default": true }, { "id": "second", "default": true }],
+    "frames": [{ "id": "border", "default": true }, { "id": "laurel" }],
     "nameMaxLength": 12,
-    "mottoMaxLength": 40
+    "mottoMaxLength": 40,
+    "bannedNamePatterns": ["^admin", "b[o0]{2,}", "князь"],
+    "renameCost": { "resources": { "wood": 25 }, "items": { "name-tag": 1 } },
+    "renameCooldownSeconds": 90
 }

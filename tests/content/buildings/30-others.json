@@ -22,7 +22,7 @@
     {
         "id": "storehouse",
         "levels": [
-            { "cost": { "wood": 30 }, "buildSeconds": 10, "storage": { "food": 500, "wood": 500 } },
+            { "cost": { "wood": 30 }, "buildSeconds": 10, "storage": { "food": 500, "wood": 500 }, "grants": { "rename": 1 } },
             {
                 "cost": { "wood": 60 },
                 "buildSeconds": 20,
