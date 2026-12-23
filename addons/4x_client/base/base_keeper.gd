@@ -98,16 +98,27 @@ func now_ms() -> int:
 	return _server_clock.now_ms()
 
 
-## Makes the base in `answer` the current one. `ordered` is the job or perk that this answer says
-## has started, if it is one to an order. Gives what is wrong with the answer, or an empty text.
+## Makes the base in `answer` the current one, and tells what is new. `ordered` is the job or perk
+## that this answer says has started, if it is one to an order. Gives what is wrong with the answer,
+## or an empty text.
 func adopt(answer: Answer, ordered: FourXTimed = null) -> String:
+	var ended: Array[FourXTimed] = []
+	var problem := _learn(answer, ordered, ended)
+	if not problem:
+		_tell(ended)
+	return problem
+
+
+## The first half of `adopt`, which tells nothing yet. What isn't in the base any more is added to
+## `ended`.
+func _learn(answer: Answer, ordered: FourXTimed, ended: Array[FourXTimed]) -> String:
 	var problems: Array[String] = []
 	var newer := BaseState.of(JsonRecord.of(answer.body, "", problems))
 	if not problems.is_empty():
 		return problems[0]
 
 	var over := ordered if ordered and not _is_under_way(ordered, newer) else null
-	var ended := _find_gone(newer, over)
+	ended.append_array(_find_gone(newer, over))
 	if over:
 		over.ends_ms = newer.as_of_ms
 		_correct_level(over, newer)
@@ -121,7 +132,6 @@ func adopt(answer: Answer, ordered: FourXTimed = null) -> String:
 	_limit_read_ms = maxi(newer.next_limit_ms(), _earliest_limit_read_ms)
 	if _next_payment:
 		_payment_ms = _next_payment.call(newer.as_of_ms)
-	_tell(ended)
 	return ""
 
 
@@ -135,8 +145,8 @@ func give_order(path: String, body: Dictionary, started: FourXTimed = null) -> F
 	if started is FourXPerk:
 		_ordered_perks.erase(started)
 
-	moved_on.emit()
 	if not answer.is_ok():
+		moved_on.emit()
 		if started is FourXPerk and not _find_ended().is_empty():
 			_tell([])
 		# It may have run after all, or the base isn't what the player was looking at.
@@ -144,10 +154,15 @@ func give_order(path: String, body: Dictionary, started: FourXTimed = null) -> F
 		return FourXResult.refusal(answer.code(), answer.message())
 
 	_forget_limit_reads()
-	var problem := adopt(answer, started)
+	var ended: Array[FourXTimed] = []
+	var problem := _learn(answer, started, ended)
+	# Not sooner: a server inside the game answers the reads that this sets off at once, and those
+	# would know the job before its order does.
+	moved_on.emit()
 	if problem:
 		return FourXResult.refusal(FourXResult.ANSWER_UNREADABLE, problem)
 
+	_tell(ended)
 	return FourXResult.success()
 
 

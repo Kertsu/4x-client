@@ -221,6 +221,18 @@ func test_says_that_things_moved_on_before_it_tells_the_news() -> void:
 	assert_eq(order, ["moved on", "changed"])
 
 
+func test_says_that_things_moved_on_before_it_tells_the_base_after_an_order() -> void:
+	keeper.adopt(_answer({}))
+	var order: Array[String] = []
+	keeper.moved_on.connect(func() -> void: order.append("moved on"))
+	keeper.changed.connect(func() -> void: order.append("changed"))
+	@warning_ignore("missing_await")
+	_give_order([], null)
+	connection.answer(200, _view_after(1))
+
+	assert_eq(order, ["moved on", "changed"])
+
+
 ## Another server answers, and there the build still runs. Its end is told once, but only now has
 ## that server counted it.
 func test_things_move_on_again_when_a_job_ends_on_a_server_that_is_behind() -> void:
