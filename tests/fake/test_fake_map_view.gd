@@ -44,14 +44,17 @@ func test_a_player_needs_a_free_place() -> void:
 	assert_push_error("The fake server has no place for a base.")
 
 
+## With an id of the test's own, because the pack bans some words, and a random one can have one of
+## them in it. Then the name is shorter.
 func test_a_name_is_as_long_as_the_pack_allows() -> void:
-	var base_id := server.add_player()
+	server._profiles.add("12345678-0000", "")
+	server._map_view.add_base("12345678-0000", server._map.take_any())
 	var names: Array[String] = []
 	for entry: JsonRecord in JsonRecord.of((await _show(AREA)).body, "", []).records("bases"):
 		names.append(entry.record("profile").text("name"))
 
 	assert_eq(names.size(), 2)
-	assert_has(names, "Base-" + base_id.left(7))
+	assert_has(names, "Base-1234567")
 
 
 func test_can_show_whatever_a_player_wrote() -> void:
