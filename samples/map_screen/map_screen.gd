@@ -1,11 +1,13 @@
 extends Control
 ## A map to drag around: the player's base, other players, hostile armies and places to gather from.
-## Tap an army to send guards against it, and watch them walk.
+## Tap an army to send guards against it, and watch them walk. Save how many go as a formation, and
+## send that with one tap.
 ##
 ## Like the base screen it uses only the add-on's public classes. The rows of buttons at the top
 ## aren't part of a game. They put the fake server in the states a map can be in.
 
 const MapView := preload("map_view.gd")
+const FormationRow := preload("formation_row.gd")
 const MarchRow := preload("march_row.gd")
 
 const PACK_FOLDER := "res://samples/map_screen/pack"
@@ -52,6 +54,7 @@ var _chosen_spawn := ""
 @onready var _send: Button = %Send
 @onready var _train: Button = %Train
 @onready var _missing: Label = %Missing
+@onready var _formations: Control = %Formations
 @onready var _marches: Control = %Marches
 @onready var _news: Label = %News
 @onready var _reports: Label = %Reports
@@ -112,6 +115,7 @@ func _play_on(connection: FourXConnection) -> void:
 	add_child(_client)
 	_client.map.changed.connect(_redraw)
 	_client.marches.changed.connect(_redraw)
+	_client.formations.changed.connect(_redraw)
 	_client.reports.changed.connect(_redraw)
 	_client.marches.arrived.connect(_tell_arrived)
 	_client.marches.returned.connect(_tell_returned)
@@ -136,6 +140,7 @@ func _sign_in() -> void:
 	_news.text = ""
 	_reports.text = ""
 	_show_marches([])
+	_show_formations(0)
 	_status.text = "Signing in…"
 
 	var client := _client
@@ -155,6 +160,7 @@ func _on_session_ended(reason: String) -> void:
 	_map.client = null
 	_map.queue_redraw()
 	_show_marches([])
+	_show_formations(0)
 	_status.text = "You were signed out: %s" % reason
 
 
@@ -173,6 +179,7 @@ func _redraw() -> void:
 	_show_marches(_client.marches.all())
 	_show_reports()
 	_show_what_is_missing()
+	_show_formations(_client.formations.all().size())
 
 
 func _look_closer(tile: Vector2i) -> void:
@@ -229,6 +236,23 @@ func _show_what_is_missing() -> void:
 	)
 
 
+## One row for each. A perk or a building can change how many there are.
+func _show_formations(count: int) -> void:
+	while _formations.get_child_count() > count:
+		var spare := _formations.get_child(-1)
+		_formations.remove_child(spare)
+		spare.queue_free()
+	while _formations.get_child_count() < count:
+		var slot := _formations.get_child_count()
+		var added := FormationRow.new(_client, slot)
+		added.save_pressed.connect(_save_formation.bind(slot))
+		added.send_pressed.connect(_send_formation.bind(slot))
+		_formations.add_child(added)
+
+	for row: FormationRow in _formations.get_children():
+		row.redraw(_chosen_spawn)
+
+
 ## One row for every march that isn't home, oldest first.
 func _show_marches(marches: Array[FourXMarch]) -> void:
 	var out: Array[FourXMarch] = marches.filter(
@@ -268,7 +292,20 @@ func _describe_report(report: FourXMarchReport) -> String:
 
 ## The button also works while something is missing, so you can see how the server refuses it.
 func _send_guards() -> void:
-	var result := await _client.marches.send_to_spawn(_chosen_spawn, _army())
+	await _send_army(_army())
+
+
+func _send_formation(slot: int) -> void:
+	await _send_army(_client.formations.units_at_home_for(slot))
+
+
+func _save_formation(slot: int) -> void:
+	var result := await _client.formations.set_army(slot, _army())
+	_tell("Saved" if result.ok else "Can't save it: %s" % result.reason)
+
+
+func _send_army(army: Dictionary[String, int]) -> void:
+	var result := await _client.marches.send_to_spawn(_chosen_spawn, army)
 	if not result.ok:
 		_tell("The guards can't leave: %s" % result.reason)
 

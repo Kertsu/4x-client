@@ -21,6 +21,7 @@ Set it up before signing in, or change it while playing, with calls such as `Cli
 | Any amount, level, number of units or of items | `set_amount()`, `set_level()`, `set_units()`, `set_items()`                   |
 | Several buildings of one kind                  | `set_level("farm", 2, 1)`, `add_build("farm", 5, 1)`: 1 is the second farm    |
 | A building in a slot the pack has lost         | `set_level("farm", 1, 3)`, when the pack has three slots                      |
+| A formation with a unit that the pack has lost | `set_formation(0, {"catapult": 5})`                                           |
 | Finished research                              | `set_research("archery", 1)`                                                  |
 | The player's role                              | `set_role("mason")`, or `set_role("")` for none                               |
 | Days in a row, with today's reward waiting     | `set_streak(6)`                                                               |
@@ -69,7 +70,7 @@ After `sign_out()` and `sign_in()` a client is a new player, and the calls act o
 
 ## How far it goes
 
-It decides by the engine's rules and answers with the engine's codes, for everything the client can do so far: signing in as a guest, production, storage, upgrades, training, research, roles, VIP points, levels and their reward for every day, the daily reward, quests, the map, marches against hostile armies, the store, timed events, the profile, founding, joining, leading and leaving an alliance, reports, the items the client can use, and deleting the account. [Tests](development.md#the-fake-server-and-the-real-engine) hold its answers to those of the real engine.
+It decides by the engine's rules and answers with the engine's codes, for everything the client can do so far: signing in as a guest, production, storage, upgrades, training, research, roles, VIP points, levels and their reward for every day, the daily reward, quests, the map, marches against hostile armies, formations, the store, timed events, the profile, founding, joining, leading and leaving an alliance, reports, the items the client can use, and deleting the account. [Tests](development.md#the-fake-server-and-the-real-engine) hold its answers to those of the real engine.
 
 Quests and events count what the client can do: builds, training, research, items, purchases, new names, daily rewards, VIP levels that were reached and rewards claimed for one, claims of quests and beaten armies. A step or a rule that counts anything else, such as gathering, stays where it is.
 

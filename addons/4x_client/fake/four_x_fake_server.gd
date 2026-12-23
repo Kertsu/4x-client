@@ -32,6 +32,8 @@ const FakeSpawns := preload("fake_spawns.gd")
 const FakeStore := preload("fake_store.gd")
 const FakeStreak := preload("fake_streak.gd")
 const FakeVip := preload("fake_vip.gd")
+const Formation := preload("../base/formation.gd")
+const FormationRules := preload("../formation/formation_rules.gd")
 const GameDay := preload("../time/game_day.gd")
 const ItemRules := preload("../item/item_rules.gd")
 const JsonText := preload("../shared/json_text.gd")
@@ -165,6 +167,12 @@ func set_level(building_id: String, level: int, slot: int = 0) -> void:
 
 func set_units(unit_id: String, count: int) -> void:
 	_change(func(base: FakeBase) -> void: base.units[unit_id] = count)
+
+
+## Saves [param army] as a formation, also when the player couldn't: with a unit that the pack has
+## lost, or in a formation that the base has only while a perk lets another march leave.
+func set_formation(slot: int, army: Dictionary[String, int]) -> void:
+	_change(func(base: FakeBase) -> void: base.formations.set_army(slot, army))
 
 
 func set_items(item_id: String, count: int) -> void:
@@ -634,7 +642,8 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 	var order := steps[0]
 	var is_recall := order == "marches" and steps.size() > 1
 	var is_founding := order == "alliance" and steps.size() == 1
-	var done := FOUND if order in ["items", "role", "store", "vip"] or is_recall else CREATED
+	var is_change := is_recall or order in ["formations", "items", "role", "store", "vip"]
+	var done := FOUND if is_change else CREATED
 	if request.key in player.results:
 		return _give(player.results[request.key], CREATED if is_founding else FOUND)
 	if request.key in player.done_keys:
@@ -664,6 +673,8 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 				var spawn_id: String = body.spawnId
 				var army: Dictionary = body.army
 				refusal = _send(settled, spawn_id, army)
+		"formations" when request.method == Request.PUT and steps.size() == 2:
+			refusal = _save_formation(settled, steps[1], body)
 		"items":
 			refusal = _use_item(settled, steps[1], body)
 		"role":
@@ -781,6 +792,25 @@ func _recall(base: FakeBase, march_id: String) -> Answer:
 		return _refuse(CONFLICT, "MARCH_NOT_RECALLABLE", "the march has arrived")
 
 	base.recall(march)
+	return null
+
+
+## Null when it is saved.
+func _save_formation(base: FakeBase, slot_text: String, body: Dictionary) -> Answer:
+	var is_whole: bool = body.get("army") is Dictionary and body.get("defends") is bool
+	if not slot_text.is_valid_int() or not is_whole:
+		return _refuse(BAD_REQUEST, "BAD_REQUEST", "refused for the formation")
+
+	var slot := slot_text.to_int()
+	var units: Dictionary = body.army
+	var defends: bool = body.defends
+	var army: Dictionary[String, int] = {}
+	army.assign(units)
+	var missing := FormationRules.missing(_pack, base.to_state(), slot, army, _now_ms())
+	if not missing.is_empty():
+		return _refuse_for(missing[0])
+
+	base.formations.save(slot, Formation.new(army, defends), base.march_limit())
 	return null
 
 

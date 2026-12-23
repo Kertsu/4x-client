@@ -85,6 +85,23 @@ func test_sends_an_army_and_says_how_it_went() -> void:
 	assert_true(_text_of("%Reports").begins_with(report))
 
 
+func test_saves_a_formation_and_sends_it() -> void:
+	assert_eq(_formation_texts(), ["Formation 1: nothing saved", "Formation 2: nothing saved"])
+	var guards: SpinBox = screen.get_node("%Guards")
+	guards.value = 40
+	_press("Save guards")
+	await _until(func() -> bool: return _text_of("%News") == "Saved")
+	var expected := 'Formation 1: { "guard": 40 }, at home { "guard": 30 }'
+	assert_eq(_formation_texts()[0], expected)
+
+	var spawn := _nearest_army()
+	_look_at(spawn)
+	_press("Send formation")
+	await _until(func() -> bool: return not _march_texts().is_empty())
+	assert_string_contains(_march_texts()[0], '{ "guard": 30 } to %s: there in' % spawn.id)
+	await _until(func() -> bool: return _formation_texts()[0].ends_with("at home {  }"))
+
+
 func test_calls_an_army_back() -> void:
 	_look_at(_nearest_army())
 	_press("Send guards")
@@ -132,8 +149,16 @@ func _skip(seconds: float) -> void:
 
 
 func _march_texts() -> Array[String]:
+	return _texts_in("%Marches")
+
+
+func _formation_texts() -> Array[String]:
+	return _texts_in("%Formations")
+
+
+func _texts_in(list_name: String) -> Array[String]:
 	var texts: Array[String] = []
-	for label: Label in screen.get_node("%Marches").find_children("*", "Label", true, false):
+	for label: Label in screen.get_node(list_name).find_children("*", "Label", true, false):
 		texts.append(label.text)
 	return texts
 

@@ -200,12 +200,15 @@ func claim(path: String, body: Variant = null) -> FourXClaim:
 	return claimed
 
 
-## Gives an order whose answer is the base: a POST to `path` under it.
-func give_order_on_base(path: String, body: Dictionary = {}) -> FourXResult:
+## Gives an order whose answer is the base: a POST to `path` under it, or another method. `body` can
+## be a callable, see `Request`.
+func give_order_on_base(
+	path: String, body: Variant = {}, method: String = Request.POST
+) -> FourXResult:
 	if not _base:
 		return FourXResult.refusal(FourXResult.NOT_SIGNED_IN)
 
-	return await _base.give_order(path, body)
+	return await _base.give_order(path, body, null, method)
 
 
 ## Waits until all of `readers` have read, but no longer than for an answer.

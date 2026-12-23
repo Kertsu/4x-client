@@ -434,6 +434,30 @@ Client.marches.returned.connect(func(march: FourXMarch) -> void:
 - **What you get is how it was when you asked.** Only read it, as on the map.
 - **What makes units stronger counts from the moment they leave.** A research that ends while they walk doesn't help them any more.
 
+## Formations
+
+A formation is a line-up of units that the player saves once and sends again with one tap. A base has one for every march that may be out at once, counted from 0:
+
+```gdscript
+Client.formations.changed.connect(redraw)
+
+for army in Client.formations.all():                      # units and how many, {} when nothing is saved
+	add_line_up(army)
+
+Client.formations.find(0)                                 # the army of the first one
+Client.formations.missing_for_change(0, army)             # empty when it can be saved
+await Client.formations.set_army(0, army)                 # {} clears it
+
+var at_home := Client.formations.units_at_home_for(0)     # what of it could go right now
+await Client.marches.send_to_spawn(spawn.id, at_home)
+```
+
+- **A formation takes no units.** It only says who would go. So it can name more than the base has, and two can name the same ones. Show what is at home next to what is saved.
+- **`units_at_home_for()` can be more than one march may have.** Which units stay behind then is for the player to choose, so the client doesn't. `missing_for_spawn()` says `MARCH_SIZE_EXCEEDED`, with both numbers. Units that can't fight or that the pack doesn't have are left out, and when nobody is at home it is empty, which `missing_for_spawn()` calls `INVALID_COUNT`.
+- **How many there are can change,** like `marches.limit()`. When a perk ends that let one more march leave, the last formation is gone from `all()`. The server keeps its army, and it is back with the next such perk. But **saving another formation in the meantime makes the server forget it.** A game may want to say so.
+- **A unit that an update took out of the pack** can still be in a formation. `all()` and `find()` show it like the server does. Save the line-up without it, because the server refuses it with `UNKNOWN_UNIT`.
+- **What you get is yours.** Changing it changes nothing in the client. Give it to `set_army()` for that.
+
 ## Timed events
 
 An event runs for an hour or a week, and what the player does during it scores points. The operator of the game says when one runs. Events are a part too:
@@ -687,6 +711,7 @@ Besides:
 ## What it doesn't do yet
 
 - Find an alliance without its id, or invite somebody. Ranks, titles, and changing an alliance's name or tag.
+- Say which formations guard the base. Saving a line-up leaves that as it is.
 - Everything else the engine has: gathering, attacks on other bases, rallies and so on. An order the client doesn't know can't be given through it.
 - Send units to anything but a hostile army, or show the map of another world. A march of another kind, sent with something else than this client, takes up its place in `limit()` but isn't in `all()`. So do units that help an ally.
 - Tell how a fight would go before the units leave, or what a full store has turned away.

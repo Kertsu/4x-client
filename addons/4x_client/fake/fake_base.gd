@@ -7,6 +7,7 @@ const Economy := preload("economy.gd")
 const Fact := preload("fact.gd")
 const FakeBase := preload("fake_base.gd")
 const FakeEvents := preload("fake_events.gd")
+const FakeFormations := preload("fake_formations.gd")
 const FakeMarch := preload("fake_march.gd")
 const FakeQuests := preload("fake_quests.gd")
 const FakeReports := preload("fake_reports.gd")
@@ -48,6 +49,7 @@ var researches: Array[FourXResearch] = []
 var perks: Array[FourXPerk] = []
 ## Oldest first.
 var marches: Array[FakeMarch] = []
+var formations := FakeFormations.new()
 var vip_points := 0
 ## When the daily reward of a VIP level was claimed last. 0 before the first one.
 var vip_claimed_ms := 0
@@ -299,7 +301,8 @@ func _to_exact_view() -> Dictionary:
 		"queueLimits": _queue_limits(),
 		"marches":
 		marches.map(func(march: FakeMarch) -> Dictionary: return march.to_view(_as_of_ms)),
-		"marchLimit": Grants.total(_grants(), Grants.MARCHES),
+		"formations": formations.to_view(march_limit()),
+		"marchLimit": march_limit(),
 		"marchSize": _most_units_in_a_march(),
 	}
 
@@ -395,6 +398,11 @@ func _queue_limits() -> Dictionary:
 	}
 
 
+## How many marches may be out at once.
+func march_limit() -> int:
+	return Grants.total(_grants(), Grants.MARCHES)
+
+
 ## Null when nothing sets a limit.
 func _most_units_in_a_march() -> Variant:
 	var sources := _grants().filter(
@@ -434,6 +442,7 @@ func _copy() -> FakeBase:
 	copy.perks = perks.duplicate()
 	for march: FakeMarch in marches:
 		copy.marches.append(march.copy())
+	copy.formations = formations.copy()
 	copy._spawns = _spawns
 	copy.vip_points = vip_points
 	copy.vip_claimed_ms = vip_claimed_ms

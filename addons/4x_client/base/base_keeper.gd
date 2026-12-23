@@ -33,6 +33,7 @@ const Reader := preload("../connection/reader.gd")
 const Request := preload("../connection/request.gd")
 const ServerClock := preload("../time/server_clock.gd")
 const Stopwatch := preload("../time/stopwatch.gd")
+const Uuid := preload("../shared/uuid.gd")
 
 const MS_PER_SECOND := 1000.0
 
@@ -156,10 +157,13 @@ func _learn(answer: Answer, ordered: FourXTimed, ended: Array[FourXTimed]) -> St
 	return ""
 
 
-## Gives an order on the base: a POST to `path` under it. `started` is the job or perk that it
-## starts, if it starts one.
-func give_order(path: String, body: Dictionary, started: FourXTimed = null) -> FourXResult:
-	var request := Request.action("/bases/%s/%s" % [state.id, path], body)
+## Gives an order whose answer is the base: a POST to `path` under it, or another method. `started`
+## is the job or perk that it starts, if it starts one. `body` can be a callable, see `Request`.
+func give_order(
+	path: String, body: Variant, started: FourXTimed = null, method: String = Request.POST
+) -> FourXResult:
+	var address := "/bases/%s/%s" % [state.id, path]
+	var request := Request.action(address, body, Uuid.random(), method)
 	if started is FourXPerk:
 		_ordered_perks.append(started)
 	var answer := await _courier.deliver(request)

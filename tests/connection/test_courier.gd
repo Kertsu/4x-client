@@ -678,6 +678,25 @@ func test_goes_on_after_dropping_everything() -> void:
 	assert_eq(given[1].body, {"for": "b"})
 
 
+## What the order before it brought is known by then. Sent again, it is still the same order.
+func test_writes_the_body_of_an_order_when_it_leaves_first() -> void:
+	var count: Array[int] = [0]
+	var write := func() -> Dictionary:
+		count[0] += 1
+		return {"answers": given.size(), "written": count[0]}
+	_start(Request.action("/a"))
+	_start(Request.action("/b", write))
+	assert_eq(count[0], 0)
+
+	connection.answer(201)
+	connection.answer_nothing()
+	clock.advance(8)
+	assert_eq(_sent_paths(), ["/a", "/b", "/b"])
+	for sent: Request in connection.sent.slice(1):
+		var body: Dictionary = sent.body
+		assert_eq(body, {"answers": 1, "written": 1})
+
+
 ## Delivers without waiting, so that the test can go on.
 func _start(request: Request, patience_seconds: float = Courier.PATIENCE_SECONDS) -> void:
 	@warning_ignore("missing_await")

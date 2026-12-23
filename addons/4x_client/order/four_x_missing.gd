@@ -19,8 +19,8 @@ extends RefCounted
 ## alliance, [member id] is the name or the tag, and [member needed] how many characters it has.
 ## [br]- [code]INVALID_COUNT[/code]: [member id] is the item, [member needed] how many were asked
 ## for and [member available] is 1, because a perk, or what unlocks something, is used one at a
-## time. For a march, [member id] is the unit of which fewer than 1 should go, or empty when nobody
-## is in the army.
+## time. For a march or a formation, [member id] is the unit of which fewer than 1 should go, or
+## empty when nobody is in the army of a march.
 ## [br]- [code]UNKNOWN_SLOT[/code]: [member id] is the building, [member needed] the slot asked for
 ## and [member available] how many the pack has. The first one is 0.
 ## [br]- [code]QUEUE_BUSY[/code], [code]TRAINING_BUSY[/code], [code]RESEARCH_BUSY[/code]:
@@ -41,6 +41,8 @@ extends RefCounted
 ## [br]- [code]UNIT_CANNOT_FIGHT[/code]: [member id] is the unit.
 ## [br]- [code]UNKNOWN_SPAWN[/code], [code]RALLY_REQUIRED[/code]: [member id] is the place of the
 ## hostile army.
+## [br]- [code]UNKNOWN_FORMATION[/code]: [member needed] is the formation asked for and
+## [member available] how many the base has. The first one is 0.
 ## [br]- [code]UNKNOWN_ROLE[/code], [code]ROLE_ALREADY_CHOSEN[/code]: [member id] is the role asked
 ## for.
 ## [br]- [code]RENAME_NOT_ALLOWED[/code]: nothing the base has gives the right to another name.
