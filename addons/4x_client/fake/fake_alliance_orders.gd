@@ -10,6 +10,7 @@ const Request := preload("../connection/request.gd")
 const BAD_REQUEST := 400
 const NOT_FOUND := 404
 const CONFLICT := 409
+const TOO_MANY_REQUESTS := 429
 
 var _alliances: FakeAlliances
 ## By method and path under the base. An order that runs keeps its answer for its key. Otherwise it
@@ -28,6 +29,7 @@ var _orders: Dictionary[String, Callable] = {
 	"POST alliance/rank": _set_rank,
 	"POST alliance/title": _set_title,
 	"POST alliance/disband": _disband,
+	"POST alliance/announcements": _announce,
 }
 
 
@@ -67,6 +69,9 @@ static func refuse(problem: String) -> Answer:
 		]
 	):
 		status = CONFLICT
+	elif problem == "ANNOUNCEMENT_RATE_LIMITED":
+		# Unlike for too many requests, it doesn't say how long to wait.
+		status = TOO_MANY_REQUESTS
 	var refusal := {"error": problem, "message": "refused for the alliance"}
 	return Answer.of(status, JSON.stringify(refusal))
 
@@ -196,4 +201,14 @@ func _disband(player: FakePlayer, request: Request, now_ms: int) -> String:
 
 	_alliances.end(_alliances.find_of(player.base.id), now_ms)
 	player.results[request.key] = _alliances.to_view(player.base.id)
+	return ""
+
+
+func _announce(player: FakePlayer, request: Request, now_ms: int) -> String:
+	var text: String = request.body.text
+	var problem := _alliances.problem_with_announcing(player.base.id, text, now_ms)
+	if problem:
+		return problem
+
+	player.results[request.key] = _alliances.announce(player.base.id, text, now_ms)
 	return ""

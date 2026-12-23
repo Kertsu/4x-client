@@ -72,6 +72,11 @@ extends RefCounted
 ## [br]- [code]RANK_TOO_LOW[/code]: [member id] is the lowest rank that the title needs.
 ## [br]- [code]DESCRIPTION_TOO_LONG[/code]: [member needed] is how many characters the description
 ## has and [member available] the most it can have. Most emojis count as two or more.
+## [br]- [code]INVALID_ANNOUNCEMENT_TEXT[/code]: the text has nothing but spaces.
+## [br]- [code]ANNOUNCEMENT_TOO_LONG[/code]: [member needed] is how many characters the text has and
+## [member available] the most it can have. Most emojis count as one here.
+## [br]- [code]ANNOUNCEMENT_RATE_LIMITED[/code]: [member needed] is how many seconds the alliance
+## still has to wait until somebody can write to all its members again.
 ## [br]- [code]INVALID_TAG[/code]: [member id] is the tag. The numbers are like those of
 ## [code]INVALID_NAME[/code]. In a game without tags, [member available] is 0 and
 ## [member needed] isn't.

@@ -1,7 +1,8 @@
 extends VBoxContainer
 ## The alliance of one player: founding one or asking to join, who is in it and who wants to be,
-## leading it and leaving it.
+## what was written to all of them, leading it and leaving it.
 
+const AnnouncementBox := preload("announcement_box.gd")
 const LeadingBox := preload("leading_box.gd")
 
 var _alliance: FourXAlliances
@@ -24,6 +25,7 @@ var _asking := _new_label()
 ## What is missing to let somebody in, and to turn them away.
 var _deciding := _new_label()
 var _requests := VBoxContainer.new()
+var _announcements: AnnouncementBox
 var _leading: LeadingBox
 ## Whom and what `_requests` shows now, to make its buttons anew only when that changes.
 var _shown_requests: PackedStringArray = []
@@ -69,6 +71,8 @@ func _init(alliance: FourXAlliances, order: Callable) -> void:
 	add_child(_asking)
 	add_child(_deciding)
 	add_child(_requests)
+	_announcements = AnnouncementBox.new(alliance, order)
+	add_child(_announcements)
 	_leading = LeadingBox.new(alliance, order)
 	add_child(_leading)
 	_leave.text = "Leave the alliance"
@@ -90,6 +94,7 @@ func redraw() -> void:
 		_shown.text = "Waiting to be let in" if _alliance.asked() else "In no alliance"
 	_ask.tooltip_text = _list(_alliance.missing_for_asking())
 	_redraw_requests()
+	_announcements.redraw()
 	_leading.redraw()
 	_missing.text = ""
 	if not mine and (_name.text or _tag.text):

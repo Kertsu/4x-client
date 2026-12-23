@@ -90,6 +90,20 @@ func test_an_opening_waits_for_the_counts_after_it() -> void:
 	_expect_silence_after(1.5, ["use", "drops"])
 
 
+## The second call waits for the first one's.
+func test_older_announcements_wait_for_their_answer() -> void:
+	await _lead_an_alliance()
+	_start(func() -> FourXResult: return await client.alliance.older_announcements())
+	_start(func() -> FourXResult: return await client.alliance.older_announcements())
+	_expect_silence_after(0.5, ["announcements"])
+
+
+func test_an_announcement_waits_for_the_reads_after_it() -> void:
+	await _lead_an_alliance()
+	_start(func() -> FourXResult: return await client.alliance.announce("One"))
+	_expect_silence_after(1.5, ["announcements", "alliance"])
+
+
 func test_a_sign_in_waits_for_its_answer() -> void:
 	client.sign_out()
 	_start(func() -> FourXResult: return await client.sign_in())
@@ -122,6 +136,14 @@ func _play_with_drops() -> void:
 	clock.advance(0)
 	server.answer_delay_seconds = 1
 	line.sent.clear()
+
+
+func _lead_an_alliance() -> void:
+	server.answer_delay_seconds = 0
+	assert_true((await client.alliance.found("The Hall", "HALL")).ok)
+	server.answer_delay_seconds = 1
+	line.sent.clear()
+	news.clear()
 
 
 ## Both end at the same moment. The client says first that the quests may be old, and a read of them

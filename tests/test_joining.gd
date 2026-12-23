@@ -111,7 +111,7 @@ func test_sees_who_comes_and_goes() -> void:
 	_play(SECONDS_UNTIL_OLD + 1, alliance.requests)
 
 	assert_eq(_names(), ["Bob"])
-	assert_eq(alliance._requests._profiles.keys(), [bob], "nobody else is kept")
+	assert_eq(alliance._requests._profiles.base_ids(), [bob], "nobody else is kept")
 
 
 ## The profile of somebody who is still there isn't needed for the result.

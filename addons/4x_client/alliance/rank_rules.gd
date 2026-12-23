@@ -9,6 +9,7 @@ const Pack := preload("../pack/pack.gd")
 
 const APPROVE_REQUESTS := "approveRequests"
 const KICK := "kick"
+const POST_ANNOUNCEMENTS := "postAnnouncements"
 
 ## The leader is above every rank.
 const LEADERS_PLACE := 9_223_372_036_854_775_807

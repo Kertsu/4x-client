@@ -2,11 +2,14 @@ extends GutTest
 ## The sample of the profile still works with the add-on as it is now. It plays in real time, like a
 ## person would.
 
+const AnnouncementBox := preload("res://samples/profile_screen/announcement_box.gd")
 const PlayerCard := preload("res://samples/profile_screen/player_card.gd")
 const ProfileScreen := preload("res://samples/profile_screen/profile_screen.tscn")
 const ScreenScript := preload("res://samples/profile_screen/profile_screen.gd")
 
 const LONGEST_WAIT_SECONDS := 5.0
+## The width of the narrowest screen, without the margins at its sides.
+const ROOM_ON_A_PHONE := 480.0 - 2 * 16.0
 
 var screen: ScreenScript
 var cards: Array[PlayerCard]
@@ -222,6 +225,53 @@ func test_says_what_a_member_lacks() -> void:
 	await _until(func() -> bool: return _tooltip_of(cards[1], "Send away", 1) == "")
 
 
+func test_tells_everybody_in_the_alliance() -> void:
+	await _let_the_other_one_in()
+	var first := cards[0]._alliance._announcements
+	var second := cards[1]._alliance._announcements
+	await _until(_shows.bind(cards[1], "Nobody has told anything yet"))
+	assert_eq([first._missing.visible, second._missing.text], [false, "Missing: a higher rank"])
+	_write(first, "a".repeat(503))
+	assert_eq(first._missing.text, "Missing: 3 characters fewer")
+
+	# One word, as long as it can be, of the widest letters and with BBCode in it.
+	var text := "[b]" + "W".repeat(497)
+	_write(first, text)
+	_press(cards[0], "Tell everybody")
+	await _until(func() -> bool: return first._shown[0].ends_with(text))
+	assert_string_contains(first._shown[0], "(you)")
+	await _until(func() -> bool: return first._text.text == "")
+	assert_string_contains(first._missing.text, "seconds of patience")
+	_skip_until_heard()
+	await _until(func() -> bool: return second._shown[0].ends_with(text))
+	assert_false(second._shown[0].contains("(you)"))
+	await wait_process_frames(2)
+	assert_true(second._announcements.get_child(0) is Label)
+	assert_gt(second._announcements.size.y, 100.0, "it takes several lines")
+	assert_lte(screen._players.get_combined_minimum_size().x, ROOM_ON_A_PHONE)
+
+	_write(second, "Me too")
+	_press(cards[1], "Tell everybody")
+	await _until(_shows.bind(cards[1], "Refused: NOT_PERMITTED"))
+	assert_eq(second._text.text, "Me too")
+
+
+func test_shows_older_announcements() -> void:
+	await _let_the_other_one_in()
+	var box := cards[0]._alliance._announcements
+	assert_false(box._older.visible)
+	var leader := cards[0].find_alliance().leader_id
+	for number: int in range(1, 31):
+		screen._fake.skip(60)
+		screen._fake.add_announcement(leader, "Number %d" % number)
+	await _until(func() -> bool: return box._older.visible)
+	assert_eq(box._shown.size(), 20)
+	_press(cards[0], "Show older ones")
+	await _until(func() -> bool: return box._shown.size() == 30)
+	assert_string_contains(box._shown[-1], "Number 1")
+	assert_false(box._older.visible)
+
+
 func test_what_is_written_meanwhile_stays() -> void:
 	_type(cards[0]._alliance._name, "The Hall")
 	_type(cards[0]._alliance._tag, "HALL")
@@ -274,6 +324,11 @@ func _type_name(card: PlayerCard, text: String) -> void:
 func _type(field: LineEdit, text: String) -> void:
 	field.text = text
 	field.text_changed.emit(text)
+
+
+func _write(box: AnnouncementBox, text: String) -> void:
+	box._text.text = text
+	box._text.text_changed.emit()
 
 
 ## Whether anything in the card starts with `text`.

@@ -423,6 +423,19 @@ func set_alliance_rank(base_id: String, rank_id: String, title_id: String = "") 
 	doorbell_rang.emit()
 
 
+## Lets a member write to everybody in their alliance, also one whose rank doesn't let them, by the
+## ids that [method set_alliance] takes. If the server would refuse the text, or somebody in the
+## alliance has written less than a minute ago, nothing happens. Call [method skip] in between to
+## have several.
+func add_announcement(base_id: String, text: String) -> void:
+	var problem := _alliances.put_announcement(base_id, text, _now_ms())
+	if problem:
+		push_error("The fake server refuses the announcement of %s: %s." % [base_id, problem])
+		return
+
+	doorbell_rang.emit()
+
+
 ## Lets a player ask to join an alliance, by the ids that [method set_alliance] takes. They don't
 ## have to wait after leaving another. If they are in one, nothing happens.
 func add_join_request(base_id: String, alliance_id: String) -> void:
@@ -594,7 +607,8 @@ func _show_profile(base_id: String) -> Answer:
 func _show_part(player: FakePlayer, steps: PackedStringArray) -> Answer:
 	var base := player.base.settled_to(_now_ms())
 	var part: Dictionary
-	match "/".join(steps):
+	var where := "/".join(steps)
+	match where.get_slice("?", 0):
 		"sign-in":
 			part = FakeStreak.to_view(_pack, base, _now_ms())
 		"profile/unlocks":
@@ -608,6 +622,12 @@ func _show_part(player: FakePlayer, steps: PackedStringArray) -> Answer:
 			if not alliance:
 				return FakeAllianceOrders.refuse("NOT_IN_ALLIANCE")
 			part = _alliances.requests_to_view(alliance)
+		"alliance/announcements":
+			var cursor := where.get_slice("?after=", 1).uri_decode() if "?" in where else ""
+			var problem := _alliances.problem_with_reading(base.id, cursor)
+			if problem:
+				return FakeAllianceOrders.refuse(problem)
+			part = _alliances.announcements_to_view(base.id, cursor)
 		"quests":
 			# After this question the engine saves the base. Amounts are added up in other pieces
 			# from there on, which can show in the last digit.
@@ -684,11 +704,11 @@ func _list_bases(player: FakePlayer) -> Answer:
 func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray) -> Answer:
 	var order := steps[0]
 	var is_recall := order == "marches" and steps.size() > 1
-	var is_founding := order == "alliance" and steps.size() == 1
+	var makes_something := "/".join(steps) in ["alliance", "alliance/announcements"]
 	var is_change := is_recall or order in ["formations", "items", "role", "store", "vip"]
 	var done := FOUND if is_change else CREATED
 	if request.key in player.results:
-		return _give(player.results[request.key], CREATED if is_founding else FOUND)
+		return _give(player.results[request.key], CREATED if makes_something else FOUND)
 	if request.key in player.done_keys:
 		return _show(done, player.base.settled_to(_now_ms()), player.opened_with(request.key))
 	var refusal := _refuse_on_request(player)
@@ -755,7 +775,7 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 		player.base = settled
 	player.done_keys.append(request.key)
 	if request.key in player.results:
-		return _give(player.results[request.key], CREATED if is_founding else FOUND)
+		return _give(player.results[request.key], CREATED if makes_something else FOUND)
 	# Like the engine, it shows a job that takes no time as one that ends right now.
 	return _show(done, settled, player.opened_with(request.key))
 

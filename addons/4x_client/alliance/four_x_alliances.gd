@@ -1,19 +1,21 @@
 class_name FourXAlliances
 extends FourXPart
 ## The alliance the player is in, founding, joining and leaving one, letting others in, leading it,
-## and its ranks and titles. It is [member FourXClient.alliance].
+## its ranks and titles, and writing to everybody in it. It is [member FourXClient.alliance].
 ##
 ## The members of an alliance don't fight each other. Every player is in one at most.
 ##
 ## Other players come, go and change how they look, and nobody tells the client. So while somebody
 ## asks, it reads the alliance again every half a minute, and [signal FourXPart.changed] tells when
 ## it has. So a player who was sent away sees it within that time. While the player waits to be let
-## in, it is every ten seconds, and so it is for [method requests].
+## in, it is every ten seconds, and so it is for [method requests] and [method announcements].
 ##
 ## After every order here, this part and the base are up to date when the result comes, and the map
 ## is read again as soon as somebody asks for it. Only if the connection fails right after the order
 ## ran, its result comes half a minute later without that.
 
+const AnnouncingRules := preload("announcing_rules.gd")
+const Announcements := preload("announcements.gd")
 const Answer := preload("../connection/answer.gd")
 const Clock := preload("../time/clock.gd")
 const FoundingRules := preload("founding_rules.gd")
@@ -40,6 +42,7 @@ const MS_PER_SECOND := 1000
 var _pack: Pack
 var _kept: KeptAnswer
 var _requests: JoinRequests
+var _announcements: Announcements
 ## What the server said before the last time. Null until then.
 var _before: Membership
 ## To call when somebody has come or gone, because the map shows who is in which alliance.
@@ -56,11 +59,14 @@ func _init(keeper: PartKeeper, pack: Pack, clock: Clock, outdate_map: Callable) 
 	_kept.taken.connect(_on_taken)
 	_requests = JoinRequests.new(keeper, clock)
 	_requests.found_nobody_in.connect(_kept.outdate)
+	_announcements = Announcements.new(keeper, clock)
+	_announcements.found_elsewhere.connect(_kept.outdate)
+	_announcements.changed.connect(changed.emit)
 	keeper.stopped.connect(_forget_player)
 
 
 ## False until the server has answered once since [method FourXClient.sign_in]. It isn't about
-## [method requests], which are read only when somebody asks for them.
+## [method requests] and [method announcements], which are read only when somebody asks for them.
 func is_known() -> bool:
 	return _kept.ask() != null
 
@@ -367,8 +373,10 @@ func find_title(title_id: String) -> FourXAllianceTitle:
 ## [br]- [code]approveRequests[/code]: letting others in and turning them away.
 ## [br]- [code]kick[/code]: sending members of a lower rank away. For one of them, there is
 ## [method missing_for_kicking].
-## [br]- [code]postAnnouncements[/code] and [code]editIdentity[/code]: writing to all members, and
-## changing the name or the tag. The client has no order for these yet.
+## [br]- [code]postAnnouncements[/code]: writing to all members with [method announce]. There is
+## [method missing_for_announcing] to ask about the text and the wait, too.
+## [br]- [code]editIdentity[/code]: changing the name or the tag. The client has no order for it
+## yet.
 ##
 ## The leader can do everything, and a member what the pack says of their rank. In a game without
 ## ranks, only the leader can do any of it. It is false for a player in no alliance, and until
@@ -426,6 +434,89 @@ func set_title(base_id: String, title_id: String) -> FourXResult:
 	return _result_of(await _keeper.give_order(PATH + "/title", body))
 
 
+## What members have written to everybody in the player's alliance, newest first. Every member can
+## see them, also those from before they came. The first 20 come by themselves, and the older ones
+## with [method older_announcements]. The server keeps the newest 50. Empty for a player in no
+## alliance, and until [method are_announcements_known].
+##
+## They are read only while somebody asks for them here, so ask while the player looks at them. New
+## ones are there within ten seconds then.
+func announcements() -> Array[FourXAnnouncement]:
+	var alliance := mine()
+	return _announcements.ask(alliance) if alliance else ([] as Array[FourXAnnouncement])
+
+
+## Whether the server has told what is written there. While it is false, an empty
+## [method announcements] doesn't mean that there is nothing. It is false for a player in no
+## alliance. Asking this also makes the client read them.
+func are_announcements_known() -> bool:
+	var alliance := mine()
+	return alliance != null and _announcements.is_known(alliance)
+
+
+## Whether the server has older ones than those in [method announcements]. Show the button for
+## [method older_announcements] while it is true.
+func has_older_announcements() -> bool:
+	var alliance := mine()
+	return alliance != null and _announcements.has_older(alliance)
+
+
+## Adds the next older ones to [method announcements], up to 20. They are there when the result
+## comes. Before [method are_announcements_known], these are the newest. Without any, it is ok and
+## nothing is sent. A second call in the meantime waits for the same ones.
+##
+## They stay in the list until the player is in another alliance or signs out. Only when 20 or
+## more new ones came while nobody asked or without a connection, the list begins anew with the
+## newest.
+##
+## Refusals, besides [constant FourXResult.NO_ANSWER], [constant FourXResult.NOT_SIGNED_IN],
+## [constant FourXResult.ANSWER_UNREADABLE] and [code]SERVER_BUSY[/code]. The list stays as it was
+## after these, so call it again:
+## [br]- [code]NOT_IN_ALLIANCE[/code]: the player is in none, or has left this one in the meantime.
+func older_announcements() -> FourXResult:
+	var missing := _missing_alliance()
+	if not missing.is_empty():
+		return FourXResult.refusal(missing[0].reason)
+
+	return await _announcements.read_older(mine())
+
+
+## Everything that keeps the player from writing this to everybody with [method announce]. Empty
+## when the client sees nothing. The first entry has the reason the server would give. Until
+## [method FourXPart.is_known], that is [code]NOT_IN_ALLIANCE[/code]. Ask it while the player
+## writes: [code]ANNOUNCEMENT_TOO_LONG[/code] says how long the text is and may be, and
+## [code]ANNOUNCEMENT_RATE_LIMITED[/code] how many seconds the alliance still has to wait.
+##
+## The wait counts from the newest one in [method announcements], which this reads, too. Somebody
+## can have written since, and then only the server knows.
+func missing_for_announcing(text: String) -> Array[FourXMissing]:
+	var missing := _missing_alliance()
+	if not missing.is_empty():
+		return missing
+
+	var is_permitted := can(RankRules.POST_ANNOUNCEMENTS)
+	var newest_ms := _announcements.newest_ms(mine())
+	return AnnouncingRules.missing(is_permitted, text, newest_ms, _keeper.now_ms())
+
+
+## Writes to everybody in the player's alliance. It is the first of [method announcements] when the
+## result comes, or a moment later when the order was given before [method FourXPart.is_known]. It
+## is plain text and can have several lines. Spaces at its ends don't count. Nobody can change it
+## or take it back. The player needs [code]can("postAnnouncements")[/code] for it, see
+## [method can].
+##
+## Refusals, besides those of every order (see [method FourXClient.upgrade]):
+## [br]- [code]NOT_IN_ALLIANCE[/code]: the player is in none any more.
+## [br]- [code]NOT_PERMITTED[/code]: the player may not do this.
+## [br]- [code]INVALID_ANNOUNCEMENT_TEXT[/code]: it has nothing but spaces.
+## [br]- [code]ANNOUNCEMENT_TOO_LONG[/code]: it has more than 500 characters. Most emojis count as
+## one, and those that are put together from several as that many.
+## [br]- [code]ANNOUNCEMENT_RATE_LIMITED[/code]: somebody in the alliance has written less than a
+## minute ago.
+func announce(text: String) -> FourXResult:
+	return _result_of(await _announcements.write(mine(), text))
+
+
 ## What keeps the player from doing anything in an alliance at all.
 func _missing_alliance() -> Array[FourXMissing]:
 	if not _keeper.find_base():
@@ -468,6 +559,7 @@ func _forget_player() -> void:
 func _on_taken(membership: Membership) -> void:
 	if _before and _before.alliance_id() != membership.alliance_id():
 		_requests.forget()
+		_announcements.forget()
 	if _before and not _before.has_same_people_as(membership):
 		_outdate_map.call()
 	_before = membership

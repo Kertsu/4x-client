@@ -1,7 +1,9 @@
 extends RefCounted
 ## The alliances on the fake server, by the engine's rules.
 
+const AnnouncingRules := preload("../alliance/announcing_rules.gd")
 const FakeAlliance := preload("fake_alliance.gd")
+const FakeFeed := preload("fake_feed.gd")
 const FakeJoinRequests := preload("fake_join_requests.gd")
 const FakeProfiles := preload("fake_profiles.gd")
 const FoundingRules := preload("../alliance/founding_rules.gd")
@@ -267,6 +269,48 @@ func put_at_rank(base_id: String, rank_id: String, title_id: String) -> String:
 
 	alliance.set_seat(base_id, rank_id, title_id)
 	return ""
+
+
+## The code that the base is refused with when it writes this to its alliance, or empty.
+func problem_with_announcing(base_id: String, text: String, now_ms: int) -> String:
+	var alliance := find_of(base_id)
+	if not alliance:
+		return "NOT_IN_ALLIANCE"
+	var hierarchy := alliance.hierarchy
+	var is_permitted := RankRules.can(_pack, hierarchy, base_id, RankRules.POST_ANNOUNCEMENTS)
+	return _code_of(AnnouncingRules.missing(is_permitted, text, alliance.feed.newest_ms(), now_ms))
+
+
+## Gives the engine's answer.
+func announce(base_id: String, text: String, now_ms: int) -> Dictionary:
+	var alliance := find_of(base_id)
+	alliance.feed.add(base_id, text, now_ms)
+	return alliance.feed.newest_to_view(alliance.id)
+
+
+## Lets any member write, also one whose rank doesn't. Gives the code that the server would refuse
+## another one with, or an empty text.
+func put_announcement(base_id: String, text: String, now_ms: int) -> String:
+	var alliance := find_of(base_id)
+	if not alliance:
+		return "NOT_IN_ALLIANCE"
+	var missing := AnnouncingRules.missing(true, text, alliance.feed.newest_ms(), now_ms)
+	if missing.is_empty():
+		alliance.feed.add(base_id, text, now_ms)
+	return _code_of(missing)
+
+
+## The code that the base is refused with when it reads what was written to its alliance, or empty.
+## `cursor` is where the page begins, or empty for the first one.
+func problem_with_reading(base_id: String, cursor: String) -> String:
+	if cursor and not FakeFeed.find_end(cursor):
+		return "BAD_REQUEST"
+	return "" if find_of(base_id) else "NOT_IN_ALLIANCE"
+
+
+func announcements_to_view(base_id: String, cursor: String) -> Dictionary:
+	var alliance := find_of(base_id)
+	return alliance.feed.page_to_view(alliance.id, FakeFeed.find_end(cursor))
 
 
 ## The new leader has no rank and no title. The old one gets that rank, without a title.
