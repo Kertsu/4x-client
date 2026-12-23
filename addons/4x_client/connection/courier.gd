@@ -144,6 +144,7 @@ func _next_parcel() -> Parcel:
 func _send(parcel: Parcel) -> void:
 	var was_online := is_online
 	parcel.request.token = access.token if access else ""
+	parcel.request.write_body()
 	var answer := await _exchange(parcel.request)
 
 	# While it is still here, nobody has signed out, so `access` is the one it was sent with.

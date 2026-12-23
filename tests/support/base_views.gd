@@ -26,6 +26,7 @@ const EMPTY := {
 	"perks": [],
 	"queueLimits": {"build": 1, "training": 1, "research": 1},
 	"marches": [],
+	"formations": [{"army": {}, "defends": false}],
 	"marchLimit": 1,
 	"marchSize": null,
 }

@@ -18,6 +18,7 @@
 | `daily_reward/`                       | The reward for every day in a row, a part               | `shared`, `time`, `pack`, `part`             |
 | `quest/`                              | What to do next and its rewards, a part                 | `shared`, `time`, `pack`, `part`, `order`    |
 | `march/`                              | The rules of a march, and the marches of the base       | `shared`, `base`, `order`, `pack`, `part`    |
+| `formation/`                          | The rules for saving a line-up, and the formations of the base | `shared`, `connection`, `base`, `order`, `pack`, `part`, `march` |
 | `map/`                                | The map around the base, a part                         | `pack`, `part`, and all that `part` uses     |
 | `vip/`                                | The VIP level and what it gives every day, a part       | `shared`, `time`, `pack`, `part`             |
 | `store/`                              | What is on sale and what buying it needs, a part        | `shared`, `time`, `pack`, `base`, `part`, `order`, `vip` |
@@ -30,7 +31,7 @@
 | `fake/`                               | The fake server                                         | all of the above but `session` and the parts |
 | `four_x_client.gd`                    | What a game can ask, do and listen to                   | all of the above but `fake`                  |
 
-`march/` and `alliance/` have a part in them, too. The fake server only uses the rules beside it.
+`march/`, `formation/` and `alliance/` have a part in them, too. The fake server only uses the rules beside it.
 
 ## How it works
 
@@ -49,6 +50,7 @@ These choices carry the rest, and each is easy to undo by accident:
 - **The VIP level is read without a question,** because a new one is told whatever the screen shows. The answer to an order doesn't say it, so `vip/vip_standing.gd` compares two reads. The first one leaves right after signing in, before any order (`goes_first`), or the points of that order would be in it and nobody would know the level from before. The others follow the three orders that can give points. Every purchase counts as one, because the server's pack can have other rates than the game's.
 - **A new day makes only the claim of the VIP reward old.** The level in the same answer stays true. So `old_from_ms` of `vip/vip_status.gd` never comes, and the claim has a moment of its own. Only `is_waiting()` goes by that, with `ask_until()` of `kept_answer.gd`. Else every screen that knows the level would read it again every day.
 - **An order keeps its key** for as long as it is sent. The engine runs a key once, so sending again is always safe.
+- **A formation is written when its order leaves.** The server takes all of it at once: the army, and whether it guards the base, which the client can't change yet. So `FourXFormations` gives a callable as the body, and what the player didn't change is what the server said last, also in the answer to the order just before. What was sent once stays the same when it is sent again.
 - **A token that runs out is the courier's business.** It works for some minutes. The courier then gets the next one in the same line and sends the request again, so nobody else notices. Only one refresh can be on its way like this, which matters: the engine takes a refresh token that is used twice for a stolen one.
 - **The new refresh token is stored before anything else is sent,** and the secret before the server hears of it. So the player comes back to the same base, whenever the game is closed.
 - **A secret whose account is deleted starts a new one.** The engine does that without a word, in the middle of a game too. So the phone keeps the id of its account, and `guest_access.gd` doesn't go on with another one. Else an order would run for the wrong player, and the old base would be replaced.
@@ -148,7 +150,7 @@ The inbox has all of these reasons, and two more: the moment at which the server
 
 When anything else makes a part old, whoever knows it calls `outdate()` on the part's keeper. It can be called at any time and costs nothing until somebody asks. When that is an order of another part, connect its keeper's `ordered`, as the client does for the map and the profile.
 
-A part that keeps no answer because the base says it all, such as the marches, sets `shows_base` on its keeper. Then it is known as soon as the player is in, and the news of the base is its own. It asks `find_base()`, and gives its orders with `give_order_on_base()`.
+A part that keeps no answer because the base says it all, such as the marches and the formations, sets `shows_base` on its keeper. Then it is known as soon as the player is in, and the news of the base is its own. It asks `find_base()`, and gives its orders with `give_order_on_base()`.
 
 A part can keep an answer that something in the base makes old, but not all of its answers. The map does that for the piece a march of the player has reached: it looks at the marches when somebody asks, and once the server says that one has arrived, it calls `outdate()` on that one answer.
 

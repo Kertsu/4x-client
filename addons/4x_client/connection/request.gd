@@ -12,7 +12,8 @@ const DELETE := "DELETE"
 
 var method: String
 var path: String
-## Null for a request without one.
+## Null for a request without one. A callable gives it when the request leaves for the first time,
+## for an order that has to know what the server answered to those before it.
 var body: Variant
 ## Lets the server see that a request sent again is the same one, so that it runs only once. Empty
 ## for a request that needs none.
@@ -47,6 +48,13 @@ static func action(
 	request.body = action_body
 	request.key = action_key
 	return request
+
+
+## Settles what the body is, before it is sent. Sent again, it is the same one.
+func write_body() -> void:
+	if body is Callable:
+		var write: Callable = body
+		body = write.call()
 
 
 func is_action() -> bool:

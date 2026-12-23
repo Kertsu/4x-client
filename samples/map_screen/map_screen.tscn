@@ -141,6 +141,10 @@ unique_name_in_owner = true
 layout_mode = 2
 autowrap_mode = 3
 
+[node name="Formations" type="VBoxContainer" parent="Margin/Page"]
+unique_name_in_owner = true
+layout_mode = 2
+
 [node name="Marches" type="VBoxContainer" parent="Margin/Page"]
 unique_name_in_owner = true
 layout_mode = 2

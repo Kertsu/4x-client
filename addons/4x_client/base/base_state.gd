@@ -5,6 +5,7 @@ extends RefCounted
 ## moment you ask about, on the server's clock. Jobs that have ended by then count as done.
 
 const BaseState := preload("base_state.gd")
+const Formation := preload("formation.gd")
 const JsonRecord := preload("../shared/json_record.gd")
 
 const MS_PER_HOUR := 3_600_000.0
@@ -52,6 +53,7 @@ var _trainings: Array[FourXTraining] = []
 var _researches: Array[FourXResearch] = []
 var _perks: Array[FourXPerk] = []
 var _marches: Array[FourXMarch] = []
+var _formations: Array[Formation] = []
 
 
 ## Reads a base view, the engine's answer to everything about a base.
@@ -129,6 +131,8 @@ static func of(view: JsonRecord) -> BaseState:
 			state.marches_out += 1
 		if march.has("spawnId") and not march.has("rallyId"):
 			state._marches.append(FourXMarch.of(march))
+	for formation: JsonRecord in view.records("formations"):
+		state._formations.append(Formation.of(formation))
 
 	return state
 
@@ -192,6 +196,11 @@ func find_march(march_id: String) -> FourXMarch:
 			return march
 
 	return null
+
+
+## One for every march that might be sent at the moment of the answer. Only to be read.
+func formations() -> Array[Formation]:
+	return _formations
 
 
 func builds_at(now_ms: int) -> Array[FourXBuild]:

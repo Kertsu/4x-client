@@ -23,8 +23,8 @@ extends Node
 ##
 ## What isn't about the base itself has a [FourXPart] of its own, such as
 ## [member daily_reward], [member quests], [member map], [member store], [member marches],
-## [member events], [member reports], [member profile], [member alliance], [member vip] and
-## [member account].
+## [member formations], [member events], [member reports], [member profile], [member alliance],
+## [member vip] and [member account].
 
 ## There is news about the base: from an order, a job that ended, a march that moved, or a read. Ask
 ## again for what the screen shows.
@@ -97,6 +97,8 @@ var map: FourXMap
 var store: FourXStore
 ## What the base has sent out: marches against the hostile armies on the map.
 var marches: FourXMarches
+## The line-ups that the player has saved for marches.
+var formations: FourXFormations
 ## The timed events: those that come, those that run, and those that are over but still pay.
 var events: FourXEvents
 ## The inbox: what happened to the base, also while the player was away.
@@ -173,6 +175,7 @@ func _init(
 	daily_reward_keeper.ordered.connect(_vip_standing.read_again)
 	store_keeper.ordered.connect(_vip_standing.read_again)
 	marches = FourXMarches.new(_new_part_keeper(), _pack)
+	formations = FourXFormations.new(_new_part_keeper(), _pack)
 	events = FourXEvents.new(_new_part_keeper())
 	reports = FourXReports.new(_new_part_keeper(), QuestResets.next_ms.bind(_pack))
 	var alliance_keeper := _new_part_keeper()
