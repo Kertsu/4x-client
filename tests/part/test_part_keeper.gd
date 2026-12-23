@@ -509,6 +509,15 @@ func test_an_order_can_change_what_is_there() -> void:
 	assert_ne(connection.sent[0].key, "")
 
 
+func test_an_order_can_put_something_in_the_place_of_what_is_there() -> void:
+	keeper.start(base)
+	@warning_ignore("missing_await")
+	keeper.give_order("thing", {"text": "Hi"}, Request.PUT)
+
+	assert_eq([connection.sent[0].method, connection.sent[0].path], ["PUT", "/bases/base-1/thing"])
+	assert_ne(connection.sent[0].key, "")
+
+
 func test_an_order_can_go_somewhere_else_than_under_the_base() -> void:
 	keeper.start(base)
 	@warning_ignore("missing_await")

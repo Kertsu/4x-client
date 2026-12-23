@@ -120,6 +120,89 @@ func test_the_other_player_asks_and_is_let_in() -> void:
 	await _until(func() -> bool: return cards[1]._others.text.contains("(ally)"))
 
 
+func test_a_leader_describes_hands_over_sends_away_and_ends_it() -> void:
+	await _let_the_other_one_in()
+	var leading := cards[0]._alliance._leading
+	leading._description.text = "a".repeat(503)
+	leading._description.text_changed.emit()
+	assert_true(_shows(cards[0], "Missing: 3 characters fewer"))
+	leading._description.text = "We meet at eight.\nBring wood."
+	leading._description.text_changed.emit()
+	assert_false(leading._missing.visible)
+	_press(cards[0], "Describe it like this")
+	await _until(_shows.bind(cards[0], "[HALL] The Hall\nWe meet at eight.\nBring wood.\nBase-"))
+
+	assert_eq(cards[1]._alliance._leading._missing.text, "Missing: the lead")
+	_press(cards[0], "Hand over the lead")
+	await _until(func() -> bool: return leading._missing.text == "Missing: the lead")
+	_press(cards[0], "Send away")
+	await _until(_shows.bind(cards[0], "Refused: NOT_PERMITTED"))
+
+	# The other one hears of it within half a minute. This is faster.
+	_skip_until_heard()
+	var second := cards[1]._alliance._leading
+	await _until(func() -> bool: return not second._missing.visible)
+	assert_eq(second._description.text, "We meet at eight.\nBring wood.")
+	_press(cards[1], "Send away")
+	await _until(func() -> bool: return second._shown_members.is_empty())
+	_skip_until_heard()
+	await _until(_shows.bind(cards[0], "In no alliance"))
+	assert_false(leading.visible)
+
+	assert_false(second._confirm.visible)
+	second._end.button_pressed = true
+	assert_true(second._confirm.visible)
+	_press(cards[1], "Yes, end it for everybody")
+	await _until(_shows.bind(cards[1], "In no alliance"))
+	assert_false(second.visible)
+
+	# The question is closed again for the next one.
+	screen._skip.pressed.emit()
+	_type(cards[1]._alliance._name, "Second")
+	_type(cards[1]._alliance._tag, "TWO")
+	_press(cards[1], "Found")
+	await _until(_shows.bind(cards[1], "[TWO] Second\nBase-"))
+	assert_true(second.visible)
+	assert_false(second._confirm.visible)
+	assert_eq(second._description.text, "")
+
+
+func test_what_is_written_meanwhile_stays() -> void:
+	_type(cards[0]._alliance._name, "The Hall")
+	_type(cards[0]._alliance._tag, "HALL")
+	_press(cards[0], "Found")
+	await _until(_shows.bind(cards[0], "[HALL] The Hall\nBase-"))
+	var field := cards[0]._alliance._leading._description
+	field.text = "We meet"
+	_press(cards[0], "Describe it like this")
+	field.text = "We meet at eight"
+	await _until(_shows.bind(cards[0], "[HALL] The Hall\nWe meet\nBase-"))
+
+	assert_eq(field.text, "We meet at eight")
+
+
+func _let_the_other_one_in() -> void:
+	_type(cards[0]._alliance._name, "The Hall")
+	_type(cards[0]._alliance._tag, "HALL")
+	_press(cards[0], "Found")
+	await _until(_shows.bind(cards[0], "[HALL] The Hall\nBase-"))
+	screen._share_ids.pressed.emit()
+	_press(cards[1], "Ask to join")
+	await _until(_shows.bind(cards[1], "Waiting to be let in"))
+	screen._skip.pressed.emit()
+	await _until(func() -> bool: return cards[0]._alliance._shown_requests.size() == 1)
+	_press(cards[0], "Let in")
+	await _until(func() -> bool: return cards[0]._alliance._shown.text.contains("is a member"))
+	screen._skip.pressed.emit()
+	await _until(_shows.bind(cards[1], "[HALL] The Hall\nBase-"))
+
+
+## The button skips 20 seconds.
+func _skip_until_heard() -> void:
+	for step: int in 2:
+		screen._skip.pressed.emit()
+
+
 func _asks(card: PlayerCard, text: String) -> bool:
 	return card._alliance._shown_requests[0].contains(text)
 

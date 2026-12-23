@@ -6,6 +6,7 @@ const Uuid := preload("../shared/uuid.gd")
 
 const GET := "GET"
 const POST := "POST"
+const PUT := "PUT"
 const PATCH := "PATCH"
 const DELETE := "DELETE"
 

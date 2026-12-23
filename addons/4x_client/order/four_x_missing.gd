@@ -56,6 +56,9 @@ extends RefCounted
 ## [br]- [code]NOT_IN_ALLIANCE[/code]: the player is in none.
 ## [br]- [code]ALLIANCE_FULL[/code]: [member needed] is how many members the alliance has and
 ## [member available] the most it can have.
+## [br]- [code]NOT_PERMITTED[/code]: only the leader of the alliance can do this.
+## [br]- [code]DESCRIPTION_TOO_LONG[/code]: [member needed] is how many characters the description
+## has and [member available] the most it can have. Most emojis count as two or more.
 ## [br]- [code]INVALID_TAG[/code]: [member id] is the tag. The numbers are like those of
 ## [code]INVALID_NAME[/code]. In a game without tags, [member available] is 0 and
 ## [member needed] isn't.

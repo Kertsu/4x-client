@@ -42,6 +42,18 @@ func test_sends_a_change_the_way_the_engine_wants_it() -> void:
 	assert_string_ends_with(server.received[0], '\r\n\r\n{"name":"Žoë\\u000b漢"}')
 
 
+func test_puts_a_text_with_several_lines_in_the_place_of_another() -> void:
+	server.set_answer("200 OK", "{}")
+	var body := {"description": 'We meet\r\n\tat "eight" 😀'}
+	await connection.send(Request.action("/bases/b/thing", body, "a key", Request.PUT))
+
+	assert_string_starts_with(server.received[0], "PUT /bases/b/thing HTTP/1.1\r\n")
+	assert_string_contains(server.received[0], "\r\nIdempotency-Key: a key\r\n")
+	assert_string_ends_with(
+		server.received[0], '\r\n\r\n{"description":"We meet\\r\\n\\tat \\"eight\\" 😀"}'
+	)
+
+
 ## The answer has no body at all, and still decides.
 func test_takes_something_back_and_hears_that_it_is_done() -> void:
 	server.set_answer("204 No Content", "")
