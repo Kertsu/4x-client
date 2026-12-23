@@ -4,7 +4,7 @@ The top entry is the version in this folder.
 
 ## 0.1.0
 
-The first version. Played through against 4x-engine at commit `fd8ebd6`.
+The first version. Played through against 4x-engine at commit `3e162cd`.
 
 - Sign in as a guest, continue the same base after a restart, and hear when the player continues on another phone. The secret that signs the player in is stored as plain text, so this version is for development only.
 - Ask for resources, building levels, units, research levels, running jobs and time left, and for the cost of an upgrade, a training order or a research and everything that is missing for it.
