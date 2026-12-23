@@ -4,6 +4,9 @@ const Answer := preload("res://addons/4x_client/connection/answer.gd")
 const Request := preload("res://addons/4x_client/connection/request.gd")
 const TinyHttpServer := preload("res://tests/support/tiny_http_server.gd")
 
+## Below every time limit here, so that no request runs out of time before it is sent.
+const LONGEST_FRAME_MS := 100
+
 var server: TinyHttpServer
 var connection: FourXHttpConnection
 
@@ -13,6 +16,8 @@ func before_each() -> void:
 	add_child_autofree(server)
 	server.start()
 	connection = FourXHttpConnection.new(server.url())
+
+	await _wait_for_fresh_frame()
 
 
 func test_sends_an_action_the_way_the_engine_wants_it() -> void:
@@ -205,6 +210,17 @@ func test_names_the_server_the_same_with_and_without_a_slash() -> void:
 	assert_eq(
 		FourXHttpConnection.new("https://play.example.com/").address(), "https://play.example.com"
 	)
+
+
+## A frame counts the time since the one before it, also for a timer that has only just begun. So if
+## the computer stands still, the next frame takes that from the time limit of a new request.
+func _wait_for_fresh_frame() -> void:
+	await get_tree().process_frame
+	var frame_ms := INF
+	while frame_ms > LONGEST_FRAME_MS:
+		var began_ms := Time.get_ticks_msec()
+		await get_tree().process_frame
+		frame_ms = Time.get_ticks_msec() - began_ms
 
 
 func _send(request: Request, answers: Array[Answer]) -> void:
