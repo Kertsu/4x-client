@@ -17,6 +17,7 @@ const DailyRewardStatus := preload("res://addons/4x_client/daily_reward/daily_re
 const EventList := preload("res://addons/4x_client/event/event_list.gd")
 const JsonRecord := preload("res://addons/4x_client/shared/json_record.gd")
 const MapPiece := preload("res://addons/4x_client/map/map_piece.gd")
+const Membership := preload("res://addons/4x_client/alliance/membership.gd")
 const Pack := preload("res://addons/4x_client/pack/pack.gd")
 const OfferList := preload("res://addons/4x_client/store/offer_list.gd")
 const QuestBoard := preload("res://addons/4x_client/quest/quest_board.gd")
@@ -151,6 +152,12 @@ static func _take(request: Request, content: JsonRecord) -> Object:
 	if request.path.ends_with("/profile/unlocks"):
 		return Unlocks.of(content, 0)
 
+	if request.path.ends_with("/alliance") and request.is_action():
+		return FourXAlliance.of(content, "")
+
+	if request.path.ends_with("/alliance") or request.path.ends_with("/alliance/leave"):
+		return Membership.of(content, 0, "")
+
 	if request.path.begins_with("/map?"):
 		return MapPiece.of(content, content.moment_ms("asOf"), _pack, "")
 
@@ -171,6 +178,9 @@ static func _fields_of(object: Object, is_mirrored: bool) -> Dictionary:
 		if usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
 			var name: String = property.name
 			fields[name] = _plain(object.get(name), is_mirrored)
+	if object is Membership:
+		# They are the members once more, in the order of ids that are random.
+		fields.erase("ally_ids")
 	if object is MapPiece:
 		# By their place, like the engine, but the mirror has changed that.
 		var bases: Array = fields["bases"]

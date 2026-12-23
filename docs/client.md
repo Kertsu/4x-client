@@ -2,7 +2,7 @@
 
 `FourXClient` is the one class a game talks to. This page shows how its parts fit together. Every method, signal and reason is described in Godot's own help: press F1 and search for `FourXClient`.
 
-[samples/base_screen](../samples/base_screen) is a whole screen made this way, [samples/map_screen](../samples/map_screen) a map to drag around, and [samples/profile_screen](../samples/profile_screen) two players who change their profiles.
+[samples/base_screen](../samples/base_screen) is a whole screen made this way, [samples/map_screen](../samples/map_screen) a map to drag around, and [samples/profile_screen](../samples/profile_screen) two players who change their profiles and found alliances.
 
 ## Set it up
 
@@ -420,8 +420,48 @@ var result := await profile.rename(name_field.text)
 
 When a change gives its result, the profile and the base are up to date, and the map is read again when somebody asks for it.
 
+## The alliance
+
+An alliance is a group of players who don't fight each other. `alliance` is the part for the one the player is in:
+
+```gdscript
+var alliance := Client.alliance
+
+alliance.changed.connect(redraw)
+var mine := alliance.mine()                 # null for a player in none
+if mine:
+	add_title(mine.name, mine.tag, mine.description)
+	for member in mine.members:               # who has been in longest comes first
+		add_member(member.name, member.avatar, member.is_own, member.base_id == mine.leader_id)
+
+for missing in alliance.missing_for_founding("The Hall", "HALL"):
+	show_missing(missing)                     # everything at once, the server's reason first
+
+await alliance.found("The Hall", "HALL")    # free, and the player leads it
+await alliance.leave()
+```
+
+The map colours allies with it, for every base and as often as it draws:
+
+```gdscript
+for base in Client.map.bases_in(area):
+	draw_base(base.tiles, base.is_own, Client.alliance.is_ally(base.id), base.alliance_tag)
+```
+
+- **`is_ally()` is about the others.** It is false for the player's own base, which has `is_own`.
+- **None or not known yet.** `mine()` is null for both, and `is_known()` tells them apart.
+- **Names and tags.** Spaces at the ends of a name don't count, but a tag with one is refused. Each counts once in its world, whatever its capital letters. A tag has letters and digits of any script, and how many is up to the content pack. A pack without `allianceTag` has no tags: call `found("The Hall")` there, because it refuses any. A pack with it wants one for every alliance.
+- **`INVALID_TAG`** is all of that. `needed` is how many characters the tag has and `available` the fewest or the most, and both are 0 for a character that can't be in one.
+- **Taken or banned,** only the server knows: `NAME_TAKEN`, `TAG_TAKEN`, `NAME_NOT_ALLOWED` and `TAG_NOT_ALLOWED`.
+- **The wait after leaving.** A pack can make players wait before they are in another alliance. That is `ALLIANCE_COOLDOWN`, with the seconds in `needed`. The server doesn't say until when, so the client only knows it after a `leave()` of its own that worked since signing in. After a restart, after a `leave()` that ended with `NO_ANSWER`, and when somebody else put the player out, nothing is missing and the server refuses with it.
+- **When the leader leaves,** the highest rank is next, and of several the member who has been in longest. The last one out ends the alliance, and its name and tag are free at once.
+- **Others come and go without a word.** While a screen asks, the client reads the alliance again every 30 seconds, so a new member or a new name of one can take that long to show. `is_ally()` answers from the same, and the tags on the map from the map, which is read every 10 seconds.
+
+When `found()` or `leave()` gives its result, the alliance is up to date, and the map is read again when somebody asks for it. So the tag is on it a moment later.
+
 ## What it doesn't do yet
 
+- Join an alliance, invite somebody, or do anything with its members. Ranks, titles, and changing its name, tag or description.
 - Everything else the engine has: gathering, attacks on other bases, rallies, reports and so on. An order the client doesn't know can't be given through it.
 - Send units to anything but a hostile army, or show the map of another world. A march of another kind, sent with something else than this client, takes up its place in `limit()` but isn't in `all()`. So do units that help an ally.
 - Tell how a fight would go before the units leave, how many the other side lost, or what a full store has turned away.

@@ -44,6 +44,11 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "Lose the next answer"
 
+[node name="AddMember" type="Button" parent="Margin/Page/States"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Add a member to every alliance"
+
 [node name="Scroll" type="ScrollContainer" parent="Margin/Page"]
 layout_mode = 2
 size_flags_vertical = 3

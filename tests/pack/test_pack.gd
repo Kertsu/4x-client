@@ -291,6 +291,16 @@ func test_knows_what_a_new_name_takes() -> void:
 	assert_eq(profile.longest_motto, 40)
 
 
+func test_knows_what_alliances_are_like() -> void:
+	var rules := Pack.new(FourXPackFolder.new("res://tests/content")).alliance
+	assert_eq([rules.shortest_tag, rules.longest_tag], [2, 4])
+	assert_eq([rules.most_members, rules.wait_seconds], [3, 20])
+
+	rules = Pack.new(PackInMemory.new(GOOD)).alliance
+	assert_eq([rules.shortest_tag, rules.longest_tag], [rules.NO_TAGS, rules.NO_TAGS])
+	assert_eq([rules.most_members, rules.wait_seconds], [rules.NO_LIMIT, 0])
+
+
 func test_knows_what_every_vip_level_grants() -> void:
 	var levels := [{"points": 0}, {"points": 5, "grants": {"rename": 1}}]
 	var pack := Pack.new(PackInMemory.new(GOOD.merged({"vip": {"levels": levels}})))

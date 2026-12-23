@@ -1,1 +1,6 @@
-{ "grants": { "rename": 1 } }
+{
+    "grants": { "rename": 1 },
+    "allianceTag": { "minLength": 2, "maxLength": 4 },
+    "allianceSize": 5,
+    "allianceCooldownSeconds": 20
+}

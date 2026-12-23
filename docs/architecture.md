@@ -22,11 +22,12 @@
 | `store/`                              | What is on sale and what buying it needs, a part        | `shared`, `time`, `pack`, `base`, `part`, `order` |
 | `event/`                              | The timed events, a part                                | `shared`, `pack`, `base`, `part`, `order`    |
 | `profile/`                            | How others see the player, a part                       | `rename`, `order`, and all that `map` uses   |
+| `alliance/`                           | The rules for founding, and the alliance, a part        | `shared`, `connection`, `pack`, `part`, `order`, `rename` |
 | `session/`                            | Signing in, and remembering the player                  | `shared`, `connection`                       |
 | `fake/`                               | The fake server                                         | all of the above but `session` and the parts |
 | `four_x_client.gd`                    | What a game can ask, do and listen to                   | all of the above but `fake`                  |
 
-`march/` has a part in it, too. The fake server only uses the rules beside it.
+`march/` and `alliance/` have a part in them, too. The fake server only uses the rules beside it.
 
 ## How it works
 
@@ -49,6 +50,7 @@ These choices carry the rest, and each is easy to undo by accident:
 - **The number of queues follows the perks.** The server's number is for the moment of its answer. `order/queue_limits.gd` takes off what a perk granted that has ended since, because `base/` doesn't know the pack.
 - **What an item unlocks is known without a read.** The item names it, and it is for good. `profile/wardrobe.gd` adds it to what the server said before. So `use_item()` gives its result with it, and other orders on the base don't make the profile old.
 - **A change of the profile makes the whole map old.** The map shows the player's own name too. Its pieces hold for 10 seconds, which is long for somebody who has just changed it. Only what is on the screen is read again.
+- **A new name or picture makes the alliance old,** and founding or leaving one makes the map old. Each shows something that the other order changes.
 - **Amounts arrive rounded down.** So a store counts as full, or empty, up to one unit late rather than early, when the server surely agrees.
 
 ## What can be replaced

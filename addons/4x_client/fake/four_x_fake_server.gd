@@ -17,6 +17,7 @@ extends FourXConnection
 const BaseState := preload("../base/base_state.gd")
 const Clock := preload("../time/clock.gd")
 const Fact := preload("fact.gd")
+const FakeAlliances := preload("fake_alliances.gd")
 const FakeBase := preload("fake_base.gd")
 const FakeEvents := preload("fake_events.gd")
 const FakeMap := preload("fake_map.gd")
@@ -80,6 +81,7 @@ var _ahead_of_ticks_ms: int
 
 var _map: FakeMap
 var _profiles: FakeProfiles
+var _alliances: FakeAlliances
 var _map_view: FakeMapView
 ## The hostile armies, which belong to nobody.
 var _spawns: FakeSpawns
@@ -106,6 +108,7 @@ func _init(pack: PackSource, clock: Clock = null) -> void:
 	_map = FakeMap.new(_pack.map)
 	_spawns = FakeSpawns.new(_pack)
 	_profiles = FakeProfiles.new(_pack)
+	_alliances = FakeAlliances.new(_pack, _profiles)
 	_map_view = FakeMapView.new(_pack, _map, _spawns, _profiles)
 	_last_player = FakePlayer.new(_pack, _events)
 
@@ -291,7 +294,8 @@ func add_player(base_name: String = "", tile: Vector2i = ANYWHERE) -> String:
 
 ## Changes what a player shows of themselves, by the id from [method add_player] or
 ## [member FourXMapBase.id]. What is left out, they don't have. A picture or a frame that was locked
-## for them is unlocked by it.
+## for them is unlocked by it. [param alliance_tag] is for a base that is in no alliance. A member
+## always has the tag of theirs, see [method add_alliance].
 func set_profile(
 	base_id: String,
 	avatar: String,
@@ -304,6 +308,54 @@ func set_profile(
 		return
 
 	_profiles.dress(base_id, avatar, frame, motto, alliance_tag)
+	doorbell_rang.emit()
+
+
+## Lets the player with the base [param leader_id] found an alliance, and gives its id. The ids of
+## bases are those from [method add_player] or [member FourXMapBase.id]. It asks for no wait, and
+## whoever is in another alliance leaves that first. If the name or the tag is none that the server
+## takes, nothing happens and the id is empty.
+func add_alliance(
+	leader_id: String, alliance_name: String, tag: String = "", description: String = ""
+) -> String:
+	if not _profiles.has(leader_id):
+		push_error("The fake server has no base %s." % leader_id)
+		return ""
+	var problem := _alliances.problem_with(alliance_name, tag)
+	if problem:
+		push_error("The fake server refuses the alliance %s: %s." % [alliance_name, problem])
+		return ""
+
+	if _alliances.find_of(leader_id):
+		_alliances.leave(leader_id, _now_ms())
+	var alliance := _alliances.found(leader_id, alliance_name, tag, _now_ms())
+	alliance.description = description
+	doorbell_rang.emit()
+	return alliance.id
+
+
+## Puts a player into an alliance, by the id from [method add_alliance] or
+## [member FourXAlliance.id], without asking anybody. Whoever is in another one leaves that first.
+## With an empty [param alliance_id] they only leave theirs, as if somebody had put them out.
+func set_alliance(base_id: String, alliance_id: String) -> void:
+	if not _profiles.has(base_id):
+		push_error("The fake server has no base %s." % base_id)
+		return
+	var alliance := _alliances.find(alliance_id)
+	if alliance_id and not alliance:
+		push_error("The fake server has no alliance %s." % alliance_id)
+		return
+	var before := _alliances.find_of(base_id)
+	if before == alliance:
+		return
+	if alliance and _alliances.is_full(alliance):
+		push_error("The alliance %s is full." % alliance.name)
+		return
+
+	if before:
+		_alliances.leave(base_id, _now_ms())
+	if alliance:
+		_alliances.join(alliance, base_id, _now_ms())
 	doorbell_rang.emit()
 
 
@@ -415,6 +467,8 @@ func _show_part(player: FakePlayer, steps: PackedStringArray) -> Answer:
 			part = _profiles.to_view(base.id)
 		"profile/unlocks":
 			part = _profiles.unlocks_to_view(base.id)
+		"alliance":
+			part = _alliances.to_view(base.id)
 		"quests":
 			# The only question after which the engine saves the base. Amounts are added up in other
 			# pieces from there on, which can show in the last digit.
@@ -468,9 +522,10 @@ func _list_bases(player: FakePlayer) -> Answer:
 func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray) -> Answer:
 	var order := steps[0]
 	var is_recall := order == "marches" and steps.size() > 1
+	var is_founding := order == "alliance" and steps.size() == 1
 	var done := FOUND if order in ["items", "role", "store"] or is_recall else CREATED
 	if request.key in player.results:
-		return _give(player.results[request.key])
+		return _give(player.results[request.key], CREATED if is_founding else FOUND)
 	if request.key in player.done_keys:
 		return _show_base(done, player.base)
 	if player.next_refusal:
@@ -507,6 +562,10 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 			refusal = _choose_role(settled, role_id)
 		"profile":
 			refusal = _change_profile(player, settled, body, request.key)
+		"alliance" when is_founding:
+			refusal = _found_alliance(player, body, request.key)
+		"alliance" when steps[1] == "leave":
+			refusal = _leave_alliance(player, request.key)
 		"sign-in":
 			refusal = _claim_daily_reward(player, settled, request.key)
 		"quests":
@@ -525,7 +584,7 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 	player.base = settled
 	player.done_keys.append(request.key)
 	if request.key in player.results:
-		return _give(player.results[request.key])
+		return _give(player.results[request.key], CREATED if is_founding else FOUND)
 	# Like the engine, it shows a job that takes no time as one that ends right now.
 	return _show(done, settled)
 
@@ -665,6 +724,31 @@ func _change_profile(
 	return null
 
 
+## Null when it was founded.
+func _found_alliance(player: FakePlayer, body: Dictionary, key: String) -> Answer:
+	var alliance_name: String = body.name
+	var tag: String = body.get("tag", "")
+	var problem := _alliances.problem(player.base.id, alliance_name, tag, _now_ms())
+	if problem:
+		var conflicts := ["ALREADY_IN_ALLIANCE", "ALLIANCE_COOLDOWN", "NAME_TAKEN", "TAG_TAKEN"]
+		var status := CONFLICT if problem in conflicts else BAD_REQUEST
+		return _refuse(status, problem, "refused for the alliance")
+
+	var alliance := _alliances.found(player.base.id, alliance_name, tag, _now_ms())
+	player.results[key] = _alliances.alliance_to_view(alliance)
+	return null
+
+
+## Null when the player is out.
+func _leave_alliance(player: FakePlayer, key: String) -> Answer:
+	if not _alliances.find_of(player.base.id):
+		return _refuse(CONFLICT, "NOT_IN_ALLIANCE", "refused for the alliance")
+
+	_alliances.leave(player.base.id, _now_ms())
+	player.results[key] = _alliances.to_view(player.base.id)
+	return null
+
+
 ## Null when it was given.
 func _claim_daily_reward(player: FakePlayer, base: FakeBase, key: String) -> Answer:
 	var problem := FakeStreak.problem(_pack, base, _now_ms())
@@ -705,8 +789,8 @@ func _sell(base: FakeBase, offer_id: String) -> Answer:
 
 
 ## With every digit, like the engine. What a store took can be a hair less than a whole number.
-func _give(content: Dictionary) -> Answer:
-	return Answer.of(FOUND, JsonText.of(content, true))
+func _give(content: Dictionary, status: int = FOUND) -> Answer:
+	return Answer.of(status, JsonText.of(content, true))
 
 
 func _show_base(status: int, base: FakeBase) -> Answer:
