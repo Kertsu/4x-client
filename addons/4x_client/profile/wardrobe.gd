@@ -24,6 +24,7 @@ func _init(keeper: PartKeeper, pack: Pack) -> void:
 	_keeper = keeper
 	_pack = pack
 	_kept = keeper.keep(PATH, Unlocks.of)
+	_kept.follows_pack = false
 	keeper.stopped.connect(_forget)
 
 

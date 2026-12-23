@@ -18,6 +18,9 @@ var failing_path := ""
 var silent_path := ""
 ## The same, but the answer is that the server is busy.
 var busy_path := ""
+## Called before each request gets to the server, to change something there:
+## `func(request: Request) -> void`.
+var before_sending: Callable
 ## Whether the server may tell the client that something has changed.
 var has_doorbell := false
 
@@ -52,6 +55,8 @@ func send(request: Request) -> Answer:
 	if failing_path and request.path.ends_with(failing_path):
 		return Answer.of(Answer.FIRST_SERVER_ERROR, "")
 
+	if before_sending.is_valid():
+		before_sending.call(request)
 	_unanswered += 1
 	var answer: Answer = await _server.send(request)
 	if seconds_back > 0.0:

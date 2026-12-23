@@ -37,8 +37,8 @@ var _event_rewards: EventRewards
 var _inbox: Inbox
 var _account_row: AccountRow
 var _news: PackedStringArray = []
-## Whether the client takes the server's pack.
-var _follows_server := false
+## Whether the game came with another pack than the server has.
+var _is_pack_old := false
 ## Whether the player has to leave their old base behind to go on.
 var _is_account_gone := false
 
@@ -80,13 +80,14 @@ func _ready() -> void:
 
 
 ## Signs in on the server behind `connection` and leaves the one before it. `pack` is what the game
-## comes with.
-func _play_on(connection: FourXConnection, pack: FourXPackFolder) -> void:
+## comes with, and `is_old` says that the server has another one.
+func _play_on(connection: FourXConnection, pack: FourXServerPack, is_old: bool) -> void:
 	if _client:
 		_client.queue_free()
 	_client = FourXClient.new(connection, pack)
 	add_child(_client)
 
+	_client.pack_changed.connect(_on_pack_changed)
 	_client.base_changed.connect(_redraw)
 	_client.build_finished.connect(_on_build_finished)
 	_client.training_finished.connect(_on_training_finished)
@@ -107,8 +108,8 @@ func _play_on(connection: FourXConnection, pack: FourXPackFolder) -> void:
 	_client.connection_restored.connect(_tell.bind("The connection is back."))
 	_client.session_ended.connect(_on_session_ended)
 
-	_follows_server = pack is FourXServerPack
-	if _follows_server:
+	_is_pack_old = is_old
+	if _is_pack_old:
 		_tell_price("Before signing in")
 
 	@warning_ignore("missing_await")
@@ -135,12 +136,17 @@ func _sign_in() -> void:
 		_offer_to_go_on(result.reason, "Can't sign in: %s" % result.reason)
 		return
 
+	_server_panel.slow_down()
 	# The pack can be another one than before.
-	_clear_rows()
-	_add_rows()
-	_redraw()
-	if _follows_server:
+	_show_rows()
+	if _is_pack_old:
 		_tell_price("After signing in")
+
+
+## The rows are for what the pack has, so there can be others now.
+func _on_pack_changed() -> void:
+	_show_rows()
+	_tell_price("The server has a new pack")
 
 
 ## Signing in again is up to the player. Else two phones could take the base from each other
@@ -249,6 +255,12 @@ func _add_rows() -> void:
 		_add_row(ResearchRow.new(_client, research_id), _research)
 
 	_base.show()
+
+
+func _show_rows() -> void:
+	_clear_rows()
+	_add_rows()
+	_redraw()
 
 
 func _add_row(row: OrderRow, container: Container) -> void:

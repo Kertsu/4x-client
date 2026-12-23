@@ -9,7 +9,8 @@ extends RefCounted
 ## [FourXAlliances] while the player builds.
 ##
 ## Before [method FourXClient.sign_in] and after [method FourXClient.sign_out] it knows nothing, and
-## every answer is 0 or empty. Without a connection it keeps what it knows.
+## every answer is 0 or empty. Without a connection it keeps what it knows. At
+## [signal FourXClient.pack_changed] most parts begin anew.
 
 ## There may be something new to show, because the part has read its subject. You can connect to it
 ## before signing in, once for as long as the client lives.
@@ -25,6 +26,7 @@ func _init(keeper: PartKeeper) -> void:
 	_keeper.changed.connect(changed.emit)
 
 
-## False until the server has answered once since [method FourXClient.sign_in].
+## False until the server has answered, after [method FourXClient.sign_in] and for most parts also
+## after [signal FourXClient.pack_changed].
 func is_known() -> bool:
 	return _keeper.is_known()

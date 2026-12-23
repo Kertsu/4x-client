@@ -17,6 +17,9 @@ signal connection_restored
 ## The server doesn't let the player in any more, for the reason in `refusal`. `access` is gone by
 ## now, and whoever listens drops what still waits.
 signal access_lost(refusal: Answer)
+## An answer named the pack that its server plays by, and `is_outdated` when it also said that it
+## was replaced. It comes before whoever asked has the answer.
+signal pack_named(pack_hash: String, is_outdated: bool)
 
 const Access := preload("access.gd")
 const Answer := preload("answer.gd")
@@ -35,6 +38,10 @@ const MS_PER_SECOND := 1000.0
 
 ## Lets the requests in. Null while nobody signs in.
 var access: Access
+## Whether the server with this pack was replaced, so `func(pack_hash: String) -> bool`. What it
+## says to a read doesn't count any more. The read is sent again, as if that server had refused
+## already, like every outdated one does within seconds.
+var is_replaced: Callable
 ## Whether the last request was answered.
 var is_online := true
 
@@ -200,6 +207,10 @@ func _exchange(request: Request) -> Answer:
 	_is_action_new = false
 	var sent_ticks_ms := _clock.ticks_ms()
 	var answer: Answer = await _connection.send(request)
+	if answer.pack_hash and answer.code() != Answer.SERVER_STARTING:
+		pack_named.emit(answer.pack_hash, answer.code() == Answer.PACK_OUTDATED)
+	if _is_from_replaced_server(answer, request):
+		answer = Answer.outdated()
 	answer.sent_ticks_ms = sent_ticks_ms
 	answer.received_ticks_ms = _clock.ticks_ms()
 
@@ -207,6 +218,14 @@ func _exchange(request: Request) -> Answer:
 	_last_answer = answer
 	_plan_next_send(answer)
 	return answer
+
+
+## What an order did there is done, and the pack is asked for by whoever knows about both servers.
+func _is_from_replaced_server(answer: Answer, request: Request) -> bool:
+	if not answer.pack_hash or request.is_action() or request.is_about_pack:
+		return false
+
+	return is_replaced.is_valid() and is_replaced.call(answer.pack_hash)
 
 
 func _tell_connection(was_online: bool) -> void:

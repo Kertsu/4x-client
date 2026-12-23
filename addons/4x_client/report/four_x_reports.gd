@@ -34,6 +34,7 @@ func _init(keeper: PartKeeper, next_payment: Callable) -> void:
 	super(keeper)
 	keeper.follows_base = true
 	_kept = keeper.keep(PATH, ReportList.of.bind(next_payment))
+	_kept.follows_pack = false
 	_kept.changed.connect(_tell_new)
 	_marks = ReadMarks.new(keeper, _kept)
 	_marks.changed.connect(changed.emit)

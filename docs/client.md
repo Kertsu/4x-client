@@ -49,12 +49,28 @@ Client.cost_of_training("guard", 1)    # by the server's pack
 - **Make lists after `sign_in()`.** The new pack can have more buildings, items or research, so ask for `building_ids()` and the like then. What you got before, such as an item from `find_item()`, still shows the old pack. The ids can be new to the game, so have a name and a picture for one that it doesn't know.
 - **After the first time, only what is new is read.** The first start reads every file of the pack, also when the game came with the same one. Each file is a request of its own, one after the other, so a pack in few files is there sooner. It stays on the phone, one for every server. The next start has it at once, also without a connection, and the game's own pack isn't used any more.
 - **Never a mix.** A pack is used when all of it is there and nothing in it is damaged. When something goes wrong on the way, the client keeps the pack it had.
-- **Nobody waits for long.** After about ten seconds, or twenty when the connection breaks off, the player is in with the pack from before. What was read by then is kept, and the next sign-in goes on from there. So on a slow connection, a big pack can take more than one start. A single file that takes longer than ten seconds never arrives: split it. The log has a warning every time. The result doesn't say which of the two it is. The server decides with its own pack, so an order can be refused although nothing was missing here.
+- **Nobody waits for long.** After about ten seconds, or twenty when the connection breaks off, the player is in with the pack from before. What was read by then is kept, and the client goes on from there [while the game runs](#a-new-pack-while-the-game-runs). A single file that takes longer than ten seconds never arrives: split it. The log has a warning every time. The result doesn't say which of the two it is. The server decides with its own pack, so an order can be refused although nothing was missing here.
 - **Keep the game's own pack readable.** It is all that a player has when the first download fails. When the client can't read it, the log has an error at every start.
 - **A pack that the client can't use** changes nothing either, and the log has a warning. That happens when `serverOnly` in the server's `pack.json` names a file that the client needs. It can't do without `resources` and `buildings`, and takes any other file that is hidden for one that the pack doesn't have.
-- **While the game runs, the pack stays the same.** A newer one comes with the next `sign_in()`, after a restart or after [the player was signed out](#when-the-player-is-signed-out).
 
 `FourXPackFolder` in its place takes the pack in the game as it is, and asks for nothing. Then update the game and the server together.
+
+### A new pack while the game runs
+
+Players keep a game open for hours. When the server gets a new pack in that time, the client reads it in the background and changes to it:
+
+```gdscript
+Client.pack_changed.connect(rebuild_screens)
+```
+
+- **When the signal comes, every question is answered from the new pack:** costs, what is missing, the lists of what there is, and the base. It comes once for each change, and never for a pack that was new at `sign_in()`.
+- **Make lists and rows anew,** and ask again for everything that came from the pack. A `FourXCost`, a `FourXItem` or a `FourXOffer` that the game holds is of the old one. Ids, jobs, perks, marches and reports stay good, and so do orders that are under way.
+- **Some parts have to read again.** What the store, quests, events, VIP, the map, the daily reward, the chances, `alliance.rewards()` and `alliance.build_help()` say has something of the pack in it. So they know nothing at that moment, like right after `sign_in()`: `is_known()`, and for the last two `are_rewards_known()` and `is_build_help_known()`, is false until `changed` comes. The profile, the rest of the alliance, the reports and the account keep what they know.
+- **It comes soon, not at once.** The server names its pack with every answer, and the client asks for nothing only to find out. So a game in which nothing happens hears of it with its next request.
+- **An order can be a moment ahead.** Until the client has read the new pack, the server may ask a price that the screen doesn't show yet. An order or a read in that time also brings what the new server says about the base, such as a larger store, a few seconds before the signal.
+- **When the new pack can't be read,** the game goes on with the old one, and the log has a warning. The client tries again after ten seconds, and then less and less often. A pack that it can't use isn't tried again.
+
+A game with a `FourXPackFolder` never hears this signal.
 
 ## When the player is signed out
 
@@ -241,7 +257,7 @@ elif not drops.is_known("golden-egg"):
 ```
 
 - **The chances come before the guarantee.** So for a moment, or for as long as only the second read fails, `chances_of()` has them, `is_known()` is false and `guaranteed_in()` is 0. `is_guaranteed` marks its entries by then, so a game can say that there is a guarantee and that its count isn't known yet.
-- **No chances have a reason.** While the first answer is on its way, `chances_of()` is empty, `is_known()` is false and `refusal_of()` is empty. Then `refusal_of()` says why it stays empty: `ODDS_HIDDEN` for a table that hides its chances, `UNKNOWN_DROP` for one that the server doesn't have, and after half a minute without an answer why the read failed, such as `NO_ANSWER`. On a slow line, a very long list can take that long too. Don't sell an item for money while there is one. The client goes on trying after a failed read, for as long as a screen asks. What it knew before stays there.
+- **No chances have a reason.** While the first answer is on its way, `chances_of()` is empty, `is_known()` is false and `refusal_of()` is empty. Then `refusal_of()` says why it stays empty: `ODDS_HIDDEN` for a table that hides its chances, `UNKNOWN_DROP` for one that the server doesn't have, and after half a minute without an answer why the read failed, such as `NO_ANSWER`. On a slow line, a very long list can take that long too. Don't sell an item for money while there is one. The client goes on trying after a failed read, for as long as a screen asks. What it knew before stays there, until the server has [a new pack](#a-new-pack-while-the-game-runs).
 - **Show `percent` as it is.** It has up to 4 decimals, and the server has rounded it. With fewer, something rare would show as 0, and what the player reads would no longer be what the server says. Because of the rounding, the sum can be a hair off 100.
 - **A guarantee isn't in the chances.** They are those of an ordinary roll. So show the guarantee beside them: `is_guaranteed` marks the entries it is about, and one of these comes within `guaranteed_in()` more. When any of them comes up sooner by luck, the count starts again.
 - **It is right after every opening.** Once a game has asked for a count, every opening reads the counts again before it gives its result. So the result comes one answer later, but `guaranteed_in()` fits it. `base_changed` comes before that. A game that never asks reads nothing, and neither does an opening when the game has only asked about tables without a guarantee.
@@ -309,6 +325,7 @@ Client.healing_finished.connect(_on_healing_finished)
 Client.research_finished.connect(_on_research_finished)
 Client.perk_ended.connect(_on_perk_ended)
 Client.base_changed.connect(redraw)
+Client.pack_changed.connect(rebuild_screens)
 Client.connection_lost.connect(show_offline_sign)
 Client.connection_restored.connect(hide_offline_sign)
 Client.session_ended.connect(show_play_here_button)
@@ -324,7 +341,7 @@ What isn't about the base itself has a **part** of its own, behind a property of
 var daily := Client.daily_reward
 
 daily.changed.connect(redraw)     # it has read something new
-daily.is_known()                  # false until the server has answered once
+daily.is_known()                  # false until the server has answered
 daily.is_waiting()                # today's reward can be claimed
 daily.streak()                    # days in a row
 daily.next_reward().resources     # today's before the claim, tomorrow's after it
@@ -341,7 +358,7 @@ else:
 - **Do.** An order gives ok or a reason, like one on the base. When its result is there, the part and the base are both up to date. Only if the connection fails right after the order ran, the result comes half a minute later without that.
 - **Listen.** Connect to `changed` whenever you like, also before signing in. It lasts for as long as the client does, whoever is signed in.
 
-Before signing in and after signing out a part knows nothing: its answers are 0 or empty. Without a connection it keeps what it knows, and reads again once there is one.
+Before signing in and after signing out a part knows nothing: its answers are 0 or empty. Without a connection it keeps what it knows, and reads again once there is one. [A new pack](#a-new-pack-while-the-game-runs) makes most parts begin anew, too.
 
 A **reward** is resources and items by their id. A **claim** is the result of an order that gives one. Its reward can be less than what was promised, because resources stop at the storage limit, and a debt after a refunded purchase is paid first: a full store gives `{"food": 0}`. What comes [by chance](#random-rewards) has a result of its own. The claim of a daily reward also has the `vip_points` that came with it.
 

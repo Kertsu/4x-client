@@ -10,6 +10,8 @@ const KEY_PATTERN := "^[0-9a-f]{64}\\z"
 ## The key of each file by its path in the pack, in the order of the paths. A key is the hash of the
 ## file. The paths come from outside too, so never open a file by one.
 var keys: Dictionary[String, String] = {}
+## The server's name for all of them together. It says it with its answers, too.
+var pack_hash: String
 ## The answer as it was, to keep it.
 var content: Dictionary
 
@@ -27,4 +29,5 @@ static func of(answer: Dictionary, problems: Array[String]) -> PackManifest:
 		if not is_key.search(key):
 			problems.append("the key of %s is no hash" % path)
 		manifest.keys[path] = key
+	manifest.pack_hash = JsonRecord.of(answer, "", problems).text("hash")
 	return manifest

@@ -36,6 +36,7 @@ func _init(keeper: PartKeeper, pack: Pack, guarantees: Guarantees) -> void:
 	_pack = pack
 	_guarantees = guarantees
 	keeper.stopped.connect(_forget)
+	pack.replaced.connect(_forget_failures)
 
 
 ## Whether the server has said all there is to know about this item, also when that is that it hides
@@ -138,12 +139,18 @@ func _is_any_guaranteed() -> bool:
 func _on_answered(answer: Answer, table_id: String) -> void:
 	# A game that hears of the state can have signed the player out by now.
 	if table_id not in _tables or _tables[table_id].find_state():
+		_failures.erase(table_id)
 		return
 
 	var failure := FourXResult.ANSWER_UNREADABLE if answer.is_ok() else answer.code()
 	if failure != _failures.get(table_id, ""):
 		_failures[table_id] = failure
 		changed.emit()
+
+
+## They were about the tables of another pack.
+func _forget_failures() -> void:
+	_failures.clear()
 
 
 func _forget() -> void:

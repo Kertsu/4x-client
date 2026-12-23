@@ -63,6 +63,7 @@ func _init(keeper: PartKeeper, pack: Pack, clock: Clock) -> void:
 	keeper.ordered.connect(_on_ordered)
 	keeper.base_changed.connect(_on_base_changed)
 	keeper.stopped.connect(_forget_player)
+	pack.replaced.connect(_on_pack_replaced)
 
 
 ## The list, to ask for it and to read it with an order. Only for a signed in player.
@@ -115,6 +116,12 @@ func _on_ordered() -> void:
 func _on_base_changed() -> void:
 	_is_base_coming = false
 	_plan()
+
+
+## The list is gone with the pack that it was read under. So it is looked at once more, if there was
+## one. The base comes in with the pack, and that sets the alarm.
+func _on_pack_replaced() -> void:
+	_is_sure = _is_sure and not _last
 
 
 func _to_list(answer: JsonRecord, at_ms: int) -> HelpList:

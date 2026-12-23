@@ -37,6 +37,7 @@ func _init(keeper: PartKeeper, pack: Pack, wardrobe: Wardrobe, vip: VipStanding)
 	_wardrobe = wardrobe
 	_vip = vip
 	_kept = keeper.keep(PATH, ShownProfile.of)
+	_kept.follows_pack = false
 	keeper.stopped.connect(_forget_wait)
 
 

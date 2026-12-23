@@ -139,13 +139,10 @@ func send(request: Request) -> Answer:
 	if not is_reachable:
 		return Answer.none()
 	if is_busy:
-		return Answer.of(
-			Answer.BUSY,
-			JSON.stringify({"error": "SERVER_BUSY", "message": "the server is busy, try again"}),
-			BUSY_RETRY_AFTER
-		)
+		var words := "the server is busy, try again"
+		return _content.sign(_refuse(Answer.BUSY, "SERVER_BUSY", words, BUSY_RETRY_AFTER))
 
-	var answer := _handle(request)
+	var answer := _content.sign(_handle(request))
 	if _is_next_answer_lost:
 		_is_next_answer_lost = false
 		return Answer.none()
@@ -500,10 +497,10 @@ func skip(seconds: float) -> void:
 
 
 ## Goes on with a newer pack, like an engine that is started again. A client with a
-## [FourXServerPack] gets it at its next [method FourXClient.sign_in]. Every base stays as it is,
-## and has nothing of what is new. The engine only takes a pack that has every id, level and slot of
-## the one before, so give this no other one either. Offers begin and end when the new pack says so,
-## also after [method set_offer_times].
+## [FourXServerPack] changes to it soon, see [signal FourXClient.pack_changed]. Every base stays as
+## it is, and has nothing of what is new. The engine only takes a pack that has every id, level and
+## slot of the one before, so give this no other one either. Offers begin and end when the new pack
+## says so, also after [method set_offer_times].
 func update_pack(pack: PackSource) -> void:
 	_pack.replace_with(Pack.new(pack))
 	_read(pack)
@@ -582,7 +579,7 @@ func _handle(request: Request) -> Answer:
 		return _sessions.refresh(refresh_token, _now_ms())
 
 	var refusal := _sessions.find_refusal(request.token, _now_ms())
-	var content := _content.answer(request.path, refusal)
+	var content := _content.find_answer(request.path, refusal)
 	if content:
 		return content
 	if refusal:
@@ -957,5 +954,5 @@ func _refuse_for(missing: FourXMissing) -> Answer:
 	return _refuse(status, missing.reason, "refused for %s" % missing.id)
 
 
-func _refuse(status: int, code: String, message: String) -> Answer:
-	return Answer.of(status, JSON.stringify({"error": code, "message": message}))
+func _refuse(status: int, code: String, message: String, retry_after: String = "") -> Answer:
+	return Answer.of(status, JSON.stringify({"error": code, "message": message}), retry_after)

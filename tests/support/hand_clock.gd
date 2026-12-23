@@ -5,6 +5,9 @@ const MS_PER_SECOND := 1000
 
 ## How many alarms were ever asked for.
 var alarms_set := 0
+## How much too early the alarms ring that are set for a second or more. Those of the real clock can
+## be a frame early.
+var early_ms := 0
 
 ## Any numbers will do, as long as nothing relies on them being small or related.
 var _ticks_ms := 77_000
@@ -32,6 +35,8 @@ func alarm_in(seconds: float) -> Alarm:
 	var alarm := Alarm.new()
 	var pending := PendingAlarm.new()
 	pending.at_ms = _ticks_ms + ceili(seconds * MS_PER_SECOND)
+	if seconds >= 1.0:
+		pending.at_ms -= early_ms
 	pending.alarm = weakref(alarm)
 	_alarms.append(pending)
 	return alarm

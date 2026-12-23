@@ -133,6 +133,7 @@ func _read_next() -> void:
 func _add(base_id: String) -> void:
 	var kept := _keeper.keep(PATH % base_id, _to_profile)
 	kept.follows_orders = false
+	kept.follows_pack = false
 	kept.reader.patience_seconds = PATIENCE_SECONDS
 	kept.reader.answered.connect(_on_answered)
 	_profiles[base_id] = kept

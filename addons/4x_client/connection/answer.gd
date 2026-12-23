@@ -14,6 +14,12 @@ const BUSY := 503
 const TOO_MANY_REQUESTS := 429
 const FIRST_SERVER_ERROR := 500
 
+## What an engine says from the moment on at which it knows that another one has a newer pack.
+const PACK_OUTDATED := "PACK_OUTDATED"
+const OUTDATED_RETRY_AFTER := "1"
+## The same for one that isn't in charge yet.
+const SERVER_STARTING := "SERVER_STARTING"
+
 ## Where `body` has an answer that is a list and no object.
 const LIST := "list"
 
@@ -24,6 +30,10 @@ var status := NO_STATUS
 var body: Dictionary = {}
 ## The answer as it came, for a file whose hash is known. Empty when the connection leaves it out.
 var bytes := PackedByteArray()
+## The hash of the pack that the server plays by, as it names it with its answers. Empty for an
+## answer that says nothing about that, such as a file that a cache can have kept, or a page of a
+## proxy.
+var pack_hash := ""
 ## How long the server asks to wait before sending again, or 0.
 var retry_after_seconds := 0.0
 
@@ -55,6 +65,11 @@ static func of(http_status: int, text: String, retry_after: String = "") -> Answ
 static func unreadable(problem: String) -> Answer:
 	var content := {"error": FourXResult.ANSWER_UNREADABLE, "message": problem}
 	return Answer.of(FIRST_SERVER_ERROR, JSON.stringify(content))
+
+
+## In place of an answer of a server with an older pack, what the engine says once it has noticed.
+static func outdated() -> Answer:
+	return Answer.of(BUSY, JSON.stringify({"error": PACK_OUTDATED}), OUTDATED_RETRY_AFTER)
 
 
 ## In place of an answer, for something that can't even be sent.

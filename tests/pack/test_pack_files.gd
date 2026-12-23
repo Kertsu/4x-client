@@ -121,7 +121,7 @@ func _keep_file(text: String) -> String:
 
 
 func _manifest(files: Dictionary) -> PackManifest:
-	return PackManifest.of({"id": "a", "files": files}, [])
+	return PackManifest.of({"id": "a", "hash": "0".repeat(64), "files": files}, [])
 
 
 func _folder() -> String:

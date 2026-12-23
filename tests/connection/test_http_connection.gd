@@ -74,6 +74,26 @@ func test_gives_the_bytes_of_an_answer_as_they_were_before_it_was_compressed() -
 	assert_eq(unpacked.body, {"list": [1.5, "Žoë"]})
 
 
+## A cache can hand out an old answer with an old name in it. Only what no cache keeps counts.
+func test_says_which_pack_the_server_has() -> void:
+	var cases := {
+		"no-store": "a hash",
+		"private, no-store": "a hash",
+		"public, max-age=31536000, immutable": "",
+		"": "",
+	}
+	for cache_control: String in cases:
+		server.set_answer(
+			"404 Not Found",
+			'{"error": "NOT_FOUND"}',
+			["X-Pack-Hash: a hash", "Cache-Control: " + cache_control]
+		)
+		var answer := await connection.send(Request.read("/bases/b"))
+		assert_eq(answer.pack_hash, str(cases[cache_control]), cache_control)
+	server.set_answer("200 OK", "a page of a hotel", ["Cache-Control: no-store"])
+	assert_eq((await connection.send(Request.read("/bases/b"))).pack_hash, "")
+
+
 ## The answer has no body at all, and still decides.
 func test_takes_something_back_and_hears_that_it_is_done() -> void:
 	server.set_answer("204 No Content", "")

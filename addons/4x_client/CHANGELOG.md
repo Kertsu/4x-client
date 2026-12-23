@@ -8,6 +8,7 @@ The first version. Played through against 4x-engine at commit `3e162cd`.
 
 - Sign in as a guest, continue the same base after a restart, and hear when the player continues on another phone. The secret that signs the player in is stored as plain text, so this version is for development only.
 - Play by the server's content pack with `FourXServerPack`, also when it is newer than the game's: `sign_in()` reads what has changed and keeps it on the phone. `FourXPackFolder` takes the game's own as it is. On the fake server, `update_pack()` puts a newer one there.
+- Hear with `pack_changed` that the server got a new content pack while the game runs. The client has read it by then, and every question is answered from it.
 - Ask for resources, building levels, units, research levels, running jobs and time left, and for the cost of an upgrade, a training order or a research and everything that is missing for it.
 - Ask what each level of a building, of a research and of VIP gives, before the player pays for it: what it makes and uses, room, units in one order, strength in fights and all else that the pack says. Roles and perks say it in the same way.
 - Upgrade a building, train units and start research.

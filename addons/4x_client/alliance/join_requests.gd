@@ -34,6 +34,7 @@ func _init(keeper: PartKeeper, clock: Clock) -> void:
 func is_known() -> bool:
 	if not _list:
 		_list = _keeper.keep(PATH, RequestList.of)
+		_list.follows_pack = false
 		_list.taken.connect(_on_taken)
 		_list.reader.answered.connect(_on_answered)
 	return _list.ask() != null

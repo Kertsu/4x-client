@@ -20,6 +20,7 @@ func _init(keeper: PartKeeper, deletion: Deletion) -> void:
 	super(keeper)
 	_deletion = deletion
 	_kept = keeper.keep(PATH, AccountStatus.of)
+	_kept.follows_pack = false
 
 
 ## What a player tells the game's support, so that they find the account. Empty until

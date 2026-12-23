@@ -29,6 +29,20 @@ extends Node
 ## There is news about the base: from an order, a job that ended, a march that moved, or a read. Ask
 ## again for what the screen shows.
 signal base_changed
+## The server has another content pack than before, and the client goes by it from now on. It only
+## comes with a [FourXServerPack], once for each change, while the player is in. A pack that was new
+## at [method sign_in] isn't told: that has given no result before.
+##
+## By now every question is answered from the new pack, also about the base. So make lists anew,
+## such as that of [method building_ids], and ask again for all that came from the pack: costs, what
+## is missing, items, roles and what levels give. What the game holds of these is of the old one.
+## Ids, jobs, perks, marches and reports stay good.
+##
+## Parts whose answers have something of the pack in them, such as [member store] and
+## [member quests], have forgotten these, and read them again when you ask, like after
+## [method sign_in]. [signal FourXPart.changed] tells when they are there. [signal base_changed] and
+## the news about what ended come right after this signal.
+signal pack_changed
 ## A building reached its next level. It comes once for every build, after [signal base_changed],
 ## also when the build ended while the phone was asleep or offline. What ended while the game was
 ## closed isn't told.
@@ -75,6 +89,7 @@ const Guarantees := preload("drop/guarantees.gd")
 const HealingRules := preload("healing/healing_rules.gd")
 const ItemRules := preload("item/item_rules.gd")
 const Pack := preload("pack/pack.gd")
+const PackFollower := preload("content/pack_follower.gd")
 const PackKeeper := preload("content/pack_keeper.gd")
 const PackSource := preload("pack/pack_source.gd")
 const PartKeeper := preload("part/part_keeper.gd")
@@ -126,6 +141,7 @@ var account: FourXAccount
 
 var _connection: FourXConnection
 var _pack_keeper: PackKeeper
+var _pack_follower: PackFollower
 ## Always the same object. It gets another content when the server has another pack.
 var _pack: Pack
 var _sessions: SessionStore
@@ -174,6 +190,10 @@ func _init(
 	_connection.doorbell_rang.connect(_bring_up_to_date)
 	_pack_keeper = PackKeeper.new(_courier, _clock, pack, connection.address())
 	_pack = _pack_keeper.pack
+	_pack_follower = PackFollower.new(_pack_keeper, _clock)
+	_pack_follower.base_wanted.connect(_read_base)
+	_courier.pack_named.connect(_pack_follower.notice)
+	_courier.is_replaced = _pack_follower.is_replaced
 
 	var vip_keeper := _new_part_keeper()
 	_vip_standing = VipStanding.new(vip_keeper, _pack)
@@ -230,9 +250,9 @@ func _notification(what: int) -> void:
 ## goes by that. So make lists, such as that of [method building_ids], after this has given its
 ## result. Reading takes about ten seconds at most, and up to twenty when the connection breaks off.
 ## After that, or when something is wrong with the server's pack, the player is in with the one from
-## before. That is no refusal, and the client tries again at the next sign-in: after a restart, or
-## when the player was signed out. Only a player without any pack that can be read waits for the
-## server's, and is refused when it doesn't come.
+## before. That is no refusal, and the client tries again while the game runs, see [signal
+## pack_changed]. Only a player without any pack that can be read waits for the server's, and is
+## refused when it doesn't come.
 ##
 ## Refusals:
 ## [br]- [constant FourXResult.PACK_UNREADABLE]: the game's content pack can't be read. With a
@@ -713,6 +733,9 @@ func _enter_base() -> FourXResult:
 		return FourXResult.refusal(FourXResult.ANSWER_UNREADABLE, problem)
 
 	_keeper = keeper
+	keeper.changes_pack = _change_pack
+	_pack_follower.start(entry.base.pack_hash)
+	keeper.pack_changed.connect(pack_changed.emit)
 	keeper.changed.connect(base_changed.emit)
 	keeper.job_finished.connect(_tell_finished)
 	keeper.perk_ended.connect(perk_ended.emit)
@@ -729,9 +752,29 @@ func _leave_base(answer: Answer) -> void:
 	var keeper := _keeper
 	_keeper = null
 	_stop_keeping(keeper)
+	_pack_follower.stop()
 	_courier.access = null
 	_courier.drop_everything(answer)
 	_pack_keeper.wait_no_more()
+
+
+## Changes to the server's new pack when it is ready and `answer`, with a base, is from there.
+func _change_pack(answer: Answer) -> bool:
+	if _pack_follower.is_replaced(answer.pack_hash):
+		# An order ran there. What it did is in this base, and the rates are those of the old pack.
+		_pack_follower.want_base()
+	if not _pack_follower.change_with(answer):
+		return false
+
+	for part_keeper: PartKeeper in _part_keepers:
+		part_keeper.change_pack()
+	_vip_standing.read_again()
+	return true
+
+
+func _read_base() -> void:
+	if _keeper:
+		_keeper.read_again()
 
 
 ## `keeper` is null before anybody has signed in.
