@@ -1,0 +1,1 @@
+{ "id": "gravel", "entries": [{ "id": "stone", "weight": 5, "reward": { "resources": { "gems": 3 } } }] }

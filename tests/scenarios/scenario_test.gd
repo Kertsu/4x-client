@@ -107,6 +107,15 @@ func add_event(template_id: String, begins_in: float, ends_in: float = INF) -> v
 		_fake.add_event(template_id, begins_in, ends_in)
 
 
+## The next rolls of drops get these numbers, on both servers. A number says which entry comes up:
+## the entries have as many each as their weight, in the order of the table, from 0 on.
+func fix_rolls(numbers: Array[int]) -> void:
+	if _engine:
+		await _engine.fix_random(numbers)
+	else:
+		_fake._drops.next_numbers.append_array(numbers)
+
+
 ## The engine deletes the accounts whose day has come. The fake server does so by itself.
 func run_maintenance() -> void:
 	if _engine:

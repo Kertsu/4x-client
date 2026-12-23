@@ -555,14 +555,19 @@ func research(research_id: String) -> FourXResult:
 
 ## Uses [param count] of an item: opens crates of resources, ends [param job] sooner with
 ## speed-ups, lets a perk work for its time, unlocks a picture or a frame of [member profile] for
-## good, or gives points for [member vip], which has them a moment later. All of them are spent,
-## also when a store has no room for what they give or fewer would have ended the job. A job that
-## ends by it is told like any other, before this gives its result. A perk ends the one of its
-## group, see [method perk_replaced_by].
+## good, gives points for [member vip], which has them a moment later, or opens something that gives
+## by chance. All of them are spent, also when a store has no room for what they give or fewer would
+## have ended the job. A job that ends by it is told like any other, before this gives its result. A
+## perk ends the one of its group, see [method perk_replaced_by].
+##
+## What came out by chance is in the [FourXOpening], and the base has it by then. The server rolls
+## once, so it is the same when the answer got lost and the client had to ask again. What comes out
+## can be an item to open, too, and that one stays in the base until the player uses it.
 ##
 ## Refusals, besides those of every order (see [method upgrade]). After
-## [constant FourXResult.NO_ANSWER] or [code]SERVER_BUSY[/code] the items may be gone. Nothing is
-## spent for these:
+## [constant FourXResult.NO_ANSWER], [code]SERVER_BUSY[/code] or
+## [constant FourXResult.ANSWER_UNREADABLE] the items may be gone, and nothing says any more what
+## came out of them, but the base has it. Nothing is spent for these:
 ## [br]- [code]BAD_REQUEST[/code]: the server takes 1 to 10,000 items at once.
 ## [br]- [code]UNKNOWN_ITEM[/code]: the server's pack has no such item.
 ## [br]- [constant FourXResult.ITEM_NOT_SUPPORTED]: the add-on can't use this kind of item yet.
@@ -571,10 +576,11 @@ func research(research_id: String) -> FourXResult:
 ## [br]- [code]INSUFFICIENT_ITEMS[/code]: the base has fewer.
 ## [br]- [code]INVALID_TARGET[/code]: a speed-up needs a running job of the kind it is for. This one
 ## may just have ended.
-func use_item(item_id: String, count: int = 1, job: FourXJob = null) -> FourXResult:
+func use_item(item_id: String, count: int = 1, job: FourXJob = null) -> FourXOpening:
 	var item := find_item(item_id)
 	if is_signed_in() and item and not item.is_supported():
-		return FourXResult.refusal(FourXResult.ITEM_NOT_SUPPORTED, "its effect is %s" % item.effect)
+		var details := "its effect is %s" % item.effect
+		return FourXOpening.of(FourXResult.refusal(FourXResult.ITEM_NOT_SUPPORTED, details), {})
 
 	var body := {"count": count}
 	# A job without an id was over before the server could say anything about it.
@@ -583,14 +589,15 @@ func use_item(item_id: String, count: int = 1, job: FourXJob = null) -> FourXRes
 	var is_perk := item != null and item.effect == FourXItem.PERK
 	var perk := FourXPerk.new(item_id, 0, 0) if is_perk else null
 	var base_id := _base().id
-	var result := await _give_order("items/%s/use" % item_id.uri_encode(), body, perk)
+	var content := {}
+	var result := await _give_order("items/%s/use" % item_id.uri_encode(), body, perk, content)
 	# A game that hears of the change can have signed the player out by now.
 	if item and item.effect == FourXItem.UNLOCK and _base().id == base_id:
 		_wardrobe.note_use(item, result)
 	# Only the server knows what an item does that isn't in the game's pack.
 	if not item or item.effect == FourXItem.VIP_POINTS:
 		_vip_standing.read_again()
-	return result
+	return FourXOpening.of(result, content)
 
 
 ## Makes a role the player's. It is for good: the server has no way to change it later. So let the
@@ -604,12 +611,14 @@ func choose_role(role_id: String) -> FourXResult:
 
 
 ## An order is a path under the base, its body, and the job or perk it starts, if any. Resending,
-## refusals and the new state of the base are the same for all of them.
-func _give_order(path: String, body: Dictionary, started: FourXTimed = null) -> FourXResult:
+## refusals and the new state of the base are the same for all of them. `content` gets the answer.
+func _give_order(
+	path: String, body: Dictionary, started: FourXTimed = null, content: Dictionary = {}
+) -> FourXResult:
 	if not is_signed_in():
 		return FourXResult.refusal(FourXResult.NOT_SIGNED_IN)
 
-	return await _keeper.give_order(path, body, started)
+	return await _keeper.give_order(path, body, started, BaseKeeper.Request.POST, content)
 
 
 func _enter_base() -> FourXResult:

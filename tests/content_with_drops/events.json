@@ -1,0 +1,10 @@
+[
+    {
+        "id": "egg-hunt",
+        "durationSeconds": 3600,
+        "claimSeconds": 600,
+        "scopes": { "personal": 1 },
+        "rules": [{ "on": "item.used", "where": { "itemId": ["golden-egg"] }, "points": { "per": "count", "points": 10 } }],
+        "tiers": [{ "points": 30, "reward": { "resources": { "gems": 2 } } }]
+    }
+]

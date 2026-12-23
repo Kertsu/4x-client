@@ -6,6 +6,7 @@ extends RefCounted
 
 const Answer := preload("../connection/answer.gd")
 const FakeBase := preload("fake_base.gd")
+const FakeDrops := preload("fake_drops.gd")
 const FakeEvents := preload("fake_events.gd")
 const FakeReports := preload("fake_reports.gd")
 const Pack := preload("../pack/pack.gd")
@@ -29,12 +30,39 @@ var is_founded := false
 var done_keys: Array[String] = []
 ## What was answered to those that don't show the base, by their key.
 var results: Dictionary[String, Dictionary] = {}
+## What came out of items that give something by chance, by the key of the order. It is shown beside
+## the base, also when the order is sent again.
+var openings: Dictionary[String, Dictionary] = {}
+## The entries that their next rolls give, by the item that rolls.
+var next_rolls: Dictionary[String, Array] = {}
 ## The code their next order is refused with, or empty.
 var next_refusal := ""
 
 
 func _init(pack: Pack, events: FakeEvents) -> void:
 	base = FakeBase.prepared(pack, events)
+
+
+## Lets a roll of theirs give this entry, after those that are decided already.
+func decide_next_roll(item_id: String, entry_id: String) -> void:
+	var waiting: Array = next_rolls.get(item_id, [])
+	next_rolls[item_id] = waiting + [entry_id]
+
+
+## Uses an item that gives something by chance. `settled` gets what came up.
+func open_drop(
+	drops: FakeDrops, settled: FakeBase, item_id: String, count: int, key: String
+) -> void:
+	var waiting: Array = next_rolls.get(item_id, [])
+	var decided: Array[String] = []
+	decided.assign(waiting.slice(0, count))
+	next_rolls[item_id] = waiting.slice(count)
+	openings[key] = {"opened": drops.open(settled, item_id, count, decided)}
+
+
+## What the engine shows beside the base in the answer to the order with this key.
+func opened_with(key: String) -> Dictionary:
+	return openings.get(key, {})
 
 
 ## The engine's answer about the inbox, with everything up to now in it. `settled` is the base as it

@@ -44,6 +44,8 @@ Every subject has a script and everything the engine answered in it, such as `te
 
 Every scenario has a world to itself, so nobody in it meets the players of another one. The runner opens it on the engine before the first request, and the fake server is a new one each time. Timed events are the same in every world, so the runner deletes them all before it opens one. Nothing on the engine happens by itself either: a scenario calls `run_maintenance()` when the day of a deletion has come. Let no two events of a scenario begin at the same moment, and no two marches of a player leave at the same one: the engine sorts those by ids that are random.
 
+Luck is the same on both when a scenario says so: `fix_rolls()` gives the numbers for the next rolls of [random rewards](client.md#random-rewards), such as `[0, 9]`. Without it, or after the last of them, both roll by chance. Items that roll are in the pack `tests/content_with_drops/`.
+
 `join()` brings a second player. The recorded answers have everything of the first player and then everything of the second, because two servers can answer two players in a different order. So a scenario in which one player waits for what the other did has to await that first.
 
 The engine gives a new base any free place at the edge of the map, so the map in `tests/content/` has room for only two, and is the same when seen in a mirror along its diagonal. `transcript.gd` uses that mirror, so the recorded answers don't depend on who got which place. Keep it that way: put new things on the diagonal. The way there is then as long from both places, too. A third player in a scenario is refused with `MAP_FULL`.

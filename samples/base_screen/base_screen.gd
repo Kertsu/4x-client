@@ -220,7 +220,9 @@ func _add_rows() -> void:
 	for role_id: String in _client.role_ids():
 		_add_row(RoleRow.new(_client, role_id), _role)
 	for item_id: String in _client.item_ids():
-		_add_row(ItemRow.new(_client, item_id), _items)
+		var row := ItemRow.new(_client, item_id)
+		row.told.connect(_tell)
+		_add_row(row, _items)
 	for building_id: String in _client.building_ids():
 		for slot: int in _client.slots_of(building_id):
 			_add_row(BuildingRow.new(_client, building_id, slot), _buildings)

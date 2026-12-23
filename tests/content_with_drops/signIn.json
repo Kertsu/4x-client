@@ -1,0 +1,16 @@
+{
+    "days": [
+        {
+            "reward": {
+                "items": {
+                    "golden-egg": 20,
+                    "pebble": 10002,
+                    "red-ticket": 20,
+                    "blue-ticket": 20,
+                    "iron-key": 20,
+                    "copper-key": 20
+                }
+            }
+        }
+    ]
+}

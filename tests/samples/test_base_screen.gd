@@ -154,6 +154,32 @@ func test_opens_a_crate_and_speeds_a_job_up() -> void:
 	assert_string_contains(_texts_in("%Items"), "speed-up, 4 here")
 
 
+func test_opens_an_egg_and_shows_what_was_in_it() -> void:
+	await _until(func() -> bool: return _text_of("%Status") == "Online")
+	assert_true(_is_on_screen("%Items", "Gives something by chance"))
+
+	_press("5 of every item")
+	await _until(func() -> bool: return _texts_in("%Items").contains("lucky-egg, 5 here"))
+	_press("Rare egg next")
+	_press_in("%Items", 5)
+	await _until(func() -> bool: return _text_of("%News").contains("It was 1 × helping-hand."))
+	assert_string_contains(_text_of("%News"), "You got 5 gems, 1 × second-builder.")
+	assert_string_contains(_texts_in("%Items"), "lucky-egg, 4 here")
+	assert_string_contains(_texts_in("%Items"), "second-builder, 6 here")
+	assert_lt(_width_needed(), _width_of_the_window(), "the page still fits")
+
+
+func test_says_what_paid_a_debt() -> void:
+	var opening := FourXOpening.new()
+	opening.entries = {"dust": 2, "nothing": 1}
+	opening.debt_paid = {"food": 80}
+
+	assert_eq(
+		Wording.opening(opening),
+		"It was 2 × dust, 1 × nothing. You got nothing, and 80 food paid your debt."
+	)
+
+
 func test_chooses_a_role_for_good() -> void:
 	await _until(func() -> bool: return _text_of("%Status") == "Online")
 	assert_true(_is_on_screen("%Role", "Gives +1 builds at once"))

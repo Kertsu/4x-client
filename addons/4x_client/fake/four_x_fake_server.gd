@@ -20,6 +20,7 @@ const Fact := preload("fact.gd")
 const FakeAllianceOrders := preload("fake_alliance_orders.gd")
 const FakeAlliances := preload("fake_alliances.gd")
 const FakeBase := preload("fake_base.gd")
+const FakeDrops := preload("fake_drops.gd")
 const FakeEvents := preload("fake_events.gd")
 const FakeJoinRequests := preload("fake_join_requests.gd")
 const FakeMap := preload("fake_map.gd")
@@ -81,6 +82,7 @@ var answer_delay_seconds := 0.0
 var _pack: Pack
 var _store: FakeStore
 var _events: FakeEvents
+var _drops: FakeDrops
 var _clock: Clock
 ## How far the server's time is ahead of the ticks of the clock.
 var _ahead_of_ticks_ms: int
@@ -108,6 +110,7 @@ func _init(pack: PackSource, clock: Clock = null) -> void:
 	var problems := _pack.problems.duplicate()
 	_store = FakeStore.new(_pack, pack, problems)
 	_events = FakeEvents.new(pack, problems)
+	_drops = FakeDrops.new(pack, problems)
 	for problem: String in problems:
 		push_error("The fake server can't read the pack: %s" % problem)
 
@@ -459,6 +462,17 @@ func refuse_next_order(code: String) -> void:
 	_last_player.next_refusal = code
 
 
+## Lets the player's next roll with this item give [param entry_id] of its table in the pack's
+## [code]drops.json[/code], and not chance. Called again, it decides the roll after that. It goes
+## before a guarantee, which counts the roll like any other.
+func decide_next_roll(item_id: String, entry_id: String) -> void:
+	if not _drops.can_give(item_id, entry_id):
+		push_error("The fake server's pack has no %s to come out of %s." % [entry_id, item_id])
+		return
+
+	_last_player.decide_next_roll(item_id, entry_id)
+
+
 ## Ends the player's session for one of the engine's reasons. By default they continued on another
 ## phone.
 func end_session(reason: String = "signed-in-elsewhere") -> void:
@@ -654,7 +668,7 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 	if request.key in player.results:
 		return _give(player.results[request.key], CREATED if is_founding else FOUND)
 	if request.key in player.done_keys:
-		return _show_base(done, player.base)
+		return _show(done, player.base.settled_to(_now_ms()), player.opened_with(request.key))
 	var refusal := _refuse_on_request(player)
 	if refusal:
 		return refusal
@@ -683,7 +697,7 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 		"formations" when request.method == Request.PUT and steps.size() == 2:
 			refusal = _save_formation(settled, steps[1], body)
 		"items":
-			refusal = _use_item(settled, steps[1], body)
+			refusal = _use_item(player, settled, steps[1], body, request.key)
 		"role":
 			var role_id: String = body.roleId
 			refusal = _choose_role(settled, role_id)
@@ -720,7 +734,7 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 	if request.key in player.results:
 		return _give(player.results[request.key], CREATED if is_founding else FOUND)
 	# Like the engine, it shows a job that takes no time as one that ends right now.
-	return _show(done, settled)
+	return _show(done, settled, player.opened_with(request.key))
 
 
 ## Null unless `refuse_next_order` was called.
@@ -824,7 +838,9 @@ func _save_formation(base: FakeBase, slot_text: String, body: Dictionary) -> Ans
 
 
 ## Null when it has been used.
-func _use_item(base: FakeBase, item_id: String, body: Dictionary) -> Answer:
+func _use_item(
+	player: FakePlayer, base: FakeBase, item_id: String, body: Dictionary, key: String
+) -> Answer:
 	var count: int = body.count
 	var state := base.to_state()
 	var job := _find_target(state, body)
@@ -833,6 +849,9 @@ func _use_item(base: FakeBase, item_id: String, body: Dictionary) -> Answer:
 	var missing := ItemRules.missing(_pack, state, item_id, count, job, _now_ms(), is_unlocked)
 	if not missing.is_empty():
 		return _refuse_for(missing[0])
+	if item.effect == FourXItem.DROP and not _drops.has_table_for(item_id):
+		push_error("The fake server's pack has no drop table for %s." % item_id)
+		return _refuse(NOT_FOUND, "UNKNOWN_DROP", "no drop table for %s" % item_id)
 
 	base.pay({}, {item_id: 1}, count)
 	base.credit(item.resources, count)
@@ -844,6 +863,8 @@ func _use_item(base: FakeBase, item_id: String, body: Dictionary) -> Answer:
 		_profiles.unlock(base.id, item)
 	elif item.effect == FourXItem.VIP_POINTS:
 		FakeVip.award(_pack, base, item.vip_points * count, _now_ms())
+	elif item.effect == FourXItem.DROP:
+		player.open_drop(_drops, base, item_id, count, key)
 	base.note(Fact.new("item.used", _now_ms(), {"itemId": item_id, "count": count}))
 	return null
 
@@ -948,8 +969,9 @@ func _show_base(status: int, base: FakeBase) -> Answer:
 	return _show(status, base.settled_to(_now_ms()))
 
 
-func _show(status: int, base: FakeBase) -> Answer:
-	return Answer.of(status, JSON.stringify(base.to_view()))
+## `opened` is what came out of an item, which the engine shows beside the base.
+func _show(status: int, base: FakeBase, opened: Dictionary = {}) -> Answer:
+	return _give(base.to_view().merged(opened), status)
 
 
 func _refuse_for(missing: FourXMissing) -> Answer:

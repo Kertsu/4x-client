@@ -1,0 +1,11 @@
+[
+    { "id": "golden-egg", "effect": { "type": "drop", "drop": "egg" } },
+    { "id": "silver-egg", "effect": { "type": "drop", "drop": "nest" } },
+    { "id": "pebble", "effect": { "type": "drop", "drop": "gravel" } },
+    { "id": "red-ticket", "effect": { "type": "drop", "drop": "wheel" } },
+    { "id": "blue-ticket", "effect": { "type": "drop", "drop": "wheel" } },
+    { "id": "iron-key", "effect": { "type": "drop", "drop": "chest" } },
+    { "id": "copper-key", "effect": { "type": "drop", "drop": "chest" } },
+    { "id": "gold-key", "effect": { "type": "drop", "drop": "vault" } },
+    { "id": "crown", "effect": { "type": "resources", "amounts": { "food": 1 } } }
+]

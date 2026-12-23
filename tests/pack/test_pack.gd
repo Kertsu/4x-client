@@ -379,10 +379,9 @@ func test_knows_what_an_item_does() -> void:
 	assert_false(items["build-hurry"].works_on("training"))
 
 
-## The rest of what the engine knows, and something from a newer one.
+## Something from a newer engine.
 func test_has_items_it_can_not_use() -> void:
 	var effects := {
-		"chest": {"type": "drop", "drop": "common"},
 		"wand": {"type": "magic", "seconds": "forever", "amounts": 3, "queue": null},
 		"throne": {"type": "leader", "modifiers": {"atk": 5}},
 	}
@@ -435,6 +434,18 @@ func test_knows_the_vip_points_of_an_item() -> void:
 	assert_true(items["medal"].is_supported())
 	assert_eq([items["medal"].effect, items["medal"].vip_points], [FourXItem.VIP_POINTS, 5])
 	assert_eq(items["chest"].vip_points, 0)
+
+
+## The tables are for servers only. A game that has them all the same doesn't notice, whatever they
+## are like.
+func test_leaves_the_tables_of_drops_to_the_server() -> void:
+	var egg := {"id": "egg", "effect": {"type": "drop", "drop": "gone"}}
+	for tables: Variant in [null, [], "nonsense", [{"id": 5}]]:
+		var kinds := GOOD.merged({"items": [egg], "drops": tables})
+		var pack := Pack.new(PackInMemory.new(kinds))
+		assert_eq(pack.problems, [])
+		assert_eq(pack.items["egg"].effect, FourXItem.DROP)
+		assert_true(pack.items["egg"].is_supported())
 
 
 func test_has_no_items_unless_it_says_so() -> void:

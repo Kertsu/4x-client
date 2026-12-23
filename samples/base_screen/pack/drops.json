@@ -1,0 +1,13 @@
+[
+    {
+        "id": "egg",
+        "entries": [
+            { "id": "breakfast", "weight": 70, "reward": { "resources": { "food": 40 } } },
+            { "id": "hurry", "weight": 20, "reward": { "items": { "speed-up": 2 } } },
+            { "id": "another-egg", "weight": 5, "reward": { "items": { "lucky-egg": 1 } } },
+            { "id": "helping-hand", "weight": 3, "reward": { "resources": { "gems": 5 }, "items": { "second-builder": 1 } } },
+            { "id": "empty", "weight": 2, "reward": {} }
+        ],
+        "guarantee": { "within": 20, "entries": ["helping-hand"] }
+    }
+]
