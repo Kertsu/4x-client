@@ -21,6 +21,7 @@ const Membership := preload("res://addons/4x_client/alliance/membership.gd")
 const Pack := preload("res://addons/4x_client/pack/pack.gd")
 const OfferList := preload("res://addons/4x_client/store/offer_list.gd")
 const QuestBoard := preload("res://addons/4x_client/quest/quest_board.gd")
+const ReportList := preload("res://addons/4x_client/report/report_list.gd")
 const ShownProfile := preload("res://addons/4x_client/profile/shown_profile.gd")
 const Transcript := preload("transcript.gd")
 const Unlocks := preload("res://addons/4x_client/profile/unlocks.gd")
@@ -166,6 +167,9 @@ static func _take(request: Request, content: JsonRecord) -> Object:
 
 	if request.path.ends_with("/events"):
 		return EventList.of(content, 0)
+
+	if request.path.ends_with("/reports"):
+		return ReportList.of(content, 0, func(_after_ms: int) -> int: return ReportList.NEVER_MS)
 
 	return BaseState.of(content) if content.has("resources") else null
 

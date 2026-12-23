@@ -73,6 +73,16 @@ func test_sends_an_army_and_says_how_it_went() -> void:
 	_skip(map.client.marches.travel_seconds(spawn.tile))
 	await _until(func() -> bool: return _text_of("%News").contains("back home with"))
 	assert_eq(_march_texts(), [])
+	var report := "Report: %s won, lost" % spawn.id
+	await _until(func() -> bool: return _text_of("%Reports").begins_with(report))
+
+	# Those of something else don't push it out.
+	var server: FourXFakeServer = screen.get("_fake")
+	for time: int in 3:
+		server.add_report("moon.landed")
+	await _until(func() -> bool: return map.client.reports.all().size() == 4)
+	await wait_seconds(0.5)
+	assert_true(_text_of("%Reports").begins_with(report))
 
 
 func test_calls_an_army_back() -> void:

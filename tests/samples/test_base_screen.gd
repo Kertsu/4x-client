@@ -220,6 +220,28 @@ func test_says_in_what_state_an_event_is() -> void:
 	assert_eq(Wording.event(event, 5), "sprint, begins in 0:05: 7 points. Missing: farm level 3")
 
 
+func test_shows_an_inbox() -> void:
+	await _until(func() -> bool: return _text_of("%Reports") == "none")
+	_press_in("%DailyReward", 0)
+	await _until(func() -> bool: return _text_of("%Reports").contains("Daily reward, day 1"))
+
+
+func test_has_words_for_every_report() -> void:
+	var report := FourXReport.new()
+	report.kind = FourXReport.PURCHASE
+	report.payload = {"offerId": "harvest-deal"}
+	report.reward.resources = {"food": 20}
+	assert_eq(Wording.report(report), "1970-01-01 00:00:00  Bought harvest-deal and got 20 food")
+	report.kind = FourXReport.QUEST
+	report.payload = {"questId": "daily-work"}
+	assert_string_ends_with(Wording.report(report), "Not claimed in daily-work: 20 food")
+	report.kind = FourXReport.EVENT
+	report.payload = {"templateId": "building-spree"}
+	assert_string_ends_with(Wording.report(report), "Not claimed in building-spree: 20 food")
+	report.kind = "moon.landed"
+	assert_string_ends_with(Wording.report(report), "  moon.landed")
+
+
 func test_lets_the_player_come_back_from_another_phone() -> void:
 	await _until(func() -> bool: return _text_of("%Status") == "Online")
 

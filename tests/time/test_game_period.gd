@@ -21,6 +21,15 @@ func test_a_day_ends_every_day() -> void:
 	assert_eq(IsoTime.from_unix_ms(end), "2026-03-02T04:00:00.000Z")
 
 
+func test_a_day_and_a_week_began_that_long_before_their_end() -> void:
+	var end := IsoTime.to_unix_ms("2026-03-07T04:00:00.000Z")
+	var day := GamePeriod.start_ms(GamePeriod.DAILY, end)
+	var week := GamePeriod.start_ms(GamePeriod.WEEKLY, end)
+
+	assert_eq(IsoTime.from_unix_ms(day), "2026-03-06T04:00:00.000Z")
+	assert_eq(IsoTime.from_unix_ms(week), "2026-02-28T04:00:00.000Z")
+
+
 func test_any_other_kind_never_starts_over() -> void:
 	assert_eq(GamePeriod.end_ms("none", 0, 4, "monday"), GamePeriod.NEVER_MS)
 

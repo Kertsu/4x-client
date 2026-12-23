@@ -89,10 +89,35 @@ func to_view(now_ms: int) -> Dictionary:
 	}
 
 
+## The engine's report about it, once it is home. `added` is what the stores had room for.
+func to_report(added: Dictionary[String, float], items: Dictionary[String, int]) -> Dictionary:
+	var reward := {}
+	reward.merge(added)
+	if not items.is_empty():
+		reward["items"] = items
+
+	return {
+		"marchId": id,
+		"spawnId": spawn.id,
+		"encounterId": spawn.encounter_id,
+		"level": spawn.level,
+		"targetBaseId": null,
+		"nodeId": null,
+		"result": _result_to_view(),
+		"reward": reward,
+	}
+
+
 func _result_to_view() -> Variant:
 	if not outcome:
 		return null
 	if not fight:
 		return {"outcome": outcome}
 
-	return {"outcome": outcome, "winner": fight.winner, "attackerLosses": fight.attacker_losses}
+	return {
+		"outcome": outcome,
+		"winner": fight.winner,
+		"rounds": fight.rounds,
+		"attackerLosses": fight.attacker_losses,
+		"defenderLosses": fight.defender_losses,
+	}

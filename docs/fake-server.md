@@ -30,6 +30,7 @@ Set it up before signing in, or change it while playing, with calls such as `Cli
 | An event that begins or ends soon              | `add_event("building-spree", 5, 60)`: from in 5 seconds to in a minute        |
 | An event that is over and still pays           | `add_event("building-spree", -60, -1)`                                        |
 | Points in an event                             | `set_event_points(id, 20)`, with the id from `add_event()`                    |
+| A report of any kind                           | `add_report("base.attacked", payload)`, with what the engine writes about it  |
 | A job about to end                             | `add_build("hall", 5)`, `add_training("guard", 10, 5)`: they end in 5 seconds |
 | A perk about to end                            | `add_perk("second-builder", 5)`                                               |
 | Research about to end                          | `add_research("archery", 5)`                                                  |
@@ -64,11 +65,13 @@ After `sign_out()` and `sign_in()` a client is a new player, and the calls act o
 
 ## How far it goes
 
-It decides by the engine's rules and answers with the engine's codes, for everything the client can do so far: signing in as a guest, production, storage, upgrades, training, research, roles, the daily reward, quests, the map, marches against hostile armies, the store, timed events, the profile, founding and leaving an alliance, and the items the client can use. [Tests](development.md#the-fake-server-and-the-real-engine) hold its answers to those of the real engine.
+It decides by the engine's rules and answers with the engine's codes, for everything the client can do so far: signing in as a guest, production, storage, upgrades, training, research, roles, the daily reward, quests, the map, marches against hostile armies, the store, timed events, the profile, founding and leaving an alliance, reports, and the items the client can use. [Tests](development.md#the-fake-server-and-the-real-engine) hold its answers to those of the real engine.
 
 Quests and events count what the client can do: builds, training, research, items, purchases, new names, daily rewards, claims of quests and beaten armies. A step or a rule that counts anything else, such as gathering or a VIP level, stays where it is.
 
 An event only runs when you say so with `add_event()`. There are no schedules. **It doesn't pay yet:** when the time to claim is over, the engine gives the base every reward that was reached and not claimed, and the fake server gives nothing.
+
+The inbox has a report for everything that the fake server can do and the engine writes one for: marches that came home, purchases, daily rewards and what was paid for quests. So it has none of other players, and none of an event, unless you put one in with `add_report()`.
 
 Marches fight by the engine's rules down to the last unit, with what buildings, research, roles and perks add to them. The armies on the map belong to everybody: the marches of all players are settled in the order in which they arrive, whoever looks first. `beat_spawn()` is about the same armies.
 

@@ -74,12 +74,13 @@ func problem(base: FakeBase, offer_id: String, now_ms: int) -> String:
 func sell(base: FakeBase, offer_id: String, now_ms: int) -> void:
 	var offer := _offers[offer_id]
 	base.pay(_price_in_resources(offer), _price_in_items(offer), 1)
-	base.give(offer.reward)
+	var credited := base.give(offer.reward)
 
 	var before := _purchases_at(base, offer, now_ms)
 	base.purchases[offer_id] = Purchases.new(before.count + 1, before.ends_ms)
 	var details := {"offerId": offer_id, "currency": offer.currency, "price": offer.price}
 	base.note(Fact.new("purchase.made", now_ms, details))
+	base.reports.file_purchase(offer_id, now_ms, details.merged({"reward": credited}))
 
 
 func set_purchases(base: FakeBase, offer_id: String, count: int, now_ms: int) -> void:

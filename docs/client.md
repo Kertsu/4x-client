@@ -239,7 +239,7 @@ var claim := await Client.quests.claim(quest.id, step.index)
 - **Two kinds of steps.** Some count what the player does: 3 of 10 units. Others ask for levels: 1 of 2 things are there, such as the hall at level 2, and `missing` says what the other one is. Both have `progress` and `goal`, so a bar works for either. `progress` can go past the goal. Two farms at level 2 are one thing to have, not two: the step says 0 of 1 until both are there, and `count` in `missing` says how many it takes.
 - **Claims.** `is_waiting` is true when a reward can be claimed now. The steps of a quest can be claimed in any order.
 - **Locked quests.** `is_locked` says that nothing counts yet. `missing` has the levels that open it, and `waits_for` the quest whose rewards all have to be claimed first.
-- **Starting over.** Daily quests start over with the game's day and weekly ones with its week. What was reached and not claimed by then, the server pays by itself, and the base shows it without a word from the game. No signal says what it was.
+- **Starting over.** Daily quests start over with the game's day and weekly ones with its week. What was reached and not claimed by then, the server pays by itself, and the base shows it without a word from the game. No signal says what it was, but a [report](#reports) does.
 - **The server counts,** so quests are right a moment after an order, a job that ended, a march that arrived or the daily reward. Until that answer is in, they show what was true before.
 - **After an update** the server can have a quest that the game has no name for yet. It is in `all()` like any other, so have words for that case. When only the server's pack has quests that start over, the base shows what they paid with its next read.
 
@@ -307,7 +307,7 @@ var room := maxf(0.0, Client.storage_of("food") - Client.amount_of("food"))
 var lost := maxf(0.0, gain - room)
 ```
 
-The answer to a purchase doesn't say what it really gave. The server files a report about it, and the client has no reports yet. So after one, show what was bought and what the base has now, such as "Harvest deal bought" and the new amount of food. Don't count `reward` up as a gain, and don't take the difference of two amounts for it: production and the price are in that too.
+The answer to a purchase doesn't say what it really gave. The server files a [report](#reports) about it, which does. So right after one, show what was bought and what the base has now, such as "Harvest deal bought" and the new amount of food. Don't count `reward` up as a gain, and don't take the difference of two amounts for it: production and the price are in that too.
 
 ## Marches
 
@@ -346,7 +346,7 @@ Client.marches.returned.connect(func(march: FourXMarch) -> void:
 ```
 
 - **`outcome`** is `WON`, `LOST`, `DRAW`, `NO_TARGET` when nobody was there any more, or `RECALLED`. Only the server knows it, because another player can get there first. So it is empty until the client has read it: a moment after the arrival, or once there is a connection.
-- **When `returned` comes, the base has everything:** the units that are left, the items, and the resources that the stores had room for. `reward` is what the content pack promises, so a full store can have taken less.
+- **When `returned` comes, the base has everything:** the units that are left, the items, and the resources that the stores had room for. `reward` is what the content pack promises, so a full store can have taken less. The [report](#reports) of the march says what it really was, a moment later.
 - **When `losses` is all of `army`, nobody walks home,** although the march is there until its time is over. A game may want to draw nothing then.
 - **A march that was called back never arrives.** It takes as long to come home as it has walked, and only `returned` tells of it.
 - **A beaten army is gone for a while,** for every player. The map shows that right after `arrived`. A march can still be sent there, and fights if the army is back by the time it arrives.
@@ -377,7 +377,34 @@ for event in Client.events.all():            # the one that begins first at the 
 - **New events come without a word.** While a screen asks, the client reads them once a minute, so one that the operator has just added shows by then. Those of a schedule are there from a day before they begin.
 - **One template can run several times,** also at the same time. `id` tells the runs apart, so remember by it which one a player has open.
 - **After an update** the server can have an event that the game has no name for yet. The game's own `events.json` plays no part in it.
-- **Rewards.** The client can't claim them yet. What was reached and not claimed, the server pays by itself when the event is gone, and the base has it with its next read.
+- **Rewards.** The client can't claim them yet. What was reached and not claimed, the server pays by itself when the event is gone, and the base has it with its next read. A [report](#reports) says what it was.
+
+## Reports
+
+Things happen to a base while its player is away. The server writes each one down, and `reports` is the part for that inbox:
+
+```gdscript
+Client.reports.changed.connect(redraw)
+
+for report in Client.reports.all():          # the newest first, 50 at most
+	var date := Time.get_datetime_dict_from_unix_time(report.happened_ms / 1000)
+	if report is FourXMarchReport:             # a march against a hostile army
+		add_fight(date, report.outcome, report.losses, report.enemy_losses, report.reward)
+	elif report.kind == FourXReport.PURCHASE:
+		add_purchase(date, report.payload.offerId, report.reward)
+	else:
+		add_other(date, report.kind, report.payload)
+
+Client.reports.find(report_id)               # null when it isn't there any more
+```
+
+- **What is reported.** Every march that is home, every purchase and daily reward, and what the server paid by itself for quests and events. A quest that the player claimed has no report. What came of an order is there a moment after it, for a screen that keeps asking.
+- **When.** `happened_ms` is the moment it happened, also when nobody looked for days. A march is reported when it is home, and not when it fights. Its report has the id of the march, so `find(march.id)` gives it a moment after `returned`.
+- **`reward` is what the base really got,** for a march against a hostile army, a purchase, a quest and an event alike. What a full store has turned away isn't in it, so a resource can have 0. The report of a daily reward doesn't say what it gave.
+- **`players` has everybody else who was in it,** with their name and picture of that moment. A march against a hostile army has nobody.
+- **A kind the game doesn't know.** The server has more kinds than this version, such as an attack by another player. They are in `all()` like any other, so have words for that case. `payload` has everything the server wrote about it, by the engine's names.
+- **Keep asking while the inbox is on the screen.** The client reads it again after everything that it knows files a report, and once a minute for what others do. Without a question it reads nothing, and `changed` doesn't come.
+- **What you get is yours.** Changing it changes nothing in the client.
 
 ## The profile
 
@@ -462,16 +489,15 @@ When `found()` or `leave()` gives its result, the alliance is up to date, and th
 ## What it doesn't do yet
 
 - Join an alliance, invite somebody, or do anything with its members. Ranks, titles, and changing its name, tag or description.
-- Everything else the engine has: gathering, attacks on other bases, rallies, reports and so on. An order the client doesn't know can't be given through it.
+- Everything else the engine has: gathering, attacks on other bases, rallies and so on. An order the client doesn't know can't be given through it.
 - Send units to anything but a hostile army, or show the map of another world. A march of another kind, sent with something else than this client, takes up its place in `limit()` but isn't in `all()`. So do units that help an ally.
-- Tell how a fight would go before the units leave, how many the other side lost, or what a full store has turned away.
+- Tell how a fight would go before the units leave, or what a full store has turned away.
 - Tell what a rally gets for beating an army. The content pack has `rallyReward` for that.
-- Tell how a march went that the server forgot before the client could read it. The server keeps the last five that came home, and drops the oldest when a new one leaves. Both signals still come, with an empty `outcome`.
+- Tell how a march went that the server forgot before the client could read it. The server keeps the last five that came home, and drops the oldest when a new one leaves. Both signals still come, with an empty `outcome`. Its [report](#reports) has it.
 - Items other than crates of resources, speed-ups, perks and what unlocks a picture or a frame. See [above](#use-items).
 - What research, roles and perks improve in fights and in an alliance. The server counts it, but the client doesn't show it. `grants` has the number for some of it, such as `shield`, and nothing for the rest: a role or perk that only makes units stronger, or lets allies help more, can be chosen or used, and its `grants` are empty.
 - Claim the rewards of a timed event, or show anything of an alliance in one, or a ranking.
-- Tell what the server paid for quests and events by itself. It files a report about it, and the client has no reports yet.
-- Tell what a purchase really gave. That is in a report too.
+- Say which reports the player has read.
 - VIP points in a daily reward. The base gets them, but the client doesn't tell.
 - The player's VIP level. An offer that asks for one says that it is locked until the server says otherwise.
 - Buy with real money.

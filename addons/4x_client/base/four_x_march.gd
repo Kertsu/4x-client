@@ -22,8 +22,7 @@ const NO_TARGET := "no-target"
 const RECALLED := "recalled"
 
 const JsonRecord := preload("../shared/json_record.gd")
-
-const OUTCOMES_BY_WINNER := {"attacker": WON, "defender": LOST, "draw": DRAW}
+const MarchResult := preload("march_result.gd")
 
 ## The server's id.
 var id: String
@@ -69,7 +68,9 @@ static func of(entry: JsonRecord) -> FourXMarch:
 	march.arrives_ms = entry.moment_ms("arrivesAt")
 	march.returns_ms = entry.moment_ms("returnsAt")
 	if entry.has("result"):
-		march._read_result(entry.record("result"))
+		var result := MarchResult.of(entry.record("result"))
+		march.outcome = result.outcome
+		march.losses = result.losses
 	return march
 
 
@@ -95,16 +96,3 @@ func seen_at(now_ms: int) -> FourXMarch:
 	seen.arrives_ms = arrives_ms
 	seen.returns_ms = returns_ms
 	return seen
-
-
-func _read_result(result: JsonRecord) -> void:
-	# Only a fight has a winner.
-	if not result.has("winner"):
-		outcome = result.text("outcome")
-		return
-
-	outcome = OUTCOMES_BY_WINNER.get(result.text("winner"), "")
-	var lost := result.whole_numbers("attackerLosses")
-	for unit_id: String in lost:
-		if lost[unit_id] > 0:
-			losses[unit_id] = lost[unit_id]
