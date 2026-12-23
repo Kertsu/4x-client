@@ -2,7 +2,7 @@
 
 `FourXClient` is the one class a game talks to. This page shows how its parts fit together. Every method, signal and reason is described in Godot's own help: press F1 and search for `FourXClient`.
 
-[samples/base_screen](../samples/base_screen) is a whole screen made this way, and [samples/map_screen](../samples/map_screen) a map to drag around.
+[samples/base_screen](../samples/base_screen) is a whole screen made this way, [samples/map_screen](../samples/map_screen) a map to drag around, and [samples/profile_screen](../samples/profile_screen) two players who change their profiles.
 
 ## Set it up
 
@@ -170,7 +170,7 @@ Client.missing_for_role("mason")      # empty when it can be chosen
 await Client.choose_role("mason")
 ```
 
-`grants` are capacities, by the engine's names, and they add up. The client counts `buildQueues`, `trainingQueues`, `researchQueues`, `marches` and `marchSize` in what it says about orders from the moment the role is chosen. Everything else a role gives works on the server and [isn't shown yet](#what-it-doesnt-do-yet).
+`grants` are capacities, by the engine's names, and they add up. The client counts `buildQueues`, `trainingQueues`, `researchQueues`, `marches`, `marchSize` and `rename` in what it says about orders from the moment the role is chosen. Everything else a role gives works on the server and [isn't shown yet](#what-it-doesnt-do-yet).
 
 What a role is called and how it reads to a player is the game's own, by its id. A pack without roles gives no ids.
 
@@ -378,6 +378,47 @@ for event in Client.events.all():            # the one that begins first at the 
 - **One template can run several times,** also at the same time. `id` tells the runs apart, so remember by it which one a player has open.
 - **After an update** the server can have an event that the game has no name for yet. The game's own `events.json` plays no part in it.
 - **Rewards.** The client can't claim them yet. What was reached and not claimed, the server pays by itself when the event is gone, and the base has it with its next read.
+
+## The profile
+
+`profile` is the part for how other players see this one: a name, a picture, a frame and a motto. The [map](#the-map) shows them.
+
+```gdscript
+var profile := Client.profile
+
+profile.changed.connect(redraw)
+profile.name()                              # a new player has one like "Base-1a2b3c4d"
+profile.avatar()                            # an id of the content pack; the art is yours
+profile.frame()                             # "" for none
+profile.motto()                             # "" for none
+
+for avatar_id in profile.avatar_ids():      # the locked ones too
+	add_picture(avatar_id, profile.is_avatar_unlocked(avatar_id))
+
+await profile.set_avatar("veteran")
+await profile.set_frame("")                 # takes it off
+await profile.set_motto("For the hall")
+```
+
+These are free. A picture or a frame that is locked is refused with `COSMETIC_LOCKED`.
+
+A new name costs something and needs the right to it, from the pack, a building, research, a role or a perk:
+
+```gdscript
+show_cost(profile.rename_cost())
+for missing in profile.missing_for_rename(name_field.text):
+	show_missing(missing)
+
+var result := await profile.rename(name_field.text)
+```
+
+- **A name that stays the same** is free and always allowed. Spaces at the ends don't count.
+- **Too short, too long or a character that can't be in a name** is all `INVALID_NAME`. `needed` and `available` say which.
+- **Whether a name is taken or banned** only the server knows: `NAME_TAKEN` and `NAME_NOT_ALLOWED`. A name counts once in its world, whatever its capital letters.
+- **The wait for the next name** is `RENAME_COOLDOWN`, with the seconds in `needed`. The server doesn't say when the player renamed last, so the client only knows it after a rename that it made itself since signing in, when it knew the name from before. Otherwise the server refuses with it.
+- **A VIP level** can give the right too, and the client doesn't know the player's level yet. When the pack has such a level, `RENAME_NOT_ALLOWED` is never among what is missing. The server refuses with it.
+
+When a change gives its result, the profile and the base are up to date, and the map is read again when somebody asks for it.
 
 ## What it doesn't do yet
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Opens a sample: the base screen, or the one named first.
 #
-#     scripts/sample.sh [map_screen]
+#     scripts/sample.sh [map_screen | profile_screen]
 #
 # It starts on the fake server, so nothing else has to run. GODOT is the Godot program to use.
 set -euo pipefail

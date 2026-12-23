@@ -22,7 +22,8 @@ extends Node
 ## connection fails and waits for a busy server, and the order runs only once.
 ##
 ## What isn't about the base itself has a [FourXPart] of its own, such as
-## [member daily_reward], [member quests], [member map], [member store] and [member marches].
+## [member daily_reward], [member quests], [member map], [member store], [member marches],
+## [member events] and [member profile].
 
 ## There is news about the base: from an order, a job that ended, a march that moved, or a read. Ask
 ## again for what the screen shows.
@@ -89,6 +90,8 @@ var store: FourXStore
 var marches: FourXMarches
 ## The timed events: those that come, those that run, and those that are over but still pay.
 var events: FourXEvents
+## How other players see this one: a name, a picture, a frame and a motto.
+var profile: FourXProfile
 
 var _connection: FourXConnection
 var _pack: Pack
@@ -129,7 +132,12 @@ func _init(
 
 	daily_reward = FourXDailyReward.new(_new_part_keeper(), _pack)
 	quests = FourXQuests.new(_new_part_keeper())
-	map = FourXMap.new(_new_part_keeper(), _pack, _clock)
+	var map_keeper := _new_part_keeper()
+	map = FourXMap.new(map_keeper, _pack, _clock)
+	var profile_keeper := _new_part_keeper()
+	profile = FourXProfile.new(profile_keeper, _pack)
+	# The map shows the player's own name and picture too.
+	profile_keeper.ordered.connect(map_keeper.outdate)
 	store = FourXStore.new(_new_part_keeper(), _pack)
 	marches = FourXMarches.new(_new_part_keeper(), _pack)
 	events = FourXEvents.new(_new_part_keeper())

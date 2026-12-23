@@ -23,12 +23,14 @@ const FakeMap := preload("fake_map.gd")
 const FakeMapView := preload("fake_map_view.gd")
 const FakeMarch := preload("fake_march.gd")
 const FakePlayer := preload("fake_player.gd")
+const FakeProfiles := preload("fake_profiles.gd")
 const FakeSessions := preload("fake_sessions.gd")
 const FakeSpawns := preload("fake_spawns.gd")
 const FakeStore := preload("fake_store.gd")
 const FakeStreak := preload("fake_streak.gd")
 const GameDay := preload("../time/game_day.gd")
 const ItemRules := preload("../item/item_rules.gd")
+const JsonText := preload("../shared/json_text.gd")
 const MarchRules := preload("../march/march_rules.gd")
 const Pack := preload("../pack/pack.gd")
 const PackSource := preload("../pack/pack_source.gd")
@@ -77,6 +79,7 @@ var _clock: Clock
 var _ahead_of_ticks_ms: int
 
 var _map: FakeMap
+var _profiles: FakeProfiles
 var _map_view: FakeMapView
 ## The hostile armies, which belong to nobody.
 var _spawns: FakeSpawns
@@ -102,7 +105,8 @@ func _init(pack: PackSource, clock: Clock = null) -> void:
 	_ahead_of_ticks_ms = _clock.wall_ms() - _clock.ticks_ms()
 	_map = FakeMap.new(_pack.map)
 	_spawns = FakeSpawns.new(_pack)
-	_map_view = FakeMapView.new(_pack, _map, _spawns)
+	_profiles = FakeProfiles.new(_pack)
+	_map_view = FakeMapView.new(_pack, _map, _spawns, _profiles)
 	_last_player = FakePlayer.new(_pack, _events)
 
 
@@ -279,13 +283,15 @@ func add_player(base_name: String = "", tile: Vector2i = ANYWHERE) -> String:
 		return ""
 
 	var base_id := Uuid.random()
-	_map_view.add_base(base_id, place, base_name)
+	_profiles.add(base_id, base_name)
+	_map_view.add_base(base_id, place)
 	doorbell_rang.emit()
 	return base_id
 
 
-## Changes what the map shows of a player, by the id from [method add_player] or
-## [member FourXMapBase.id]. What is left out, they don't have.
+## Changes what a player shows of themselves, by the id from [method add_player] or
+## [member FourXMapBase.id]. What is left out, they don't have. A picture or a frame that was locked
+## for them is unlocked by it.
 func set_profile(
 	base_id: String,
 	avatar: String,
@@ -293,7 +299,11 @@ func set_profile(
 	motto: String = "",
 	alliance_tag: String = ""
 ) -> void:
-	_map_view.set_profile(base_id, avatar, frame, motto, alliance_tag)
+	if not _profiles.has(base_id):
+		push_error("The fake server has no base %s." % base_id)
+		return
+
+	_profiles.dress(base_id, avatar, frame, motto, alliance_tag)
 	doorbell_rang.emit()
 
 
@@ -397,20 +407,27 @@ func _handle_player(player: FakePlayer, request: Request) -> Answer:
 ## `steps` is the path under the base, empty for the base itself.
 func _show_part(player: FakePlayer, steps: PackedStringArray) -> Answer:
 	var base := player.base.settled_to(_now_ms())
+	var part: Dictionary
 	match "/".join(steps):
 		"sign-in":
-			return _give(FakeStreak.to_view(_pack, base, _now_ms()))
+			part = FakeStreak.to_view(_pack, base, _now_ms())
+		"profile":
+			part = _profiles.to_view(base.id)
+		"profile/unlocks":
+			part = _profiles.unlocks_to_view(base.id)
 		"quests":
 			# The only question after which the engine saves the base. Amounts are added up in other
 			# pieces from there on, which can show in the last digit.
 			player.base = base
-			return _give(base.quests.to_view(base, _now_ms()))
+			part = base.quests.to_view(base, _now_ms())
 		"events":
-			return _give(_events.to_view(base, _now_ms()))
+			part = _events.to_view(base, _now_ms())
 		"store":
-			return _give(_store.to_view(base, _now_ms()))
+			part = _store.to_view(base, _now_ms())
 		_:
 			return _show(FOUND, base)
+
+	return _give(part)
 
 
 ## The first player gets what was prepared before anybody signed in.
@@ -436,6 +453,7 @@ func _found_base(player: FakePlayer, request: Request) -> Answer:
 
 	player.is_founded = true
 	player.base = player.base.founded_at(_now_ms(), _map.world_id, _map.take_any(), _spawns)
+	_profiles.add(player.base.id)
 	_map_view.add_base(player.base.id, player.base.tile)
 	player.done_keys.append(request.key)
 	return _show_base(CREATED, player.base)
@@ -487,6 +505,8 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 		"role":
 			var role_id: String = body.roleId
 			refusal = _choose_role(settled, role_id)
+		"profile":
+			refusal = _change_profile(player, settled, body, request.key)
 		"sign-in":
 			refusal = _claim_daily_reward(player, settled, request.key)
 		"quests":
@@ -496,7 +516,9 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 		"store":
 			refusal = _sell(settled, steps[1].uri_decode())
 		_:
-			refusal = _refuse(NOT_FOUND, "Not Found", "Route POST:%s not found" % request.path)
+			refusal = _refuse(
+				NOT_FOUND, "Not Found", "Route %s:%s not found" % [request.method, request.path]
+			)
 	if refusal:
 		return refusal
 
@@ -620,6 +642,26 @@ func _choose_role(base: FakeBase, role_id: String) -> Answer:
 	return null
 
 
+## Null when it was changed.
+func _change_profile(
+	player: FakePlayer, base: FakeBase, changes: Dictionary, key: String
+) -> Answer:
+	var problem := _profiles.change(base, changes, _now_ms())
+	if problem:
+		var status := BAD_REQUEST
+		if problem in ["RENAME_NOT_ALLOWED", "COSMETIC_LOCKED"]:
+			status = FORBIDDEN
+		elif (
+			problem
+			in ["RENAME_COOLDOWN", "INSUFFICIENT_RESOURCES", "INSUFFICIENT_ITEMS", "NAME_TAKEN"]
+		):
+			status = CONFLICT
+		return _refuse(status, problem, "refused for the profile")
+
+	player.results[key] = _profiles.to_view(base.id)
+	return null
+
+
 ## Null when it was given.
 func _claim_daily_reward(player: FakePlayer, base: FakeBase, key: String) -> Answer:
 	var problem := FakeStreak.problem(_pack, base, _now_ms())
@@ -661,7 +703,7 @@ func _sell(base: FakeBase, offer_id: String) -> Answer:
 
 ## With every digit, like the engine. What a store took can be a hair less than a whole number.
 func _give(content: Dictionary) -> Answer:
-	return Answer.of(FOUND, JSON.stringify(content, "", true, true))
+	return Answer.of(FOUND, JsonText.of(content, true))
 
 
 func _show_base(status: int, base: FakeBase) -> Answer:
