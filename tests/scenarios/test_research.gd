@@ -114,6 +114,7 @@ func test_refuses_research_for_the_reason_the_client_gives() -> void:
 
 func test_research_that_was_over_before_its_order_was_answered() -> void:
 	await client.sign_in()
+	await until_answered()
 	line.lost_answers = 4
 	start(client.research.bind("logistics"))
 	await pass_time(60)

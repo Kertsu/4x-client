@@ -86,6 +86,7 @@ func test_reads_the_whole_pack_the_engine_reads() -> void:
 			"laurel-frame",
 			"name-tag",
 			"medal",
+			"lucky-box",
 		]
 	)
 

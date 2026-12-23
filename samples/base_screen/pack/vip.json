@@ -1,0 +1,9 @@
+{
+    "levels": [
+        { "points": 0 },
+        { "points": 50, "grants": { "buildQueues": 1 } },
+        { "points": 150, "grants": { "buildQueues": 1, "researchQueues": 1 } },
+        { "points": 400, "grants": { "buildQueues": 2, "researchQueues": 1 } }
+    ],
+    "pointsPerPremiumSpent": { "gems": 5 }
+}

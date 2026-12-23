@@ -29,8 +29,9 @@ var remaining: int
 var reset: String
 
 ## What still has to be reached before it can be bought: entries with the reason
-## [code]OFFER_LOCKED[/code]. Empty when nothing is in the way. While a level is missing, a VIP
-## level is listed too, also when the player has it: the server doesn't tell the two apart.
+## [code]OFFER_LOCKED[/code]. Empty when nothing is in the way. Until [member FourXClient.vip] is
+## known, a VIP level can be listed although the player has it and only another level is missing:
+## the server doesn't tell the two apart.
 var locked_by: Array[FourXMissing] = []
 ## Whether now is between [member begins_ms] and [member ends_ms].
 var is_on_sale: bool

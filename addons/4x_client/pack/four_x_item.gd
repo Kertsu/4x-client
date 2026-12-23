@@ -11,6 +11,8 @@ const SPEED_UP := "speedup"
 const PERK := "perk"
 ## It unlocks [member avatar] or [member frame] for good, see [member FourXClient.profile].
 const UNLOCK := "unlock"
+## It gives [member vip_points], see [member FourXClient.vip].
+const VIP_POINTS := "vipPoints"
 
 const Grants := preload("grants.gd")
 const JsonRecord := preload("../shared/json_record.gd")
@@ -18,9 +20,9 @@ const JsonRecord := preload("../shared/json_record.gd")
 const ANY_QUEUE := "any"
 
 var id: String
-## [constant RESOURCES], [constant SPEED_UP], [constant PERK], [constant UNLOCK], or the engine's
-## word for something this version of the add-on can't do yet, such as [code]drop[/code]. See
-## [method is_supported].
+## [constant RESOURCES], [constant SPEED_UP], [constant PERK], [constant UNLOCK],
+## [constant VIP_POINTS], or the engine's word for something this version of the add-on can't do
+## yet, such as [code]drop[/code]. See [method is_supported].
 var effect: String
 ## What one of them gives, by resource id. The base takes no more than its stores have room for.
 ## Empty for any other effect.
@@ -38,6 +40,8 @@ var group: String
 ## effect.
 var avatar: String
 var frame: String
+## The VIP points that one of them gives. 0 for any other effect.
+var vip_points: int
 
 ## The engine's name for the jobs that a speed-up works on, or `ANY_QUEUE`.
 var _queue: String
@@ -59,13 +63,15 @@ func _init(entry: JsonRecord) -> void:
 	elif effect == UNLOCK:
 		avatar = details.text("avatar", "")
 		frame = details.text("frame", "")
+	elif effect == VIP_POINTS:
+		vip_points = details.whole_number("amount")
 
 
 ## Whether [method FourXClient.use_item] can use it. The base can have other items too. They can be
 ## shown, and orders can cost them. A speed-up only for jobs the client doesn't have yet, such as
 ## healing, counts as supported, but there is no job that it [method works_on].
 func is_supported() -> bool:
-	return effect in [RESOURCES, SPEED_UP, PERK, UNLOCK]
+	return effect in [RESOURCES, SPEED_UP, PERK, UNLOCK, VIP_POINTS]
 
 
 ## Whether it is a speed-up for the jobs in [param queue]. A job says which one that is:

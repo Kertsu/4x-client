@@ -32,6 +32,10 @@ var _waiting: Stopwatch
 var _backoff := Backoff.new(LONGEST_RETRY_DELAY_SECONDS)
 ## Such a read isn't sent before this moment, in ticks.
 var _earliest_ms := 0
+## Whether something else was answered since this one failed.
+var _is_overtaken := false
+## Whether this one fails, and not everything.
+var _is_broken := false
 var _is_decided := false
 var _is_awaited := false
 
@@ -65,7 +69,11 @@ func is_ahead_of_its_sender() -> bool:
 func fail(with: Answer) -> void:
 	answer = with
 	failed_ms = _clock.ticks_ms()
+	if _is_overtaken:
+		_is_broken = true
+	_is_overtaken = false
 	if with.status >= Answer.FIRST_SERVER_ERROR and with.retry_after_seconds == 0.0:
+		_is_broken = true
 		_earliest_ms = failed_ms + int(_backoff.next_seconds() * MS_PER_SECOND)
 
 
@@ -80,6 +88,18 @@ func wait_left_ms() -> int:
 		return 0
 
 	return maxi(0, _earliest_ms - _clock.ticks_ms())
+
+
+## Something else was answered.
+func note_other_answer() -> void:
+	_is_overtaken = failed_ms != NEVER_FAILED
+
+
+## Whether it leaves before every order. That ends when it fails and other requests don't, so that
+## orders don't wait for a broken read. While nothing gets through, or the server is busy, they
+## couldn't leave either.
+func goes_first() -> bool:
+	return request.goes_first and not _is_broken
 
 
 ## Whether this read is more urgent than `other`, which has waited longer.

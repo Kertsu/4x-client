@@ -301,12 +301,32 @@ func test_knows_what_alliances_are_like() -> void:
 	assert_eq([rules.most_members, rules.wait_seconds], [rules.NO_LIMIT, 0])
 
 
-func test_knows_what_every_vip_level_grants() -> void:
-	var levels := [{"points": 0}, {"points": 5, "grants": {"rename": 1}}]
-	var pack := Pack.new(PackInMemory.new(GOOD.merged({"vip": {"levels": levels}})))
+func test_knows_the_vip_levels() -> void:
+	var modifier := {"stat": "atk", "percent": 5}
+	var levels := [
+		{"points": 0},
+		{"points": 5, "grants": {"rename": 1}},
+		{"points": 9, "modifiers": [modifier], "dailyReward": {}},
+	]
+	var ladder := {"levels": levels, "pointsPerPremiumSpent": {"gems": 3}}
+	var pack := Pack.new(PackInMemory.new(GOOD.merged({"vip": ladder})))
 
 	assert_eq(pack.problems, [])
-	assert_eq(pack.vip_grants, [{}, {"rename": 1}])
+	assert_eq(pack.vip.last_level(), 2)
+	assert_eq(pack.vip.grants(), [{}, {"rename": 1}, {}])
+	assert_eq([pack.vip.levels[2].points, pack.vip.levels[2].modifiers[0].percent], [9, 5.0])
+	assert_eq(
+		[0, 4, 5, 8, 9, 99].map(func(points: int) -> int: return pack.vip.level_at(points)),
+		[0, 0, 1, 1, 2, 2]
+	)
+	assert_eq(pack.vip.points_for_purchase("gems", 4), 12)
+	assert_eq(pack.vip.points_for_purchase("food", 4), 0)
+
+
+func test_has_no_vip_levels_unless_it_says_so() -> void:
+	var ladder := Pack.new(PackInMemory.new(GOOD)).vip
+
+	assert_eq([ladder.levels.size(), ladder.last_level(), ladder.level_at(9)], [0, 0, 0])
 
 
 func test_skips_what_it_does_not_know() -> void:
@@ -359,7 +379,6 @@ func test_knows_what_an_item_does() -> void:
 ## The rest of what the engine knows, and something from a newer one.
 func test_has_items_it_can_not_use() -> void:
 	var effects := {
-		"points": {"type": "vipPoints", "amount": 5},
 		"chest": {"type": "drop", "drop": "common"},
 		"wand": {"type": "magic", "seconds": "forever", "amounts": 3, "queue": null},
 		"throne": {"type": "leader", "modifiers": {"atk": 5}},
@@ -403,6 +422,16 @@ func test_knows_what_an_item_unlocks() -> void:
 	assert_true(items["face"].is_supported())
 	assert_eq([items["face"].avatar, items["face"].frame], ["a", ""])
 	assert_eq([items["edge"].avatar, items["edge"].frame], ["", "f"])
+
+
+func test_knows_the_vip_points_of_an_item() -> void:
+	var items := _items_with(
+		{"medal": {"type": "vipPoints", "amount": 5}, "chest": {"type": "drop", "amount": 5}}
+	)
+
+	assert_true(items["medal"].is_supported())
+	assert_eq([items["medal"].effect, items["medal"].vip_points], [FourXItem.VIP_POINTS, 5])
+	assert_eq(items["chest"].vip_points, 0)
 
 
 func test_has_no_items_unless_it_says_so() -> void:

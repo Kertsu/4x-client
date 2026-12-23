@@ -270,6 +270,20 @@ func test_sends_a_read_that_an_order_waits_for_before_one_in_the_background() ->
 	assert_eq(_sent_paths(), ["/on its way", "/action", "/awaited", "/background"])
 
 
+## It only holds an order up once, whatever becomes of it.
+func test_a_read_can_go_before_an_action_that_waits() -> void:
+	var first := Request.read("/first")
+	first.goes_first = true
+	_start(Request.read("/a"))
+	_start(Request.action("/b"))
+	_start(first)
+	connection.answer(200)
+	assert_eq(_sent_paths(), ["/a", "/first"])
+	connection.answer(500)
+	clock.advance(1)
+	assert_eq(_sent_paths(), ["/a", "/first", "/b"])
+
+
 func test_sends_the_same_request_again_until_it_is_answered() -> void:
 	_start(Request.action("/a"))
 	connection.answer_nothing()

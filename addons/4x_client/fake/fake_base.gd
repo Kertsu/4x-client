@@ -49,6 +49,7 @@ var researches: Array[FourXResearch] = []
 var perks: Array[FourXPerk] = []
 ## Oldest first.
 var marches: Array[FakeMarch] = []
+var vip_points := 0
 ## Null before the first daily reward.
 var streak: FakeStreak
 var quests: FakeQuests
@@ -350,8 +351,20 @@ func _grants() -> Array[Dictionary]:
 	for perk: FourXPerk in perks:
 		if perk.item_id in _pack.items:
 			sources.append(_pack.items[perk.item_id].grants)
+	sources.append_array(vip_grants())
 
 	return sources
+
+
+## What the VIP level lets it do more of. Empty without VIP.
+func vip_grants() -> Array[Dictionary]:
+	if _pack.vip.levels.is_empty():
+		return []
+	return [_pack.vip.levels[vip_level()].grants]
+
+
+func vip_level() -> int:
+	return _pack.vip.level_at(vip_points)
 
 
 ## What everything that the base has adds to its units in a fight.
@@ -362,6 +375,8 @@ func _modifiers() -> Array[CombatModifier]:
 	for level: ResearchLevel in _finished_research():
 		modifiers.append_array(level.modifiers)
 	modifiers.append_array(_pack.modifiers_of_role(role))
+	if not _pack.vip.levels.is_empty():
+		modifiers.append_array(_pack.vip.levels[vip_level()].modifiers)
 	for perk: FourXPerk in perks:
 		modifiers.append_array(_pack.modifiers_of_item(perk.item_id))
 
@@ -417,6 +432,7 @@ func _copy() -> FakeBase:
 	for march: FakeMarch in marches:
 		copy.marches.append(march.copy())
 	copy._spawns = _spawns
+	copy.vip_points = vip_points
 	copy.streak = streak
 	copy.quests = quests.copy()
 	copy.event_points = event_points.duplicate()

@@ -11,11 +11,13 @@ const OfferList := preload("offer_list.gd")
 const Pack := preload("../pack/pack.gd")
 const ShopWindow := preload("shop_window.gd")
 const StoreRules := preload("store_rules.gd")
+const VipStanding := preload("../vip/vip_standing.gd")
 
 const PATH := "store"
 
 var _kept: KeptAnswer
 var _window: ShopWindow
+var _vip: VipStanding
 ## By offer.
 var _under_way: Dictionary[String, Purchase] = {}
 
@@ -26,9 +28,10 @@ class Purchase:
 	signal ended(result: FourXResult)
 
 
-func _init(keeper: PartKeeper, pack: Pack) -> void:
+func _init(keeper: PartKeeper, pack: Pack, vip: VipStanding) -> void:
 	super(keeper)
-	# Any order can give VIP points, and only the server knows the player's VIP level.
+	_vip = vip
+	# A level can open an offer, and as long as the VIP level isn't known, only the server says so.
 	keeper.follows_base = true
 	_window = ShopWindow.new(pack)
 	_kept = keeper.keep(PATH, OfferList.of)
@@ -41,7 +44,7 @@ func offers() -> Array[FourXOffer]:
 	var found: Array[FourXOffer] = []
 	var list: OfferList = _kept.ask()
 	if list:
-		found.assign(_window.offers_at(list, _keeper.find_base(), _keeper.now_ms()).values())
+		found.assign(_offers_in(list).values())
 	return found
 
 
@@ -55,7 +58,7 @@ func missing_for(offer_id: String) -> Array[FourXMissing]:
 	var list: OfferList = _kept.ask()
 	if not list:
 		return [FourXMissing.new(FourXResult.NO_ANSWER)]
-	var offer: FourXOffer = _window.offers_at(list, base, _keeper.now_ms()).get(offer_id)
+	var offer: FourXOffer = _offers_in(list).get(offer_id)
 	if not offer:
 		return [FourXMissing.new("UNKNOWN_OFFER", offer_id)]
 
@@ -101,3 +104,8 @@ func buy(offer_id: String) -> FourXResult:
 		result = FourXResult.refusal(answer.code(), answer.message())
 	purchase.ended.emit(result)
 	return result
+
+
+## By id, as they are now.
+func _offers_in(list: OfferList) -> Dictionary[String, FourXOffer]:
+	return _window.offers_at(list, _keeper.find_base(), _keeper.now_ms(), _vip.level())

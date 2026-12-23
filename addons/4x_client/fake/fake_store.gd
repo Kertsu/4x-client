@@ -5,6 +5,7 @@ const BaseState := preload("../base/base_state.gd")
 const Fact := preload("fact.gd")
 const FakeBase := preload("fake_base.gd")
 const FakeQuests := preload("fake_quests.gd")
+const FakeVip := preload("fake_vip.gd")
 const GamePeriod := preload("../time/game_period.gd")
 const IsoTime := preload("../shared/iso_time.gd")
 const OfferDefinition := preload("../pack/offer_definition.gd")
@@ -58,7 +59,7 @@ func problem(base: FakeBase, offer_id: String, now_ms: int) -> String:
 	var state := base.to_state()
 	if now_ms < offer.begins_ms or now_ms >= offer.ends_ms:
 		return "OFFER_UNAVAILABLE"
-	if _is_locked(state, offer, now_ms):
+	if _is_locked(base, state, offer, now_ms):
 		return "OFFER_LOCKED"
 	if offer.limit != OfferDefinition.NO_LIMIT:
 		if _purchases_at(base, offer, now_ms).count >= offer.limit:
@@ -81,6 +82,8 @@ func sell(base: FakeBase, offer_id: String, now_ms: int) -> void:
 	var details := {"offerId": offer_id, "currency": offer.currency, "price": offer.price}
 	base.note(Fact.new("purchase.made", now_ms, details))
 	base.reports.file_purchase(offer_id, now_ms, details.merged({"reward": credited}))
+	var points := _pack.vip.points_for_purchase(offer.currency, offer.price)
+	FakeVip.award(_pack, base, points, now_ms)
 
 
 func set_purchases(base: FakeBase, offer_id: String, count: int, now_ms: int) -> void:
@@ -106,7 +109,7 @@ func _offer_to_view(
 		"limitResetsAt": _moment_to_view(purchases.ends_ms),
 		"purchased": purchases.count,
 		"requires": null,
-		"locked": _is_locked(state, offer, now_ms),
+		"locked": _is_locked(base, state, offer, now_ms),
 		"availableFrom": _moment_to_view(offer.begins_ms),
 		"availableUntil": _moment_to_view(offer.ends_ms),
 	}
@@ -133,9 +136,11 @@ func _moment_to_view(moment_ms: int) -> Variant:
 	return IsoTime.from_unix_ms(moment_ms)
 
 
-## Nobody has a VIP level here.
-func _is_locked(state: BaseState, offer: OfferDefinition, now_ms: int) -> bool:
-	return offer.vip_level > 0 or not OrderRules.unmet(state, offer.requires, now_ms).is_empty()
+func _is_locked(base: FakeBase, state: BaseState, offer: OfferDefinition, now_ms: int) -> bool:
+	return (
+		offer.vip_level > base.vip_level()
+		or not OrderRules.unmet(state, offer.requires, now_ms).is_empty()
+	)
 
 
 ## What counts at `now_ms`. When another server's clock is ahead, that can be of the next day, and

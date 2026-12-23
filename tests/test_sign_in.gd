@@ -427,8 +427,10 @@ func _body_of(request: FourXConnection.Request) -> Dictionary:
 	return request.body
 
 
+## Without the VIP level, which is read as soon as the player is in.
 func _sent() -> Array[String]:
 	var found: Array[String] = []
 	for request: FourXConnection.Request in line.sent:
-		found.append("%s %s" % [request.method, request.path])
+		if not request.path.ends_with("/vip"):
+			found.append("%s %s" % [request.method, request.path])
 	return found

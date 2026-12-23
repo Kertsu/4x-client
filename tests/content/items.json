@@ -12,5 +12,6 @@
     { "id": "plain-picture", "effect": { "type": "unlock", "avatar": "plain" } },
     { "id": "laurel-frame", "effect": { "type": "unlock", "frame": "laurel" } },
     { "id": "name-tag", "effect": { "type": "vipPoints", "amount": 1 } },
-    { "id": "medal", "effect": { "type": "vipPoints", "amount": 5 } }
+    { "id": "medal", "effect": { "type": "vipPoints", "amount": 5 } },
+    { "id": "lucky-box", "effect": { "type": "drop", "drop": "box" } }
 ]

@@ -32,6 +32,7 @@ func test_a_role_lets_more_run_at_once() -> void:
 
 func test_a_role_whose_answer_got_lost_is_chosen_once() -> void:
 	await client.sign_in()
+	await until_answered()
 	line.lost_answers = 1
 	start(client.choose_role.bind("mason"))
 	await pass_time(1)

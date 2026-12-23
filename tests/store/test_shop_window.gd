@@ -61,6 +61,16 @@ func test_changes_when_a_job_ends() -> void:
 	assert_eq(_find(list, base, 60_000).locked_by.size(), 0)
 
 
+func test_changes_with_the_vip_level() -> void:
+	var list := _list({"requires": {"vipLevel": 2}, "locked": true})
+	var base := BaseViews.state({})
+	var seen: Array = []
+	for vip_level: int in [0, 1, 2]:
+		seen.append(window.offers_at(list, base, NOW_MS, vip_level)["deal"].locked_by.size())
+
+	assert_eq(seen, [1, 1, 0])
+
+
 func _find(list: OfferList, base: BaseState, later_ms: int) -> FourXOffer:
 	return window.offers_at(list, base, NOW_MS + later_ms)["deal"]
 

@@ -159,7 +159,9 @@ func claim(path: String, body: Variant = null) -> FourXClaim:
 		return claimed
 
 	var problems: Array[String] = []
-	claimed.reward = FourXReward.of(JsonRecord.of(answer.body, "", problems))
+	var given := JsonRecord.of(answer.body, "", problems)
+	claimed.reward = FourXReward.of(given)
+	claimed.vip_points = given.whole_number("vipPoints", 0)
 	claimed.ok = problems.is_empty()
 	if not claimed.ok:
 		claimed.reason = FourXResult.ANSWER_UNREADABLE

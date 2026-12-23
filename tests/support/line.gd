@@ -12,6 +12,12 @@ var is_cut := false
 var lost_answers := 0
 ## How long answers are on their way back. The server gave them before that.
 var seconds_back := 0.0
+## Whatever ends like this, the server fails to answer, and only that. Empty for nothing.
+var failing_path := ""
+## The same, but nothing comes back at all.
+var silent_path := ""
+## The same, but the answer is that the server is busy.
+var busy_path := ""
 ## Whether the server may tell the client that something has changed.
 var has_doorbell := false
 
@@ -39,6 +45,12 @@ func send(request: Request) -> Answer:
 	sent.append(request)
 	if is_cut:
 		return Answer.none()
+	if silent_path and request.path.ends_with(silent_path):
+		return Answer.none()
+	if busy_path and request.path.ends_with(busy_path):
+		return Answer.of(Answer.BUSY, "{}", "2")
+	if failing_path and request.path.ends_with(failing_path):
+		return Answer.of(Answer.FIRST_SERVER_ERROR, "")
 
 	_unanswered += 1
 	var answer: Answer = await _server.send(request)

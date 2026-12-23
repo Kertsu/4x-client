@@ -23,7 +23,7 @@ extends Node
 ##
 ## What isn't about the base itself has a [FourXPart] of its own, such as
 ## [member daily_reward], [member quests], [member map], [member store], [member marches],
-## [member events], [member reports], [member profile] and [member alliance].
+## [member events], [member reports], [member profile], [member alliance] and [member vip].
 
 ## There is news about the base: from an order, a job that ended, a march that moved, or a read. Ask
 ## again for what the screen shows.
@@ -75,6 +75,7 @@ const SignIn := preload("session/sign_in.gd")
 const SystemClock := preload("time/system_clock.gd")
 const TrainingRules := preload("training/training_rules.gd")
 const UpgradeRules := preload("building/upgrade_rules.gd")
+const VipStanding := preload("vip/vip_standing.gd")
 const Wardrobe := preload("profile/wardrobe.gd")
 
 const MS_PER_SECOND := 1000.0
@@ -97,6 +98,8 @@ var reports: FourXReports
 var profile: FourXProfile
 ## The alliance the player is in, with its members.
 var alliance: FourXAlliances
+## The VIP ladder: the player's points and level, and what the next one takes.
+var vip: FourXVip
 
 var _connection: FourXConnection
 var _pack: Pack
@@ -105,6 +108,8 @@ var _clock: Clock
 var _courier: Courier
 ## What the player has unlocked, for the profile and for the items that unlock something.
 var _wardrobe: Wardrobe
+## The player's VIP level, for the parts whose rules ask for it.
+var _vip_standing: VipStanding
 
 ## Null until signed in.
 var _keeper: BaseKeeper
@@ -137,16 +142,24 @@ func _init(
 	_courier.access_lost.connect(_end_session)
 	_connection.doorbell_rang.connect(_bring_up_to_date)
 
-	daily_reward = FourXDailyReward.new(_new_part_keeper(), _pack)
+	var vip_keeper := _new_part_keeper()
+	_vip_standing = VipStanding.new(vip_keeper, _pack)
+	vip = FourXVip.new(vip_keeper, _pack, _vip_standing)
+	var daily_reward_keeper := _new_part_keeper()
+	daily_reward = FourXDailyReward.new(daily_reward_keeper, _pack)
 	quests = FourXQuests.new(_new_part_keeper())
 	var map_keeper := _new_part_keeper()
 	map = FourXMap.new(map_keeper, _pack, _clock)
 	var profile_keeper := _new_part_keeper()
 	_wardrobe = Wardrobe.new(profile_keeper, _pack)
-	profile = FourXProfile.new(profile_keeper, _pack, _wardrobe)
+	profile = FourXProfile.new(profile_keeper, _pack, _wardrobe, _vip_standing)
 	# The map shows the player's own name and picture too.
 	profile_keeper.ordered.connect(map_keeper.outdate)
-	store = FourXStore.new(_new_part_keeper(), _pack)
+	var store_keeper := _new_part_keeper()
+	store = FourXStore.new(store_keeper, _pack, _vip_standing)
+	# These orders can give VIP points, and an item does in `use_item`. No other one does.
+	daily_reward_keeper.ordered.connect(_vip_standing.read_again)
+	store_keeper.ordered.connect(_vip_standing.read_again)
 	marches = FourXMarches.new(_new_part_keeper(), _pack)
 	events = FourXEvents.new(_new_part_keeper())
 	reports = FourXReports.new(_new_part_keeper(), QuestResets.next_ms.bind(_pack))
@@ -466,10 +479,11 @@ func research(research_id: String) -> FourXResult:
 
 
 ## Uses [param count] of an item: opens crates of resources, ends [param job] sooner with
-## speed-ups, lets a perk work for its time, or unlocks a picture or a frame of [member profile] for
-## good. All of them are spent, also when a store has no room for what they give or fewer would have
-## ended the job. A job that ends by it is told like any other, before this gives its result. A perk
-## ends the one of its group, see [method perk_replaced_by].
+## speed-ups, lets a perk work for its time, unlocks a picture or a frame of [member profile] for
+## good, or gives points for [member vip], which has them a moment later. All of them are spent,
+## also when a store has no room for what they give or fewer would have ended the job. A job that
+## ends by it is told like any other, before this gives its result. A perk ends the one of its
+## group, see [method perk_replaced_by].
 ##
 ## Refusals, besides those of every order (see [method upgrade]). After
 ## [constant FourXResult.NO_ANSWER] or [code]SERVER_BUSY[/code] the items may be gone. Nothing is
@@ -498,6 +512,9 @@ func use_item(item_id: String, count: int = 1, job: FourXJob = null) -> FourXRes
 	# A game that hears of the change can have signed the player out by now.
 	if item and item.effect == FourXItem.UNLOCK and _base().id == base_id:
 		_wardrobe.note_use(item, result)
+	# Only the server knows what an item does that isn't in the game's pack.
+	if not item or item.effect == FourXItem.VIP_POINTS:
+		_vip_standing.read_again()
 	return result
 
 
@@ -543,6 +560,7 @@ func _enter_base() -> FourXResult:
 	keeper.perk_ended.connect(perk_ended.emit)
 	for part_keeper: PartKeeper in _part_keepers:
 		part_keeper.start(keeper)
+	_vip_standing.read_first()
 	keeper.changed.emit()
 	return result
 

@@ -20,7 +20,8 @@ const FOLDERS := {
 	"daily_reward": ["shared", "time", "pack", "part"],
 	"quest": ["shared", "time", "pack", "part", "order"],
 	"map": ["shared", "time", "pack", "connection", "base", "part"],
-	"store": ["shared", "time", "pack", "base", "part", "order"],
+	"vip": ["shared", "pack", "part"],
+	"store": ["shared", "time", "pack", "base", "part", "order", "vip"],
 	"march": ["shared", "base", "order", "pack", "part"],
 	"event": ["shared", "pack", "base", "part", "order"],
 	"report": ["shared", "base", "part"],
@@ -31,7 +32,7 @@ const FOLDERS := {
 	"item": ["shared", "base", "order", "pack"],
 	"role": ["base", "order", "pack"],
 	"rename": ["base", "order", "pack"],
-	"profile": ["shared", "time", "pack", "connection", "base", "part", "order", "rename"],
+	"profile": ["shared", "time", "pack", "connection", "base", "part", "order", "rename", "vip"],
 	"alliance": ["shared", "pack", "connection", "part", "order", "rename"],
 	"session": ["shared", "connection"],
 	"fake":
@@ -75,6 +76,7 @@ const FOLDERS := {
 		"rename",
 		"profile",
 		"alliance",
+		"vip",
 		"session",
 	],
 }

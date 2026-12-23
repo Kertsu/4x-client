@@ -1,0 +1,85 @@
+extends RefCounted
+## Where the player stands on the VIP ladder, for the part and for others whose rules ask for it.
+##
+## It is read once after signing in, and after every order that can give points, whether or not
+## somebody asks: a level that was reached is told at once, and that takes knowing the one before
+## it. A game whose pack has no VIP reads nothing.
+
+## The level went up since the last answer. It comes after the news that there is a newer one.
+signal level_reached(level: int)
+
+const KeptAnswer := preload("../part/kept_answer.gd")
+const Pack := preload("../pack/pack.gd")
+const PartKeeper := preload("../part/part_keeper.gd")
+const VipStatus := preload("vip_status.gd")
+
+const PATH := "vip"
+
+const UNKNOWN_LEVEL := -1
+
+var _pack: Pack
+## Null for a game without VIP.
+var _kept: KeptAnswer
+## As the last answer had it.
+var _last_level := UNKNOWN_LEVEL
+
+
+func _init(keeper: PartKeeper, pack: Pack) -> void:
+	_pack = pack
+	if pack.vip.levels.is_empty():
+		return
+
+	_kept = keeper.keep(PATH, VipStatus.of)
+	_kept.changed.connect(_compare_levels)
+	keeper.stopped.connect(_forget)
+
+
+## Null until the server has said it, and for a game without VIP.
+func find_status() -> VipStatus:
+	return _kept.ask() if _kept else null
+
+
+## 0 as long as nobody knows it.
+func level() -> int:
+	var status := find_status()
+	return status.level if status else 0
+
+
+## What VIP lets the base do more of. Until the server has said it, that is what every level could
+## give.
+func grants() -> Array[Dictionary]:
+	var status := find_status()
+	if status:
+		return [status.grants]
+	return _pack.vip.grants()
+
+
+## Reads it for a player who has just come in, before any order of theirs can change it.
+func read_first() -> void:
+	if _kept:
+		_kept.reader.goes_first = true
+		_kept.read_again()
+
+
+## Reads it although nobody asks. It leaves a moment later, so an order that gave points has given
+## its result by then, also on a server inside the game.
+func read_again() -> void:
+	if _kept:
+		_kept.outdate()
+		_kept.ask()
+
+
+func _compare_levels() -> void:
+	var status: VipStatus = _kept.find_state()
+	# A game that hears of the answer can have signed the player out by now.
+	if not status:
+		return
+
+	var level_before := _last_level
+	_last_level = status.level
+	if level_before != UNKNOWN_LEVEL and status.level > level_before:
+		level_reached.emit(status.level)
+
+
+func _forget() -> void:
+	_last_level = UNKNOWN_LEVEL

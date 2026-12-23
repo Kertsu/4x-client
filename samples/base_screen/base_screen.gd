@@ -14,6 +14,7 @@ const RoleRow := preload("role_row.gd")
 const ServerPanel := preload("server_panel.gd")
 const StoreList := preload("store_list.gd")
 const UnitRow := preload("unit_row.gd")
+const VipRow := preload("vip_row.gd")
 const Wording := preload("wording.gd")
 
 const PACK_FOLDER := "res://samples/base_screen/pack"
@@ -26,6 +27,7 @@ const NEWS_LINES := 5
 var _client: FourXClient
 var _resource_labels: Dictionary[String, Label] = {}
 var _rows: Array[OrderRow] = []
+var _vip_row: VipRow
 var _daily_reward_row: DailyRewardRow
 var _quest_list: QuestList
 var _store_list: StoreList
@@ -37,6 +39,7 @@ var _news: PackedStringArray = []
 @onready var _news_label: Label = %News
 @onready var _base: Control = %Base
 @onready var _resources: Container = %Resources
+@onready var _vip: Container = %Vip
 @onready var _daily_reward: Container = %DailyReward
 @onready var _quests: Container = %Quests
 @onready var _role: Container = %Role
@@ -75,6 +78,8 @@ func _play_on(connection: FourXConnection) -> void:
 	_client.training_finished.connect(_on_training_finished)
 	_client.research_finished.connect(_on_research_finished)
 	_client.perk_ended.connect(_on_perk_ended)
+	_client.vip.changed.connect(_redraw)
+	_client.vip.level_reached.connect(_on_level_reached)
 	_client.daily_reward.changed.connect(_redraw)
 	_client.quests.changed.connect(_redraw)
 	_client.store.changed.connect(_redraw)
@@ -143,6 +148,10 @@ func _on_perk_ended(perk: FourXPerk) -> void:
 	_tell("The %s doesn't work any more." % perk.item_id)
 
 
+func _on_level_reached(level: int) -> void:
+	_tell("You reached VIP level %d." % level)
+
+
 ## One row for each resource, role, item, unit and research in the game's pack, and for each
 ## building the base may have.
 func _add_rows() -> void:
@@ -151,6 +160,8 @@ func _add_rows() -> void:
 		_resources.add_child(label)
 		_resource_labels[resource_id] = label
 
+	_vip_row = VipRow.new(_client)
+	_vip.add_child(_vip_row)
 	_daily_reward_row = DailyRewardRow.new(_client)
 	_daily_reward_row.told.connect(_tell)
 	_daily_reward.add_child(_daily_reward_row)
@@ -189,11 +200,13 @@ func _clear_rows() -> void:
 	for row: OrderRow in _rows:
 		row.queue_free()
 	if _daily_reward_row:
+		_vip_row.queue_free()
 		_daily_reward_row.queue_free()
 		_quest_list.queue_free()
 		_store_list.queue_free()
 	_resource_labels.clear()
 	_rows.clear()
+	_vip_row = null
 	_daily_reward_row = null
 	_quest_list = null
 	_store_list = null
@@ -210,6 +223,7 @@ func _redraw() -> void:
 	for resource_id: String in _resource_labels:
 		_resource_labels[resource_id].text = Wording.resource(_client, resource_id)
 	if _daily_reward_row:
+		_vip_row.redraw()
 		_daily_reward_row.redraw()
 		_quest_list.redraw()
 		_store_list.redraw()
