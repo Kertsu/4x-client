@@ -60,6 +60,8 @@ These choices carry the rest, and each is easy to undo by accident:
 - **A new name or picture makes the alliance old,** and founding or leaving one makes the map old. Each shows something that the other order changes.
 - **Who asks to join is read only for a screen that shows it.** Its list has ids alone, so `alliance/join_requests.gd` also reads the profile of each, one at a time, and keeps it for as long as they are on the list. What the map or the members say of a base isn't used: most of those who ask stand where nobody has looked.
 - **The alliance looks for who came and went.** Being let in or put out is no order of the player's, so it compares every answer with the one before, and makes the map old when they differ.
+- **A mark counts before the server has it.** `report/read_marks.gd` lays the marks that are on their way over the inbox, and leaves the inbox itself as the server said it. So a read that left before a mark can't take it back, and after a refusal nothing has to be undone. When the server took a mark and the inbox in hand still has the report as new, the mark stays until a newer one is in: the connection can fail in between.
+- **Marking all sends the ids.** With the engine's `all`, the server would also mark what it files at that moment, and the player would never learn of it.
 - **Amounts arrive rounded down.** So a store counts as full, or empty, up to one unit late rather than early, when the server surely agrees.
 
 ## What can be replaced

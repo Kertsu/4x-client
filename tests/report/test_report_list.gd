@@ -109,6 +109,16 @@ func test_says_who_else_was_in_it() -> void:
 	assert_eq([players[1].name, players[1].alliance_tag], ["Bo", ""])
 
 
+func test_says_which_ones_are_read() -> void:
+	var read := _entry("signIn.claimed", {}).merged({"id": "read", "read": true}, true)
+	var list := _read([_entry("march.fought", _fight()), read])
+	assert_eq(list.reports.map(func(each: FourXReport) -> bool: return each.is_read), [false, true])
+	assert_true(list.reports[1].seen_by(OWN_ID).is_read)
+	assert_eq(
+		[list.ids(), list.read_ids(), list.unread_ids()], [["one", "read"], ["read"], ["one"]]
+	)
+
+
 ## The ids are texts, and only the server knows how it sorts them.
 func test_keeps_the_order_of_the_server() -> void:
 	var entries: Array[Dictionary] = []

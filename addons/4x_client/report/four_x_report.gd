@@ -1,7 +1,8 @@
 class_name FourXReport
 extends RefCounted
-## Something that happened to the base, as the server wrote it down. It never changes, and it is
-## yours: nothing you do to it reaches what the client knows.
+## Something that happened to the base, as the server wrote it down. Only [member is_read]
+## changes, and what you hold shows how it was when you asked. It is yours: nothing you do to it
+## reaches what the client knows.
 ##
 ## How it reads to a player is the game's own to write, by its [member kind]. A march against a
 ## hostile army has a [FourXMarchReport].
@@ -33,6 +34,8 @@ var kind: String
 ## When it happened, by the server's clock in Unix milliseconds. That can be long before the client
 ## read it.
 var happened_ms: int
+## Whether the player has read it, when you asked. See [method FourXReports.mark_read].
+var is_read: bool
 ## The other players in it, as they were at that moment. Empty when there was nobody else.
 var players: Array[FourXReportPlayer] = []
 ## What the base really got. A full store takes less than was promised, and then this has less too,
@@ -54,6 +57,7 @@ func _copy_into(seen: FourXReport, own_id: String) -> FourXReport:
 	seen.id = id
 	seen.kind = kind
 	seen.happened_ms = happened_ms
+	seen.is_read = is_read
 	for player: FourXReportPlayer in players:
 		if player.base_id != own_id:
 			seen.players.append(player.copy())

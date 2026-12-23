@@ -7,6 +7,7 @@ extends Control
 const AccountRow := preload("account_row.gd")
 const BuildingRow := preload("building_row.gd")
 const DailyRewardRow := preload("daily_reward_row.gd")
+const Inbox := preload("inbox.gd")
 const ItemRow := preload("item_row.gd")
 const OrderRow := preload("order_row.gd")
 const QuestList := preload("quest_list.gd")
@@ -32,6 +33,7 @@ var _vip_row: VipRow
 var _daily_reward_row: DailyRewardRow
 var _quest_list: QuestList
 var _store_list: StoreList
+var _inbox: Inbox
 var _account_row: AccountRow
 var _news: PackedStringArray = []
 ## Whether the player has to leave their old base behind to go on.
@@ -54,7 +56,7 @@ var _is_account_gone := false
 @onready var _buildings: Container = %Buildings
 @onready var _units: Container = %Units
 @onready var _research: Container = %Research
-@onready var _reports: Label = %Reports
+@onready var _reports: Container = %Reports
 @onready var _account: Container = %Account
 
 
@@ -90,6 +92,7 @@ func _play_on(connection: FourXConnection) -> void:
 	_client.store.changed.connect(_redraw)
 	_client.events.changed.connect(_redraw)
 	_client.reports.changed.connect(_redraw)
+	_client.reports.arrived.connect(_on_report_arrived)
 	_client.account.changed.connect(_redraw)
 	_client.connection_lost.connect(_tell.bind("The connection is gone."))
 	_client.connection_restored.connect(_tell.bind("The connection is back."))
@@ -174,6 +177,10 @@ func _on_level_reached(level: int) -> void:
 	_tell("You reached VIP level %d." % level)
 
 
+func _on_report_arrived(report: FourXReport) -> void:
+	_tell("New report: %s" % Wording.report(report))
+
+
 ## One row for each resource, role, item, unit and research in the game's pack, and for each
 ## building the base may have.
 func _add_rows() -> void:
@@ -195,6 +202,9 @@ func _add_rows() -> void:
 	_store_list.told.connect(_tell)
 	_store.add_child(_store_list)
 
+	_inbox = Inbox.new(_client)
+	_inbox.told.connect(_tell)
+	_reports.add_child(_inbox)
 	_account_row = AccountRow.new(_client)
 	_account_row.told.connect(_tell)
 	_account_row.deleted.connect(_on_account_deleted)
@@ -232,6 +242,7 @@ func _clear_rows() -> void:
 		_daily_reward_row.queue_free()
 		_quest_list.queue_free()
 		_store_list.queue_free()
+		_inbox.queue_free()
 		_account_row.queue_free()
 	_resource_labels.clear()
 	_rows.clear()
@@ -239,6 +250,7 @@ func _clear_rows() -> void:
 	_daily_reward_row = null
 	_quest_list = null
 	_store_list = null
+	_inbox = null
 	_account_row = null
 
 
@@ -249,7 +261,6 @@ func _redraw() -> void:
 	_status.text = "Online" if _client.is_online() else "No connection. Trying again…"
 	_jobs.text = Wording.all_running(_client)
 	_events.text = Wording.all_events(_client)
-	_reports.text = Wording.all_reports(_client)
 	for resource_id: String in _resource_labels:
 		_resource_labels[resource_id].text = Wording.resource(_client, resource_id)
 	if _daily_reward_row:
@@ -257,6 +268,7 @@ func _redraw() -> void:
 		_daily_reward_row.redraw()
 		_quest_list.redraw()
 		_store_list.redraw()
+		_inbox.redraw()
 		_account_row.redraw()
 	for row: OrderRow in _rows:
 		row.redraw()

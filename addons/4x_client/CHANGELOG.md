@@ -23,6 +23,7 @@ The first version. Played through against 4x-engine at commit `3e162cd`.
 - Ask for the player's alliance and its members with `client.alliance`, who on the map is an ally, and what founding one still needs. Found one and leave it.
 - Join an alliance: look one up by its id, ask to join, see whether the request still waits, and take it back. See who asks to join the player's, by name and picture, and let them in or turn them away.
 - Ask for the reports of what happened to the base, also while the player was away, with `client.reports`: how a march went and what it really brought, purchases, daily rewards and what the server paid by itself.
+- Ask how many of these reports are new, hear once of each that arrives, and mark one or all of them as read.
 - Ask for the player's account with `client.account`: its id for the support, and how long it is until it is deleted. Delete it, and take that back until the day has come. After that, signing in gives `ACCOUNT_DELETED` until the game starts over.
 - Listen for finished jobs, perks that ended, a changed base, and the connection going away and coming back.
 - Ask for the player's VIP level, their points and what the next level needs with `client.vip`, and hear once when a level was reached. Purchases, the daily reward and items give points, and offers and queues that come with a level are there at once.

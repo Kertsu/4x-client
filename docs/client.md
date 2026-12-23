@@ -431,13 +431,31 @@ for report in Client.reports.all():          # the newest first, 50 at most
 Client.reports.find(report_id)               # null when it isn't there any more
 ```
 
+Each report is new until the game says that the player has read it:
+
+```gdscript
+Client.reports.arrived.connect(func(report: FourXReport) -> void: show_hint(report.kind))
+
+show_red_dot(Client.reports.unread_count())
+show_as_new(not report.is_read)
+
+await Client.reports.mark_read(report.id)
+await Client.reports.mark_all_read()
+```
+
 - **What is reported.** Every march that is home, every purchase and daily reward, every VIP level that was reached and every reward claimed for one, and what the server paid by itself for quests and events. A quest that the player claimed has no report. What came of an order is there a moment after it, for a screen that keeps asking.
 - **When.** `happened_ms` is the moment it happened, also when nobody looked for days. A march is reported when it is home, and not when it fights. Its report has the id of the march, so `find(march.id)` gives it a moment after `returned`.
 - **`reward` is what the base really got,** for a march against a hostile army, a purchase, a quest, an event and the reward of a VIP level alike. What a full store has turned away isn't in it, so a resource can have 0. The report of a daily reward doesn't say what it gave.
 - **`players` has everybody else who was in it,** with their name and picture of that moment. A march against a hostile army has nobody.
 - **A kind the game doesn't know.** The server has more kinds than this version, such as an attack by another player. They are in `all()` like any other, so have words for that case. `payload` has everything the server wrote about it, by the engine's names.
 - **Keep asking while the inbox is on the screen.** The client reads it again after everything that it knows files a report, and once a minute for what others do. Without a question it reads nothing, and `changed` doesn't come.
-- **What you get is yours.** Changing it changes nothing in the client.
+- **A red dot on the main screen** asks `unread_count()` there, a few times a second. That is a question like any other: it sends one read a minute and one after each order, and `arrived` comes from these reads. A game that never asks for reports sends nothing for them, and hears of none.
+- **`arrived` tells every new report once,** the oldest first, also after a sleep. What is there at the first look after signing in isn't told, but it counts in `unread_count()`. The player's own orders file reports too, so a game may want to show a hint only for some kinds.
+- **`unread_count()` is 50 at most,** because the inbox has only the newest 50.
+- **Marking shows at once,** before the server has answered, and holds until it has. When the server refuses, or half a minute goes by without an answer, `is_read` and `unread_count()` go back to what the server said last, and `changed` comes. That can take up to a minute when it was marked again in the meantime. What is read already isn't sent again. `changed` also comes when a mark is taken back, so mark when the player looks at the inbox, and not in answer to `changed`: a server that keeps refusing would be asked without end.
+- **`mark_all_read()` is about what `all()` has now.** A report that came in just then, and that the player hasn't seen, stays new.
+- **A march that has just come home** can be marked before its report is there: `mark_read(march.id)` right in `returned`, for a game that shows the fight itself. The report still comes with `arrived`, and is read already.
+- **What you get is yours.** Changing it changes nothing in the client. So a report that a game holds keeps its `is_read`. Ask `find()` for the one of now.
 
 ## The profile
 
@@ -609,7 +627,6 @@ Besides:
 - Items other than crates of resources, speed-ups, perks, VIP points and what unlocks a picture or a frame. See [above](#use-items).
 - What research, roles, perks and VIP levels improve in fights and in an alliance. The server counts it, but the client doesn't show it. `grants` has the number for some of it, such as `shield`, and nothing for the rest: a role or perk that only makes units stronger, or lets allies help more, can be chosen or used, and its `grants` are empty.
 - Claim the rewards of a timed event, or show anything of an alliance in one, or a ranking.
-- Say which reports the player has read.
 - What each VIP level gives before the player has it.
 - Sign out on every phone without deleting anything, or tell Apple that an account made with Sign in with Apple is gone. There are only guests so far.
 - Buy with real money.

@@ -27,6 +27,7 @@ static func read(entry: JsonRecord) -> FourXReport:
 	report.id = entry.text("id")
 	report.kind = kind
 	report.happened_ms = entry.moment_ms("at")
+	report.is_read = entry.flag("read")
 	report.payload = payload
 	report.players = _players_in(payload)
 	if kind in REWARDING_KINDS:

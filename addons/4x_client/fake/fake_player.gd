@@ -6,7 +6,9 @@ extends RefCounted
 
 const FakeBase := preload("fake_base.gd")
 const FakeEvents := preload("fake_events.gd")
+const FakeReports := preload("fake_reports.gd")
 const Pack := preload("../pack/pack.gd")
+const Request := preload("../connection/request.gd")
 const Uuid := preload("../shared/uuid.gd")
 
 const NEVER_MS := 9_223_372_036_854_775_807
@@ -28,3 +30,24 @@ var next_refusal := ""
 
 func _init(pack: Pack, events: FakeEvents) -> void:
 	base = FakeBase.prepared(pack, events)
+
+
+## The engine's answer about the inbox, with everything up to now in it. `settled` is the base as it
+## is now. The engine only saves that here when there is a new report.
+func open_inbox(settled: FakeBase) -> Dictionary:
+	if settled.reports.count() > base.reports.count():
+		base = settled
+	return base.reports.to_view()
+
+
+## Marks the reports that `request` names, also one that is filed only now. False when the engine
+## refuses it.
+func mark_reports_read(settled: FakeBase, request: Request) -> bool:
+	var ids: Array = request.body.ids
+	if not FakeReports.can_mark(ids):
+		return false
+
+	open_inbox(settled)
+	base.reports.mark_read(ids)
+	results[request.key] = base.reports.to_view()
+	return true
