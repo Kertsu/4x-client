@@ -21,6 +21,15 @@ func set_army(slot: int, army: Dictionary[String, int]) -> void:
 	_saved[slot] = Formation.new(army.duplicate(), _saved[slot].defends)
 
 
+## Lets one of them guard the base or not, whether the base may use it or not.
+func set_defending(slot: int, defends: bool) -> void:
+	var army: Dictionary[String, int] = {}
+	if slot < _saved.size():
+		army = _saved[slot].army
+	set_army(slot, army)
+	_saved[slot].defends = defends
+
+
 ## Saves one for a base that may use the first `count`. Those after them are lost, like on the
 ## engine.
 func save(slot: int, formation: Formation, count: int) -> void:

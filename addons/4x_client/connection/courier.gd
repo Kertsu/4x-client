@@ -4,7 +4,8 @@ extends RefCounted
 ## One is on its way at a time. The next leaves when the answer before it is in, so every answer is
 ## newer than the one before it, and a late one can't bring old state back. An action goes before a
 ## read that still waits, and a read that an order waits for before one in the background. Only a
-## read that has to know what was there before the next action leaves before that.
+## read that has to know what was there before the next action leaves before that. An action that
+## can't be written yet lets everything else go past it.
 ##
 ## A read that the server fails to answer lets the others go first, so it holds up nothing else. It
 ## is tried less and less, however well the others do.
@@ -132,7 +133,7 @@ func _next_parcel() -> Parcel:
 	var next: Parcel = null
 	for parcel: Parcel in _parcels:
 		if parcel.request.is_action():
-			if first:
+			if first or parcel.request.is_held_up():
 				continue
 			return parcel
 		if parcel.wait_left_ms() == 0 and (not next or parcel.goes_before(next)):
@@ -238,8 +239,10 @@ func _pause() -> void:
 	var wait_ms := _wait_until_ms - _clock.ticks_ms()
 	var seconds := INF
 	for parcel: Parcel in _parcels:
-		var parcel_seconds := maxi(wait_ms, parcel.wait_left_ms()) / MS_PER_SECOND
-		seconds = minf(seconds, minf(parcel_seconds, parcel.patience_left_seconds()))
+		seconds = minf(seconds, parcel.patience_left_seconds())
+		# What lets an order go on is an answer to something else, and not the time.
+		if not parcel.request.is_held_up():
+			seconds = minf(seconds, maxi(wait_ms, parcel.wait_left_ms()) / MS_PER_SECOND)
 
 	await _sleep(maxf(0.0, seconds))
 

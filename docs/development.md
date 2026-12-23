@@ -23,7 +23,7 @@ The tests use [GUT](https://github.com/bitwes/Gut). `scripts/test.sh` gets it th
 
 There are three: the base screen, a map to drag around, and two players who can change their profile, found an alliance, join the other's and lead it. All start on the fake server. The buttons at the top put that in the states a player can run into. In the first two, choose "Real engine" to play on the one from `scripts/run_engine.sh`. That one starts empty every time, so a player from before is refused with `ACCOUNT_DELETED`, and "New player" starts again.
 
-The map has a content pack of its own, so its engine is `scripts/run_engine.sh ../pinned-engine samples/map_screen/pack`. Press "New player" a few times to see others on it: those from before still stand there. Tap an army to send guards against it. "Save guards" keeps how many go as a formation, and "Send formation" sends it with one tap.
+The map has a content pack of its own, so its engine is `scripts/run_engine.sh ../pinned-engine samples/map_screen/pack`. Press "New player" a few times to see others on it: those from before still stand there. Tap an army to send guards against it. "Save guards" keeps how many go as a formation, and "Send formation" sends it with one tap. Tick "Guards the base" to see who would defend it.
 
 The profiles are only on the fake server, because both players are on it at once. Give one of them the name of the other to see it refused. Once one has an alliance, "Tell the other player the alliance's id" fills it in for the other one, who can look it up and ask to join. "Let somebody ask to join" makes a neighbour do that. The buttons of a leader are there for both, so you can see the server refuse them.
 

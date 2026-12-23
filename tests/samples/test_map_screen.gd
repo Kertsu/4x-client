@@ -102,6 +102,27 @@ func test_saves_a_formation_and_sends_it() -> void:
 	await _until(func() -> bool: return _formation_texts()[0].ends_with("at home {  }"))
 
 
+func test_lets_a_formation_guard_the_base() -> void:
+	assert_string_contains(_text_of("%Garrison"), "no formation guards the base")
+	var tick: CheckBox = (
+		screen.get_node("%Formations").find_children("*", "CheckBox", true, false)[0]
+	)
+	tick.button_pressed = true
+	await _until(func() -> bool: return _text_of("%Garrison").contains("is at home"))
+	assert_true(tick.button_pressed)
+
+	_press("Save guards")
+	await _until(func() -> bool: return _text_of("%Garrison") == 'Garrison: { "guard": 5 }')
+	assert_true(tick.button_pressed)
+	tick.button_pressed = false
+	await _until(func() -> bool: return _text_of("%Garrison").contains("no formation"))
+
+	# The row shows what the server has, and not only what was pressed.
+	var server: FourXFakeServer = screen.get("_fake")
+	server.set_defending(0, true)
+	await _until(func() -> bool: return tick.button_pressed)
+
+
 func test_says_who_was_only_wounded() -> void:
 	var report := FourXMarchReport.new()
 	report.spawn_id = "camp"

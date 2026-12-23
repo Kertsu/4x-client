@@ -1,5 +1,6 @@
 extends RefCounted
-## Which formations a base has and what one may be, as the engine's `setFormation` decides it.
+## Which formations a base has, what one may be and who defends the base, as the engine's
+## `setFormation` and `garrison` decide it.
 
 const ArmyRules := preload("../march/army_rules.gd")
 const BaseState := preload("../base/base_state.gd")
@@ -38,3 +39,19 @@ static func at_home(
 		if count > 0 and unit_id in pack.units and pack.units[unit_id].can_fight():
 			ready[unit_id] = count
 	return ready
+
+
+## Who defends the base at `now_ms`. The formations that guard it take their units in turn, each
+## from those at home that the ones before it have left. The engine doesn't ask the pack here, so
+## a unit that it has lost counts too.
+static func garrison(pack: Pack, base: BaseState, now_ms: int) -> Dictionary[String, int]:
+	var defenders: Dictionary[String, int] = {}
+	for formation: Formation in usable(pack, base, now_ms):
+		if not formation.defends:
+			continue
+		for unit_id: String in formation.army:
+			var taken: int = defenders.get(unit_id, 0)
+			var count := mini(formation.army[unit_id], base.units_at(unit_id, now_ms) - taken)
+			if count > 0:
+				defenders[unit_id] = taken + count
+	return defenders

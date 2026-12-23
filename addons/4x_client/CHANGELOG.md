@@ -21,6 +21,7 @@ The first version. Played through against 4x-engine at commit `3e162cd`.
 - Ask for the offers of the store, what they cost and give, how many are left, when they begin, end and start over and what is missing for them, and buy them with `client.store`.
 - Send units against the hostile armies on the map with `client.marches`, see where they are, call them back, and hear how the fight went and when they are home. The map says which armies only a rally can fight.
 - Save line-ups for marches with `client.formations`, one for every march that may be out at once, and ask what of them is at home, to send that with `client.marches`.
+- Let formations guard the base while the player is away, and ask who would defend it right now, with `client.formations`.
 - Ask how many units of each kind lie wounded in the hospital and how many it holds. The report of a march says who of the fallen was only wounded.
 - Ask for the timed events with `client.events`: which ones come, run or are over and still pay, for how long, the player's points, what they have to reach first, and the tiers with their rewards.
 - Claim the rewards of an event, while it runs and for a while after it, and ask how many wait and for how long. What nobody claimed, the server pays by itself, and the base has it soon after, when the game has asked for the events since signing in.
