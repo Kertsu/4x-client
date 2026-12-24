@@ -726,10 +726,160 @@ func test_writes_the_body_of_an_order_when_it_leaves_first() -> void:
 		assert_eq(body, {"answers": 1, "written": 1})
 
 
+func test_every_request_says_which_app_it_is() -> void:
+	courier.app = FourXApp.new(FourXApp.WEB, "1.4")
+	courier.access = NumberedAccess.new()
+	_start(Request.read("/a"))
+	connection.answer(200)
+	connection.answer(200)
+	assert_eq(_sent_paths(), ["/token", "/a"])
+	for request: Request in connection.sent:
+		assert_eq(request.app, courier.app)
+
+
+## Nothing waits, nothing is sent again, and it is told once.
+func test_an_app_that_is_too_old_ends_everything() -> void:
+	courier.update_required.connect(
+		func(_refusal: Answer) -> void: assert_eq(given.size(), 3, "the results come first")
+	)
+	_start(Request.read("/a"))
+	_start(Request.read("/b"))
+	_start(Request.action("/c"))
+	_refuse_app()
+	assert_eq(_codes_given(), ["CLIENT_UPDATE_REQUIRED"] as Array[String], "of three, no other")
+	assert_eq(given.size(), 3)
+
+	clock.advance(1)
+	_start(Request.read("/d"))
+	_start(Request.action("/e"))
+	clock.advance(60)
+	assert_eq(given.size(), 5)
+	assert_eq(_codes_given().size(), 1)
+	assert_eq(_sent_paths(), ["/a"])
+	assert_signal_emit_count(courier, "update_required", 1)
+	assert_signal_not_emitted(courier, "access_lost")
+	assert_true(courier.is_online)
+	assert_eq(given[4].sent_ticks_ms, clock.ticks_ms() - 60_000, "it is an answer of that moment")
+
+
+func test_goes_on_with_what_any_app_may_ask() -> void:
+	var access := NumberedAccess.new()
+	access.token = "token-0"
+	courier.access = access
+	var open := Request.action("/open")
+	open.is_for_any_app = true
+	_start(Request.action("/a"))
+	_start(open)
+	_refuse_app()
+	assert_eq(given.size(), 1)
+	assert_eq(_sent_paths(), ["/a", "/open"])
+	assert_eq(access.token, "token-0")
+	connection.answer(201)
+	assert_eq(given[1].status, 201)
+
+
+## Nobody gets in without a token, so what any app may ask ends as well.
+func test_an_app_that_gets_no_token_ends_everything_too() -> void:
+	courier.access = NumberedAccess.new()
+	var open := Request.action("/open")
+	open.is_for_any_app = true
+	_start(open)
+	_refuse_app()
+	assert_eq(_codes_given().size(), 1)
+	assert_signal_emit_count(courier, "update_required", 1)
+	assert_signal_not_emitted(courier, "access_lost")
+
+	open = Request.action("/open")
+	open.is_for_any_app = true
+	_start(open)
+	clock.advance(60)
+	assert_eq(given.size(), 2)
+	assert_eq(_sent_paths(), ["/token"], "it isn't asked for again")
+
+
+## The server that said it can be one that is replaced. The app is no newer all the same.
+func test_no_other_server_is_asked_after_that() -> void:
+	courier.is_replaced = func(_pack_hash: String) -> bool: return true
+	_start(Request.read("/a"))
+	var open := Request.action("/open")
+	open.is_for_any_app = true
+	_start(open)
+	var answer := Answer.of(426, '{"error": "CLIENT_UPDATE_REQUIRED"}')
+	answer.pack_hash = "old"
+	connection.answer_with(answer)
+	clock.advance(0)
+	assert_eq(given.size(), 1)
+	assert_eq(_sent_paths(), ["/a", "/open"], "and nothing waits for a second")
+	assert_signal_emit_count(courier, "update_required", 1)
+
+
+## The pinned engine never does this. It would still be the same news.
+func test_a_second_refusal_is_no_news() -> void:
+	_start(Request.read("/a"))
+	_refuse_app()
+	var open := Request.action("/open")
+	open.is_for_any_app = true
+	_start(open)
+	_refuse_app()
+	assert_eq(given.size(), 2)
+	assert_signal_emit_count(courier, "update_required", 1)
+
+
+func test_whoever_gets_a_result_can_leave() -> void:
+	_start(Request.read("/a"))
+	_start_and_leave(Request.read("/b"))
+	_start(Request.read("/c"))
+	_refuse_app()
+	assert_eq(given.size(), 2, "the last one hears nothing any more")
+
+
+func test_whoever_hears_that_it_is_too_old_can_leave() -> void:
+	courier.update_required.connect(courier.drop_everything)
+	_start(Request.read("/a"))
+	_refuse_app()
+	assert_eq(given[0].code(), "CLIENT_UPDATE_REQUIRED")
+
+
+## A proxy has other reasons for this status.
+func test_only_the_engine_can_say_that_an_app_is_too_old() -> void:
+	_start(Request.read("/a"), 20)
+	connection.answer_text(426, "<html>Upgrade Required</html>")
+	assert_eq(given, [])
+	clock.advance(1)
+	connection.answer(426, {"error": "Upgrade Required"})
+	assert_eq(given[0].code(), "HTTP_426")
+	assert_null(courier.update_refusal)
+	assert_signal_not_emitted(courier, "update_required")
+
+
+func _refuse_app() -> void:
+	connection.answer(426, {"error": "CLIENT_UPDATE_REQUIRED", "minVersion": "1.4"})
+	clock.advance(0)
+
+
+## Every one that came, once.
+func _codes_given() -> Array[String]:
+	var codes: Array[String] = []
+	for answer: Answer in given:
+		if answer.code() not in codes:
+			codes.append(answer.code())
+	return codes
+
+
 ## Delivers without waiting, so that the test can go on.
 func _start(request: Request, patience_seconds: float = Courier.PATIENCE_SECONDS) -> void:
 	@warning_ignore("missing_await")
 	_deliver(request, patience_seconds)
+
+
+func _start_and_leave(request: Request) -> void:
+	@warning_ignore("missing_await")
+	_deliver_and_leave(request)
+
+
+func _deliver_and_leave(request: Request) -> void:
+	given.append(await courier.deliver(request))
+	courier.forget_everything()
 
 
 func _deliver(request: Request, patience_seconds: float) -> void:

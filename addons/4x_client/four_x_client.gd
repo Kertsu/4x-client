@@ -75,6 +75,21 @@ signal connection_restored
 ## [br]- [code]ACCOUNT_BANNED[/code]: an operator keeps the player out.
 ## [br]- Any other reason an engine has, such as [code]sign-out-everywhere[/code].
 signal session_ended(reason: String)
+## The server takes no app as old as this one any more, and only an update from the store helps. It
+## comes once, at the first refusal, also during [method sign_in]. [param min_version] is the oldest
+## version that the server takes on this platform, such as [code]1.4.0[/code]. So show a screen that
+## leads to the store, instead of the game.
+##
+## That holds until the app is started again. Every order ends with
+## [code]CLIENT_UPDATE_REQUIRED[/code], also those that were on their way: they come just before
+## this signal. Nothing is read any more. It ends no session: after the update, [method sign_in]
+## leads to the same base. Until then a player can still [method sign_out], and ask for their
+## account to be deleted with [method FourXAccount.delete].
+##
+## Whoever was in their base still is: [method is_signed_in] is true, and questions are answered
+## from what the client knew, by the clock. That gets further and further from the truth.
+## [signal base_changed] and the news of jobs that end go on by the clock, too.
+signal update_required(min_version: String)
 
 signal _sign_in_ended(result: FourXResult)
 
@@ -110,6 +125,13 @@ const Wardrobe := preload("profile/wardrobe.gd")
 
 const MS_PER_SECOND := 1000.0
 
+## Which app the server takes this for. A game doesn't have to set it, see [FourXApp]. Whoever does,
+## does it before [method sign_in].
+var app: FourXApp:
+	get:
+		return _courier.app
+	set(value):
+		_courier.app = value
 ## The reward for coming back every day.
 var daily_reward: FourXDailyReward
 ## What the player can do next, and the rewards for it.
@@ -162,6 +184,7 @@ var _deletion: Deletion
 ## Null until signed in.
 var _keeper: BaseKeeper
 var _is_signing_in := false
+var _is_version_checked := false
 ## One for every part. They begin and end with `_keeper`.
 var _part_keepers: Array[PartKeeper] = []
 
@@ -188,6 +211,8 @@ func _init(
 	_courier.connection_lost.connect(connection_lost.emit)
 	_courier.connection_restored.connect(connection_restored.emit)
 	_courier.access_lost.connect(_end_session)
+	_courier.update_required.connect(_on_update_required)
+	_courier.app = FourXApp.of_this_game()
 	_connection.doorbell_rang.connect(_bring_up_to_date)
 	_pack_keeper = PackKeeper.new(_courier, _clock, pack, connection.address())
 	_pack = _pack_keeper.pack
@@ -263,6 +288,8 @@ func _notification(what: int) -> void:
 ## [FourXServerPack], the server's can't be used either.
 ## [br]- [constant FourXResult.NO_ANSWER]: there is no connection.
 ## [br]- [code]SERVER_BUSY[/code]: the server was busy for half a minute.
+## [br]- [code]CLIENT_UPDATE_REQUIRED[/code]: the app is too old. [signal update_required] says so,
+## too. After that every call gives this at once, until the app is started again.
 ## [br]- [code]RATE_LIMITED[/code]: too many sign-ins from this network. Try again later.
 ## [br]- [code]ACCOUNT_BANNED[/code]: an operator keeps the player out.
 ## [br]- [constant FourXResult.ACCOUNT_DELETED]: the account from last time was deleted, or the
@@ -274,11 +301,15 @@ func _notification(what: int) -> void:
 ## [br]- [code]SESSION_REVOKED[/code]: the player went on on another phone while this was under way.
 ## [br]- [code]MAP_FULL[/code]: the server has no room for another base.
 func sign_in() -> FourXResult:
+	if is_update_required():
+		var refusal := _courier.update_refusal
+		return FourXResult.refusal(refusal.code(), refusal.message())
 	if is_signed_in():
 		return FourXResult.success()
 	if _is_signing_in:
 		return await _sign_in_ended
 
+	_check_version()
 	_is_signing_in = true
 	var result := await _enter_base()
 	_is_signing_in = false
@@ -300,6 +331,12 @@ func is_signed_in() -> bool:
 ## Whether the server answered the last time it was asked something.
 func is_online() -> bool:
 	return _courier.is_online
+
+
+## Whether the server has refused this app because it is too old, see [signal update_required]. Once
+## it is true, it stays true for as long as this client lives.
+func is_update_required() -> bool:
+	return _courier.update_refusal != null
 
 
 ## Every resource of the pack, in the pack's order.
@@ -591,6 +628,8 @@ func missing_for_role(role_id: String) -> Array[FourXMissing]:
 ## [br]- [code]SESSION_REVOKED[/code], [code]ACCOUNT_BANNED[/code]: the server lets the player in no
 ## more. [signal session_ended] says why.
 ## [br]- [constant FourXResult.ACCOUNT_DELETED]: the account is gone. It comes with the same signal.
+## [br]- [code]CLIENT_UPDATE_REQUIRED[/code]: the app is too old, see [signal update_required]. It
+## may have run, when an answer got lost before that.
 ## [br]- [code]NOT_FOUND[/code]: the server doesn't know the base any more.
 ## [br]- Any other code a newer engine has.
 func upgrade(building_id: String, slot: int = 0) -> FourXResult:
@@ -655,9 +694,10 @@ func research(research_id: String) -> FourXResult:
 ## are in [member drops].
 ##
 ## Refusals, besides those of every order (see [method upgrade]). After
-## [constant FourXResult.NO_ANSWER], [code]SERVER_BUSY[/code] or
-## [constant FourXResult.ANSWER_UNREADABLE] the items may be gone, and nothing says any more what
-## came out of them, but the base has it. Nothing is spent for these:
+## [constant FourXResult.NO_ANSWER], [code]SERVER_BUSY[/code],
+## [code]CLIENT_UPDATE_REQUIRED[/code] or [constant FourXResult.ANSWER_UNREADABLE] the
+## items may be gone, and nothing says any more what came out of them, but the base has it. Nothing
+## is spent for these:
 ## [br]- [code]BAD_REQUEST[/code]: the server takes 1 to 10,000 items at once.
 ## [br]- [code]UNKNOWN_ITEM[/code]: the server's pack has no such item.
 ## [br]- [constant FourXResult.ITEM_NOT_SUPPORTED]: the add-on can't use this kind of item yet.
@@ -798,6 +838,28 @@ func _end_session(refusal: Answer) -> void:
 	if was_signed_in and not is_asked_for:
 		var reason := str(refusal.body.get("reason", refusal.code()))
 		session_ended.emit(reason)
+
+
+func _on_update_required(refusal: Answer) -> void:
+	update_required.emit(str(refusal.body.get("minVersion", "")))
+
+
+## Nobody would notice otherwise, because the server lets such an app in.
+func _check_version() -> void:
+	if _is_version_checked:
+		return
+
+	_is_version_checked = true
+	if not app.has_readable_version():
+		push_warning(
+			(
+				(
+					'4x-client: no server can tell how old this app is by its version "%s". Set %s to'
+					+ " numbers with dots between them, such as 1.4.0."
+				)
+				% [app.version, FourXApp.VERSION_SETTING]
+			)
+		)
 
 
 ## The first moment after another at which the server pays into the base by itself.

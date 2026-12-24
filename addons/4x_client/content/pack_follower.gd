@@ -217,6 +217,9 @@ func _follow(pack_hash: String, is_put_off: bool = false) -> void:
 		elif _is_given_up(candidate):
 			push_warning("4x-client can't use the server's new pack: %s" % candidate.result.message)
 			return
+		elif candidate.result.reason == Answer.CLIENT_UPDATE_REQUIRED:
+			# Nothing is read any more, so no base would ever come with the new pack.
+			return
 		elif candidate.has_no_answer and not candidate.manifest and not _keeper.is_online():
 			# That says nothing about the pack, and the next request waits for the connection. With a
 			# manifest there is one, and it is the file that is too much for it.

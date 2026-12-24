@@ -59,6 +59,7 @@ Set it up before signing in, or change it while playing, with calls such as `Cli
 | An ally at a node, so nobody fights            | `set_alliance()` for both, and then the same or `set_node()`                  |
 | An empty node, full again in 60 seconds        | `empty_node("node-1", 60)`                                                    |
 | A newer pack on the server                     | `update_pack(FourXPackFolder.new("res://newer_content"))`, also while playing |
+| An app that is too old                         | `set_min_version(FourXApp.ANDROID, "2.0.0")`, see below                       |
 | No connection                                  | `is_reachable = false`                                                        |
 | A busy server                                  | `is_busy = true`                                                              |
 | A slow connection                              | `answer_delay_seconds = 2`                                                    |
@@ -93,6 +94,18 @@ var client := FourXClient.new(server, FourXServerPack.new("res://content"))
 `update_pack()` changes it while somebody plays. The client hears of it with its next request, reads the new pack and [changes to it](client.md#a-new-pack-while-the-game-runs). The server plays by the new one at once: bases keep what they have, and get nothing of what is new. Like on the engine, that also holds for a new resource. A base makes none of it until it was given some.
 
 The engine doesn't start with a pack that has lost an id, a level or a slot, or whose days start at another hour. The fake server doesn't check that. Nothing is stored on the phone here, because this server forgets everybody too.
+
+## An app that is too old
+
+The fake server refuses an old app like the engine, by the pack's `minClientVersion` or from the moment you call `set_min_version()`. A computer is never too old, so the client has to say that it is a phone:
+
+```gdscript
+client.app = FourXApp.new(FourXApp.ANDROID, "1.0.0")
+await client.sign_in()
+server.set_min_version(FourXApp.ANDROID, "2.0.0")   # update_required comes
+```
+
+With `""` as the version, it lets every app in again. This client doesn't ask any more, but a new one does. `update_pack()` goes back to what the pack says.
 
 ## How far it goes
 

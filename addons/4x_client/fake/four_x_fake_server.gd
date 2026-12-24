@@ -24,6 +24,7 @@ const FakeContent := preload("fake_content.gd")
 const FakeDispatch := preload("fake_dispatch.gd")
 const FakeDrops := preload("fake_drops.gd")
 const FakeEvents := preload("fake_events.gd")
+const FakeFloor := preload("fake_floor.gd")
 const FakeHealing := preload("fake_healing.gd")
 const FakeItems := preload("fake_items.gd")
 const FakeJobs := preload("fake_jobs.gd")
@@ -82,6 +83,7 @@ var answer_delay_seconds := 0.0
 var _pack: Pack
 ## What clients get of the pack.
 var _content: FakeContent
+var _floor := FakeFloor.new()
 var _store: FakeStore
 var _events := FakeEvents.new()
 var _drops: FakeDrops
@@ -140,6 +142,9 @@ func send(request: Request) -> Answer:
 		await alarm.rang
 	if not is_reachable:
 		return Answer.none()
+	var too_old := _floor.find_refusal(request)
+	if too_old:
+		return _content.sign(too_old)
 	if is_busy:
 		var words := "the server is busy, try again"
 		return _content.sign(_refuse(Answer.BUSY, "SERVER_BUSY", words, BUSY_RETRY_AFTER))
@@ -521,6 +526,20 @@ func update_pack(pack: PackSource) -> void:
 	doorbell_rang.emit()
 
 
+## Refuses every app on [param platform] that is older than [param version] from now on. The
+## platforms are those of [FourXApp] but [constant FourXApp.OTHER], and an empty [param version]
+## lets every app in again. A game on a computer has to say that it is another one, see [member
+## FourXClient.app]. The pack's [code]minClientVersion[/code] says the same, and [method
+## update_pack] goes back to that.
+func set_min_version(platform: String, version: String) -> void:
+	var problem := _floor.put(platform, version)
+	if problem:
+		push_error("The fake server can't ask for this app: %s." % problem)
+		return
+
+	doorbell_rang.emit()
+
+
 ## The next request still runs, whoever sends it, but its answer gets lost on the way back.
 func lose_next_answer() -> void:
 	_is_next_answer_lost = true
@@ -557,6 +576,7 @@ func _read(pack: PackSource) -> void:
 	_drops = FakeDrops.new(pack, problems)
 	_items = FakeItems.new(_pack, _profiles, _drops)
 	_content = FakeContent.new(pack)
+	_floor.read(_content.min_versions, problems)
 	for problem: String in problems:
 		push_error("The fake server can't read the pack: %s" % problem)
 

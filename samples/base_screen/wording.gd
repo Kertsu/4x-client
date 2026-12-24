@@ -7,6 +7,8 @@ const BonusWording := preload("bonus_wording.gd")
 const SECONDS_PER_MINUTE := 60
 const MINUTES_PER_HOUR := 60
 
+const TOO_OLD := "This version is too old. Get the new one in the store. Your base waits for you."
+
 
 static func resource(client: FourXClient, resource_id: String) -> String:
 	var amount := client.amount_of(resource_id)
