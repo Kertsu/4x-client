@@ -9,7 +9,7 @@ const Clock := preload("../time/clock.gd")
 const JsonRecord := preload("../shared/json_record.gd")
 const KeptAnswer := preload("../part/kept_answer.gd")
 const PartKeeper := preload("../part/part_keeper.gd")
-const ShownProfile := preload("../profile/shown_profile.gd")
+const ShownProfile := preload("shown_profile.gd")
 
 const PATH := "/bases/%s/profile"
 

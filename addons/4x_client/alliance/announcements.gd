@@ -17,7 +17,7 @@ const Clock := preload("../time/clock.gd")
 const JsonRecord := preload("../shared/json_record.gd")
 const KeptAnswer := preload("../part/kept_answer.gd")
 const PartKeeper := preload("../part/part_keeper.gd")
-const ProfileReader := preload("profile_reader.gd")
+const ProfileReader := preload("../profile/profile_reader.gd")
 
 const PATH := "alliance/announcements"
 const WHOLE_PATH := "/bases/%s/" + PATH
