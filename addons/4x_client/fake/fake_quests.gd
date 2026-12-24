@@ -68,7 +68,8 @@ func count(base: FakeBase, fact: Fact) -> void:
 			var worth := fact.points_by(rule) if rule else 0
 			if worth > 0:
 				points[index] = worth
-		if points.is_empty() or _is_locked(base, quest, fact.at_ms):
+		var is_running := quest.begins_ms <= fact.at_ms and fact.at_ms < quest.retired_ms
+		if points.is_empty() or not is_running or _is_locked(base, quest, fact.at_ms):
 			continue
 
 		var progress := _progress_at(quest, fact.at_ms)
@@ -80,7 +81,7 @@ func count(base: FakeBase, fact: Fact) -> void:
 ## finishes at that same moment comes after it.
 func start_over(base: FakeBase, reset: String, ends_ms: int) -> void:
 	for quest: QuestDefinition in _pack.quests.values():
-		if quest.reset != reset:
+		if quest.reset != reset or quest.begins_ms >= ends_ms:
 			continue
 		var progress := _progress_at(quest, ends_ms - 1)
 		var owed: Array[int] = []
@@ -121,6 +122,12 @@ func problem(base: FakeBase, quest_id: String, step: int, now_ms: int) -> String
 		return "UNKNOWN_QUEST"
 
 	var quest := _pack.quests[quest_id]
+	if now_ms < quest.begins_ms:
+		return "QUEST_UNAVAILABLE"
+	return _problem_with(base, quest, step, now_ms)
+
+
+func _problem_with(base: FakeBase, quest: QuestDefinition, step: int, now_ms: int) -> String:
 	if step >= quest.steps.size():
 		return "UNKNOWN_STEP"
 	if _is_locked(base, quest, now_ms):
@@ -148,12 +155,25 @@ func set_points(quest_id: String, step: int, points: int, now_ms: int) -> void:
 
 ## The engine's answer about the quests of `base`, with the fields this client reads.
 func to_view(base: FakeBase, now_ms: int) -> Dictionary:
-	return {
-		"quests":
-		_pack.quests.values().map(
-			func(quest: QuestDefinition) -> Dictionary: return _quest_to_view(base, quest, now_ms)
-		)
-	}
+	var views := []
+	for quest: QuestDefinition in _pack.quests.values():
+		if _is_listed(base, quest, now_ms):
+			views.append(_quest_to_view(base, quest, now_ms))
+	return {"quests": views}
+
+
+## One that was taken out is there as long as something of it can be claimed.
+func _is_listed(base: FakeBase, quest: QuestDefinition, now_ms: int) -> bool:
+	if now_ms < quest.begins_ms:
+		return false
+	if quest.retired_ms == QuestDefinition.NEVER_MS:
+		return true
+
+	var claimed := _progress_at(quest, now_ms).claimed
+	return range(quest.steps.size()).any(
+		func(index: int) -> bool:
+			return index not in claimed and _is_reached(base, quest, index, now_ms)
+	)
 
 
 func _quest_to_view(base: FakeBase, quest: QuestDefinition, now_ms: int) -> Dictionary:
@@ -202,7 +222,20 @@ func _is_reached(base: FakeBase, quest: QuestDefinition, index: int, at_ms: int)
 	if step.rule:
 		return _progress_at(quest, at_ms).points.get(index, 0) >= step.target
 
-	return not _is_locked(base, quest, at_ms) and _unmet(base, step.reach).is_empty()
+	return (
+		_counts_levels(quest)
+		and not _is_locked(base, quest, at_ms)
+		and _unmet(base, step.reach).is_empty()
+	)
+
+
+## Nobody knows when a level was reached. So one that was taken out goes by those of now if it can
+## pay only once, and only if it had started before.
+func _counts_levels(quest: QuestDefinition) -> bool:
+	if quest.retired_ms == QuestDefinition.NEVER_MS:
+		return true
+
+	return quest.reset == QuestDefinition.NEVER and quest.begins_ms < quest.retired_ms
 
 
 func _is_locked(base: FakeBase, quest: QuestDefinition, at_ms: int) -> bool:

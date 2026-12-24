@@ -29,6 +29,15 @@ const RewardLadder := preload("reward_ladder.gd")
 const UnitDefinition := preload("unit_definition.gd")
 const VipLadder := preload("vip_ladder.gd")
 
+## The kinds of entries that can be taken out, by the pack's own names.
+const RESOURCES := "resources"
+const BUILDINGS := "buildings"
+const UNITS := "units"
+const ITEMS := "items"
+const RESEARCH := "research"
+const QUESTS := "quests"
+const ROLES := "roles"
+
 const DEFAULT_DAY_START := 0
 const DEFAULT_WEEK_START := "monday"
 
@@ -73,24 +82,27 @@ var healing: HealingDefinition
 ## What every world's map is like.
 var map: MapDefinition
 
+## Ids by kind, see `is_retired`.
+var _retired: Dictionary[String, Array] = {}
+
 
 func _init(source: PackSource) -> void:
-	for entry: JsonRecord in _read_entries(source, "resources", null):
+	for entry: JsonRecord in _read_entries(source, RESOURCES, null):
 		var resource := ResourceDefinition.new(entry)
 		resources[resource.id] = resource
 	var trained_in := []
-	for entry: JsonRecord in _read_entries(source, "units", []):
+	for entry: JsonRecord in _read_entries(source, UNITS, []):
 		var unit := UnitDefinition.new(entry)
 		units[unit.id] = unit
 		trained_in.append(unit.trained_in)
-	for entry: JsonRecord in _read_entries(source, "buildings", null):
+	for entry: JsonRecord in _read_entries(source, BUILDINGS, null):
 		var trains: bool = entry.raw("id") in trained_in
 		var building := BuildingDefinition.new(entry, trains)
 		buildings[building.id] = building
-	for entry: JsonRecord in _read_entries(source, "items", []):
+	for entry: JsonRecord in _read_entries(source, ITEMS, []):
 		var item := FourXItem.new(entry)
 		items[item.id] = item
-	for entry: JsonRecord in _read_entries(source, "research", []):
+	for entry: JsonRecord in _read_entries(source, RESEARCH, []):
 		var definition := ResearchDefinition.new(entry)
 		research[definition.id] = definition
 	for entry: JsonRecord in _read_entries(source, "encounters", []):
@@ -100,10 +112,12 @@ func _init(source: PackSource) -> void:
 	for striker: String in damage.names():
 		class_damage[striker] = damage.numbers(striker)
 
-	for entry: JsonRecord in _read_quests(source):
+	var quest_entries := _read_quests(source)
+	_note_retired(QUESTS, quest_entries)
+	for entry: JsonRecord in quest_entries:
 		var quest := QuestDefinition.new(entry)
 		quests[quest.id] = quest
-	for entry: JsonRecord in _read_entries(source, "roles", []):
+	for entry: JsonRecord in _read_entries(source, ROLES, []):
 		var role := FourXRole.new(entry)
 		roles[role.id] = role
 
@@ -139,6 +153,12 @@ func replace_with(newer: Pack) -> void:
 	replaced.emit()
 
 
+## Whether the pack has taken out an entry of one of the kinds above. Nothing new starts with it,
+## and what a base has of it goes on.
+func is_retired(kind: String, id: String) -> bool:
+	return id in _retired.get(kind, [])
+
+
 ## Only one perk of a group runs at a time. One that the pack doesn't have is a group of its own.
 func perk_group_of(item_id: String) -> String:
 	return items[item_id].group if item_id in items and items[item_id].group else item_id
@@ -162,13 +182,15 @@ func _read_settings(source: PackSource, kind: String) -> JsonRecord:
 
 func _read_entries(source: PackSource, kind: String, if_missing: Variant) -> Array[JsonRecord]:
 	var kinds := {kind: source.read_kind(kind, problems)}
-	return JsonRecord.of(kinds, "", problems).records(kind, if_missing)
+	var entries := JsonRecord.of(kinds, "", problems).records(kind, if_missing)
+	_note_retired(kind, entries)
+	return entries
 
 
 ## Quests are in an object of their own, `{"quests": [...]}`. In a folder, each file can be one like
 ## that too, or entries like those of any other kind.
 func _read_quests(source: PackSource) -> Array[JsonRecord]:
-	var content: Variant = source.read_kind("quests", problems)
+	var content: Variant = source.read_kind(QUESTS, problems)
 	if content == null:
 		return []
 	if content is not Array:
@@ -181,3 +203,10 @@ func _read_quests(source: PackSource) -> Array[JsonRecord]:
 		else:
 			entries.append(part)
 	return JsonRecord.of({"quests": entries}, "", problems).records("quests")
+
+
+func _note_retired(kind: String, entries: Array[JsonRecord]) -> void:
+	_retired[kind] = []
+	for entry: JsonRecord in entries:
+		if entry.flag("retired", false):
+			_retired[kind].append(entry.raw("id"))

@@ -72,6 +72,24 @@ Client.pack_changed.connect(rebuild_screens)
 
 A game with a `FourXPackFolder` never hears this signal.
 
+## What is taken out
+
+A pack never loses an entry. What the game no longer wants is marked with `"retired": true`: nothing new starts with it, and what a player has of it goes on. A screen that asks for the lists follows by itself:
+
+```gdscript
+Client.building_ids()                  # with the old shrine only for a player who has one
+Client.missing_for_upgrade("shrine")   # RETIRED, also for a player who has one
+Client.quests.all()                    # with an old quest only while it has a step to claim
+```
+
+- **The lists leave it out** unless the base has some of it: `resource_ids()`, `building_ids()`, `unit_ids()`, `research_ids()`, `item_ids()` and `role_ids()`. Units also count while they are wounded, on a march or in training, a building or a research while its job runs, an item while its perk works, and a resource while some of it is coming in or the base owes some.
+- **A row goes with the last of it.** `base_changed` comes then, as for any other change. So compare the lists at that signal, or ask for them each time. Something can also be taken out while the game runs: that is [a new pack](#a-new-pack-while-the-game-runs), and `pack_changed` tells it.
+- **`RETIRED`** is what `missing_for_upgrade()`, `missing_for_training()`, `missing_for_research()` and `missing_for_role()` say then, before all else that is missing. Only what makes no sense at all goes first, such as 0 units. So an empty slot of such a building says it, too. `slots_of()`, the costs and what a level gives stay what the pack says.
+- **The store** shows no offer that was taken out, and `buy()` gives `OFFER_UNAVAILABLE` for it.
+- **All else goes on.** A job that runs ends as always, units fight, march and heal, items can be used, and levels count for what others require.
+- **Of several levels that are each enough,** `any_of` leaves out the ones that nobody can get any more. Whoever has one already doesn't see the entry at all.
+- **The client's pack can be older than the server's.** Then nothing is missing here, and the server refuses with `RETIRED`.
+
 ## When the player is signed out
 
 The server lets a player in on one phone at a time. When they continue on another one, `session_ended` comes here with the reason `signed-in-elsewhere`, and the client is signed out:
@@ -440,6 +458,8 @@ var claim := await Client.quests.claim(quest.id, step.index)
 - **Claims.** `is_waiting` is true when a reward can be claimed now. The steps of a quest can be claimed in any order.
 - **Locked quests.** `is_locked` says that nothing counts yet. `missing` has the levels that open it, and `waits_for` the quest whose rewards all have to be claimed first.
 - **Starting over.** Daily quests start over with the game's day and weekly ones with its week. What was reached and not claimed by then, the server pays by itself, and the base shows it without a word from the game. No signal says what it was, but a [report](#reports) does.
+- **A quest that starts later** has an `availableFrom` in the pack. It is in `all()` from that moment on: the client reads the quests once then, also after a sleep, but only while a screen asks. Before that a claim is refused with `QUEST_UNAVAILABLE`. `waits_for` can name such a quest already. When `serverOnly` in the server's `pack.json` hides `quests.json`, the client doesn't know the moment, and the quest is there after the next read: an order, a job that ends, a new day, or `sign_in()`.
+- **A quest that was [taken out](#what-is-taken-out)** is in `all()` only while it has a step to claim. What happened before that still counts for it, and nothing after it.
 - **The server counts,** so quests are right a moment after an order, a job that ended, a march that moved or the daily reward. Until that answer is in, they show what was true before.
 - **After an update** the server can have a quest that the game has no name for yet. It is in `all()` like any other, so have words for that case. When only the server's pack has quests that start over, the base shows what they paid with its next read.
 

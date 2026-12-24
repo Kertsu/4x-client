@@ -21,13 +21,19 @@ extends FourXPart
 const EventList := preload("event_list.gd")
 const EventRankings := preload("event_rankings.gd")
 const EventStanding := preload("event_standing.gd")
+const OrderRules := preload("../order/order_rules.gd")
+const Pack := preload("../pack/pack.gd")
 
+var _pack: Pack
 var _standing: EventStanding
 var _rankings: EventRankings
 
 
-func _init(keeper: PartKeeper, standing: EventStanding, rankings: EventRankings) -> void:
+func _init(
+	keeper: PartKeeper, pack: Pack, standing: EventStanding, rankings: EventRankings
+) -> void:
 	super(keeper)
+	_pack = pack
 	_standing = standing
 	_rankings = rankings
 	rankings.changed.connect(changed.emit)
@@ -41,7 +47,11 @@ func all() -> Array[FourXEvent]:
 	if not list:
 		return []
 
-	return list.events_at(_keeper.find_base(), _keeper.now_ms())
+	var base := _keeper.find_base()
+	var events := list.events_at(base, _keeper.now_ms())
+	for event: FourXEvent in events:
+		OrderRules.leave_out_retired(_pack, base, event.missing, _keeper.now_ms())
+	return events
 
 
 ## How many rewards can be claimed now, for a badge. It goes down by itself when an event is gone.

@@ -81,7 +81,7 @@ func time_until(moment_ms: int) -> float:
 ##
 ## Refusals, besides those of every order (see [method FourXClient.upgrade]):
 ## [br]- [code]UNKNOWN_OFFER[/code]: the server's pack has no such offer.
-## [br]- [code]OFFER_UNAVAILABLE[/code]: it isn't on sale now.
+## [br]- [code]OFFER_UNAVAILABLE[/code]: it isn't on sale now, or was taken out.
 ## [br]- [code]OFFER_LOCKED[/code]: something has to be reached first.
 ## [br]- [code]PURCHASE_LIMIT_REACHED[/code]: the player has bought as many as they may for now.
 ## [br]- [code]INSUFFICIENT_RESOURCES[/code], [code]INSUFFICIENT_ITEMS[/code]: the base can't pay.

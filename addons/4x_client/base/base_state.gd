@@ -44,6 +44,8 @@ var _amounts: Dictionary[String, float] = {}
 ## `INF` for a resource without a limit.
 var _storages: Dictionary[String, float] = {}
 var _per_hour: Dictionary[String, float] = {}
+## What the base still has to pay back.
+var _debt: Dictionary[String, float] = {}
 ## A level for every slot of a building, 0 for an empty one.
 var _levels: Dictionary[String, PackedInt32Array] = {}
 var _units: Dictionary[String, int] = {}
@@ -58,6 +60,9 @@ var _researches: Array[FourXResearch] = []
 var _perks: Array[FourXPerk] = []
 var _marches: Array[FourXMarch] = []
 var _formations: Array[Formation] = []
+## The ids of the units on every march that isn't home, also of kinds that the client can't send. As
+## on the engine, those that help an ally don't count.
+var _units_on_marches: Dictionary[String, bool] = {}
 
 
 ## Reads a base view, the engine's answer to everything about a base.
@@ -82,6 +87,7 @@ static func of(view: JsonRecord) -> BaseState:
 		state._amounts[resource_id] = resource.number("amount")
 		state._storages[resource_id] = resource.number("cap", INF)
 		state._per_hour[resource_id] = resource.number("perHour")
+	state._debt = view.numbers("debt", {})
 
 	var buildings := view.record("buildings")
 	for building_id: String in buildings.names():
@@ -144,6 +150,8 @@ static func of(view: JsonRecord) -> BaseState:
 	for march: JsonRecord in view.records("marches"):
 		if march.text("phase") != FourXMarch.HOME:
 			state.marches_out += 1
+			for unit_id: String in march.record("army").names():
+				state._units_on_marches[unit_id] = true
 		var is_known := march.has("spawnId") or march.has("nodeId")
 		if is_known and not march.has("rallyId"):
 			state._marches.append(FourXMarch.of(march))
@@ -330,6 +338,15 @@ func research_level_at(research_id: String, now_ms: int) -> int:
 			level = job.level
 
 	return level
+
+
+## Whether something was taken back from the base that it didn't have any more.
+func owes(resource_id: String) -> bool:
+	return _debt.get(resource_id, 0.0) > 0.0
+
+
+func is_on_a_march(unit_id: String) -> bool:
+	return unit_id in _units_on_marches
 
 
 ## The first moment after `now_ms` at which a job ends, or `NEVER_MS`.

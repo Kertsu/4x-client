@@ -27,6 +27,8 @@ static func missing(
 		return [FourXMissing.new("BAD_REQUEST", building_id, slot)]
 	if building_id not in pack.buildings:
 		return [FourXMissing.new("UNKNOWN_BUILDING", building_id)]
+	if pack.is_retired(Pack.BUILDINGS, building_id):
+		return [FourXMissing.new("RETIRED", building_id)]
 	var slots := pack.buildings[building_id].slots
 	if slot >= slots.size():
 		return [FourXMissing.new("UNKNOWN_SLOT", building_id, slot, slots.size())]
@@ -48,6 +50,7 @@ static func missing(
 	if base.level_at(building_id, slot, now_ms) == 0:
 		entries.append_array(OrderRules.unmet(base, slots[slot].requires, now_ms))
 	entries.append_array(OrderRules.unmet(base, level.requires, now_ms))
+	OrderRules.leave_out_retired(pack, base, entries, now_ms)
 	entries.append_array(OrderRules.unpaid(base, level.cost, level.item_cost, 1, now_ms))
 	return entries
 

@@ -362,6 +362,8 @@ static func missing(entries: Array[FourXMissing]) -> String:
 				parts.append("at most %d at once" % entry.available)
 			"BAD_REQUEST":
 				parts.append("1 to %d at once" % entry.available)
+			"RETIRED":
+				parts.append("nobody gets this any more")
 			"MAX_LEVEL_REACHED":
 				parts.append("nothing above this level")
 			"ALREADY_QUEUED":

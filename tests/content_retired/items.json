@@ -1,0 +1,5 @@
+[
+    { "id": "crate", "effect": { "type": "resources", "amounts": { "food": 5 } } },
+    { "id": "old-crate", "retired": true, "effect": { "type": "resources", "amounts": { "relics": 5 } } },
+    { "id": "charm", "retired": true, "effect": { "type": "perk", "seconds": 30, "grants": { "buildQueues": 1 } } }
+]

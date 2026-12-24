@@ -23,10 +23,18 @@ func redraw() -> void:
 		return
 
 	_title.text = "Rewards waiting: %d" % quests.waiting()
+	var gone := _rows.duplicate()
+	var place := 1
 	for quest: FourXQuest in quests.all():
 		if quest.id not in _rows:
 			_add_row(quest)
 		_rows[quest.id].redraw(quest)
+		move_child(_rows[quest.id], place)
+		place += 1
+		gone.erase(quest.id)
+	for id: String in gone:
+		_rows[id].queue_free()
+		_rows.erase(id)
 
 
 func _add_row(quest: FourXQuest) -> void:

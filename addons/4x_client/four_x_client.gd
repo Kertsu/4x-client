@@ -96,6 +96,7 @@ signal _sign_in_ended(result: FourXResult)
 const Answer := preload("connection/answer.gd")
 const BaseKeeper := preload("base/base_keeper.gd")
 const BaseState := preload("base/base_state.gd")
+const Catalog := preload("order/catalog.gd")
 const Clock := preload("time/clock.gd")
 const Courier := preload("connection/courier.gd")
 const Deletion := preload("account/deletion.gd")
@@ -226,7 +227,7 @@ func _init(
 	vip = FourXVip.new(vip_keeper, _pack, _vip_standing)
 	var daily_reward_keeper := _new_part_keeper()
 	daily_reward = FourXDailyReward.new(daily_reward_keeper, _pack)
-	quests = FourXQuests.new(_new_part_keeper())
+	quests = FourXQuests.new(_new_part_keeper(), _pack)
 	var map_keeper := _new_part_keeper()
 	map = FourXMap.new(map_keeper, _pack, _clock)
 	var profile_keeper := _new_part_keeper()
@@ -244,7 +245,7 @@ func _init(
 	var events_keeper := _new_part_keeper()
 	_event_standing = EventStanding.new(events_keeper)
 	var rankings := EventRankings.new(_new_part_keeper(), _clock)
-	events = FourXEvents.new(events_keeper, _event_standing, rankings)
+	events = FourXEvents.new(events_keeper, _pack, _event_standing, rankings)
 	profile_keeper.ordered.connect(rankings.outdate_own_profile)
 	reports = FourXReports.new(_new_part_keeper(), _next_payment_ms)
 	var alliance_keeper := _new_part_keeper()
@@ -339,35 +340,41 @@ func is_update_required() -> bool:
 	return _courier.update_refusal != null
 
 
-## Every resource of the pack, in the pack's order.
+## Every resource of the pack, in the pack's order. This list and the ones below leave out what the
+## pack has [code]retired[/code], unless the base has some of it. A resource also counts while some
+## of it is coming in or the base owes some. So ask again at every [signal base_changed].
 func resource_ids() -> Array[String]:
-	return _ids_of(_pack.resources)
+	return Catalog.resource_ids(_pack, _base(), _now_ms())
 
 
-## Every building of the pack, in the pack's order, built or not.
+## Every building of the pack, in the pack's order, built or not. One that was taken out is here for
+## as long as one of them is built or being built.
 func building_ids() -> Array[String]:
-	return _ids_of(_pack.buildings)
+	return Catalog.building_ids(_pack, _base(), _now_ms())
 
 
-## Every unit of the pack, in the pack's order.
+## Every unit of the pack, in the pack's order. One that was taken out is here for as long as the
+## base has some of it, also wounded, on a march or in training.
 func unit_ids() -> Array[String]:
-	return _ids_of(_pack.units)
+	return Catalog.unit_ids(_pack, _base(), _now_ms())
 
 
-## Every research of the pack, in the pack's order. Empty for a game without research.
+## Every research of the pack, in the pack's order. Empty for a game without research. One that was
+## taken out is here once a level of it is finished or runs.
 func research_ids() -> Array[String]:
-	return _ids_of(_pack.research)
+	return Catalog.research_ids(_pack, _base(), _now_ms())
 
 
 ## Every item of the pack, in the pack's order, also one the base has none of. A pack without items
-## gives none.
+## gives none. One that was taken out is here while the base has some or its perk works.
 func item_ids() -> Array[String]:
-	return _ids_of(_pack.items)
+	return Catalog.item_ids(_pack, _base(), _now_ms())
 
 
-## Every role of the pack, in the pack's order. Empty for a game without roles.
+## Every role of the pack, in the pack's order. Empty for a game without roles. One that was taken
+## out is here only for a player who has it.
 func role_ids() -> Array[String]:
-	return _ids_of(_pack.roles)
+	return Catalog.role_ids(_pack, _base())
 
 
 ## What an item does, to show it and to say what of it would be lost. Null for one the pack doesn't
@@ -613,6 +620,7 @@ func missing_for_role(role_id: String) -> Array[FourXMissing]:
 ## Refusals, besides those of every order:
 ## [br]- [code]BAD_REQUEST[/code]: [param slot] is below 0.
 ## [br]- [code]UNKNOWN_BUILDING[/code]: the server's pack has no such building.
+## [br]- [code]RETIRED[/code]: the server's pack has taken it out. What is built stays.
 ## [br]- [code]UNKNOWN_SLOT[/code]: the server's pack has fewer slots for it.
 ## [br]- [code]QUEUE_BUSY[/code]: as many builds are running as may run at once.
 ## [br]- [code]ALREADY_QUEUED[/code]: the building in this slot is being upgraded.
@@ -642,6 +650,7 @@ func upgrade(building_id: String, slot: int = 0) -> FourXResult:
 ## Refusals, besides those of every order (see [method upgrade]):
 ## [br]- [code]BAD_REQUEST[/code]: the server takes 1 to 10,000 units in one order.
 ## [br]- [code]UNKNOWN_UNIT[/code]: the server's pack has no such unit.
+## [br]- [code]RETIRED[/code]: the server's pack has taken it out. Those the base has stay.
 ## [br]- [code]TRAINING_BUSY[/code]: the building that trains it has no free queue.
 ## [br]- [code]TRAINING_BUILDING_NOT_BUILT[/code]: no building that trains it is there yet.
 ## [br]- [code]TRAINING_CAPACITY_EXCEEDED[/code]: more than all buildings of this kind train in one
@@ -671,6 +680,7 @@ func heal(unit_id: String, count: int) -> FourXResult:
 ##
 ## Refusals, besides those of every order (see [method upgrade]):
 ## [br]- [code]UNKNOWN_RESEARCH[/code]: the server's pack has no such research.
+## [br]- [code]RETIRED[/code]: the server's pack has taken it out. Finished levels stay.
 ## [br]- [code]RESEARCH_BUSY[/code]: as much research is running as may run at once.
 ## [br]- [code]ALREADY_QUEUED[/code]: this research is running.
 ## [br]- [code]MAX_LEVEL_REACHED[/code]: there is no next level.
@@ -741,6 +751,7 @@ func use_item(item_id: String, count: int = 1, job: FourXJob = null) -> FourXOpe
 ##
 ## Refusals, besides those of every order (see [method upgrade]):
 ## [br]- [code]UNKNOWN_ROLE[/code]: the server's pack has no such role.
+## [br]- [code]RETIRED[/code]: the server's pack has taken it out. Whoever has it keeps it.
 ## [br]- [code]ROLE_ALREADY_CHOSEN[/code]: the player has one, also when it is this one.
 func choose_role(role_id: String) -> FourXResult:
 	return await _give_order("role", {"roleId": role_id})
@@ -899,9 +910,3 @@ func _base() -> BaseState:
 
 func _now_ms() -> int:
 	return _keeper.now_ms() if _keeper else 0
-
-
-func _ids_of(definitions: Dictionary) -> Array[String]:
-	var ids: Array[String] = []
-	ids.assign(definitions.keys())
-	return ids
