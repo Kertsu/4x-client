@@ -1,5 +1,6 @@
 extends RefCounted
-## Brings the player into their base: the one of the stored session, or else a new one.
+## Brings the player into their base: the one of the stored session, or else a new one. It also
+## forgets them again.
 
 const Answer := preload("../connection/answer.gd")
 const Courier := preload("../connection/courier.gd")
@@ -19,28 +20,37 @@ var base: Answer
 var _courier: Courier
 var _sessions: SessionStore
 var _address: String
+## Whose session this client may forget: who was stored when it was made, and then whoever it tried
+## to sign in last. Null when there was none, or none that can be read.
+var _session: Session
 
 
 func _init(courier: Courier, sessions: SessionStore, address: String) -> void:
 	_courier = courier
 	_sessions = sessions
 	_address = address
+	_session = sessions.find_session(address)
 
 
 ## A stored session that can't be read, or that the server doesn't know any more, is refused and not
 ## replaced by a new base without asking.
 func run() -> FourXResult:
-	var session := _sessions.find_session(_address)
-	if not session and _sessions.has_session(_address):
+	_session = _sessions.find_session(_address)
+	if not _session and _sessions.has_session(_address):
 		return FourXResult.refusal(FourXResult.SESSION_UNREADABLE)
-	if not session:
+	if not _session:
 		# Stored before the server hears of it, so that a game closed halfway finds the player again.
-		session = Session.new()
-		_sessions.save_session(_address, session)
-	session.was_stored = _sessions.has_session(_address)
+		_session = Session.new()
+		_sessions.save_session(_address, _session)
+	_session.was_stored = _sessions.has_session(_address)
 
-	_courier.access = GuestAccess.new(session, _sessions, _address)
-	return await _enter_base(session)
+	_courier.access = GuestAccess.new(_session, _sessions, _address)
+	return await _enter_base(_session)
+
+
+## Takes the player off this phone. Whoever another client has signed in since then stays.
+func forget_player() -> void:
+	_sessions.forget_player(_address, _session)
 
 
 func _enter_base(session: Session) -> FourXResult:

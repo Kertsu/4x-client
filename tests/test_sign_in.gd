@@ -251,6 +251,19 @@ func test_signing_out_ends_what_is_on_its_way() -> void:
 	assert_eq(news, [])
 
 
+## A game can sign in again as soon as an order has ended.
+func test_signing_out_keeps_who_signs_in_during_it() -> void:
+	await client.sign_in()
+	server.answer_delay_seconds = 1
+	@warning_ignore("missing_await")
+	_start_over_after_an_order()
+	client.sign_out()
+	clock.advance(5)
+
+	assert_true(client.is_signed_in())
+	assert_not_null(sessions.find_session("line"))
+
+
 func test_signing_out_ends_a_sign_in() -> void:
 	server.answer_delay_seconds = 1
 	var results: Array[FourXResult] = []
@@ -445,3 +458,8 @@ func _sent() -> Array[String]:
 		if not request.path.ends_with("/vip"):
 			found.append("%s %s" % [request.method, request.path])
 	return found
+
+
+func _start_over_after_an_order() -> void:
+	await client.upgrade("barracks")
+	await client.sign_in()

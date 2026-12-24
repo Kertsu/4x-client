@@ -2,6 +2,8 @@ extends GutTest
 
 const Session := preload("res://addons/4x_client/session/session.gd")
 const SessionFiles := preload("res://addons/4x_client/session/session_files.gd")
+const SessionMemory := preload("res://addons/4x_client/session/session_memory.gd")
+const SessionStore := preload("res://addons/4x_client/session/session_store.gd")
 
 const FOLDER := "user://test_sessions"
 const ADDRESS := "https://play.example.com:8443"
@@ -90,6 +92,23 @@ func test_forgets() -> void:
 	assert_null(sessions.find_session(ADDRESS))
 
 
+func test_forgets_the_same_player_only() -> void:
+	var stores: Array[SessionStore] = [sessions, SessionMemory.new()]
+	for store: SessionStore in stores:
+		var own := _session_with("first")
+		store.save_session(ADDRESS, own)
+		store.forget_player(ADDRESS, _session_with("first"))
+		store.forget_player(ADDRESS, null)
+		assert_true(store.has_session(ADDRESS))
+
+		# A newer token of the same player changes nothing about who it is.
+		own.refresh_token = "second"
+		store.forget_player(ADDRESS, own)
+		assert_false(store.has_session(ADDRESS))
+		store.forget_player(ADDRESS, own)
+		assert_false(store.has_session(ADDRESS))
+
+
 func test_a_crash_while_saving_leaves_the_old_one() -> void:
 	sessions.save_session(ADDRESS, _session_with("old"))
 	var path := FOLDER.path_join(DirAccess.get_files_at(FOLDER)[0])
@@ -125,6 +144,17 @@ func test_a_broken_file_is_not_the_same_as_none() -> void:
 	assert_null(sessions.find_session(ADDRESS))
 	assert_true(sessions.has_session(ADDRESS))
 	sessions.forget_session(ADDRESS)
+	assert_false(sessions.has_session(ADDRESS))
+
+
+func test_forgets_a_broken_file_for_any_player() -> void:
+	sessions.save_session(ADDRESS, _session_with("secret"))
+	var path := FOLDER.path_join(DirAccess.get_files_at(FOLDER)[0])
+	var broken := FileAccess.open(path, FileAccess.WRITE)
+	broken.store_string('{"guestSecret": 7')
+	broken.close()
+
+	sessions.forget_player(ADDRESS, _session_with("of somebody else"))
 	assert_false(sessions.has_session(ADDRESS))
 
 
