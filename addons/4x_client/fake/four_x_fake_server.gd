@@ -32,6 +32,7 @@ const FakeMapView := preload("fake_map_view.gd")
 const FakeNodes := preload("fake_nodes.gd")
 const FakePlayer := preload("fake_player.gd")
 const FakeProfiles := preload("fake_profiles.gd")
+const FakeRankings := preload("fake_rankings.gd")
 const FakeSessions := preload("fake_sessions.gd")
 const FakeSpawns := preload("fake_spawns.gd")
 const FakeStore := preload("fake_store.gd")
@@ -104,6 +105,7 @@ var _players: Dictionary[String, FakePlayer] = {}
 ## Whom the calls act on: the one who signed in last, or the next new one, when nobody has or when
 ## the account of the last one was deleted.
 var _last_player: FakePlayer
+var _rankings := FakeRankings.new(_events, _players)
 
 var _is_next_answer_lost := false
 
@@ -268,9 +270,17 @@ func add_event(template_id: String, begins_in: float = 0.0, ends_in: float = INF
 
 
 ## Gives the player this many points in an event, by the id from [method add_event] or
-## [member FourXEvent.id].
-func set_event_points(event_id: String, points: int) -> void:
-	_change(func(base: FakeBase) -> void: base.event_points[event_id] = points)
+## [member FourXEvent.id]. With a [param base_id] from [method add_player] or
+## [member FourXMapBase.id], they are for that player, to fill a ranking without a second client.
+## With as many points, whoever got them first comes first, so call [method skip] in between to
+## decide that. A ranking that is final stays as it is.
+func set_event_points(event_id: String, points: int, base_id: String = "") -> void:
+	if not base_id or base_id == _last_player.base.id:
+		_change(func(base: FakeBase) -> void: base.set_event_points(event_id, points, _now_ms()))
+	elif _profiles.has(base_id) and _rankings.set_points(event_id, base_id, points, _now_ms()):
+		doorbell_rang.emit()
+	else:
+		push_error("The fake server has no base %s or no event %s." % [base_id, event_id])
 
 
 ## Puts a report into the player's inbox that is dated now, and gives its id. It can be of any kind,
@@ -492,6 +502,7 @@ func empty_node(node_id: String, seconds: float) -> void:
 ## account that was waiting to be deleted is gone.
 func skip(seconds: float) -> void:
 	_ahead_of_ticks_ms += int(seconds * MS_PER_SECOND)
+	_rankings.finish_due(_now_ms())
 	_delete_due_accounts()
 	doorbell_rang.emit()
 
@@ -565,12 +576,14 @@ func _base_now() -> FakeBase:
 
 
 func _change(change: Callable) -> void:
-	_last_player.base = _base_now()
-	change.call(_last_player.base)
+	var base := _base_now()
+	change.call(base)
+	_last_player.base = base
 	doorbell_rang.emit()
 
 
 func _handle(request: Request) -> Answer:
+	_rankings.finish_due(_now_ms())
 	_delete_due_accounts()
 	if request.path == "/auth/sign-in":
 		return _sign_in(request)
@@ -584,11 +597,12 @@ func _handle(request: Request) -> Answer:
 		return content
 	if refusal:
 		return refusal
+	var player := _sessions.get_player(request.token)
 	var shown := _show_to_everybody(request)
-	if shown:
-		return shown
+	if not shown:
+		shown = _rankings.answer(player, request, _now_ms())
 
-	return _handle_player(_sessions.get_player(request.token), request)
+	return shown if shown else _handle_player(player, request)
 
 
 ## What every player gets the same answer about. Null when the request is for something else.
@@ -681,6 +695,7 @@ func _delete_due_accounts() -> void:
 			continue
 
 		if player.is_founded:
+			player.base = player.base.settled_to(_now_ms())
 			if _alliances.find_of(player.base.id):
 				_alliances.leave(player.base.id, _now_ms())
 			_alliances.take_back(player.base.id)

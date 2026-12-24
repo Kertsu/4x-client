@@ -22,7 +22,12 @@ const NEVER_MS := 9_223_372_036_854_775_807
 var account_id := Uuid.random()
 ## When the account may be deleted, or `NEVER_MS` while nobody has asked for it.
 var deletes_ms := NEVER_MS
-var base: FakeBase
+## As it was saved last. What happened since then only counts for the player.
+var base: FakeBase:
+	set(value):
+		base = value
+		if is_founded:
+			_events.save(base)
 ## Whether the player has founded `base`. Until then only the calls of `FourXFakeServer` get at it.
 var is_founded := false
 ## The keys of everything of theirs that has run. Like on the engine, the same key from another
@@ -38,8 +43,11 @@ var next_rolls: Dictionary[String, Array] = {}
 ## The code their next order is refused with, or empty.
 var next_refusal := ""
 
+var _events: FakeEvents
+
 
 func _init(pack: Pack, events: FakeEvents) -> void:
+	_events = events
 	base = FakeBase.prepared(pack, events)
 
 

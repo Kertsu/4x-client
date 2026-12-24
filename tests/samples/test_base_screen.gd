@@ -410,6 +410,51 @@ func test_claims_a_tier_of_an_event() -> void:
 	assert_false(_can_press_shown("%EventClaims"))
 
 
+func test_shows_the_player_in_the_ranking_of_an_event() -> void:
+	await _until(func() -> bool: return _texts_in("%EventClaims") == "Rewards waiting: 0")
+	_press("Event for 30 s")
+	await _until(func() -> bool: return _texts_in("%EventPlaces").contains("2. Bob: 3 points"))
+	assert_eq(
+		_texts_in("%EventPlaces"), "Ranking of building-spree\n1. Ada: 12 points\n2. Bob: 3 points"
+	)
+	_press("Job that ends in 5 s")
+	await _until(func() -> bool: return _text_of("%Events").contains("ends in 0:"))
+	await _until(func() -> bool: return _texts_in("%EventClaims") == "Rewards waiting: 1")
+
+	# With this order, the server saves what the player has scored.
+	_press_in("%EventClaims", 0)
+	await _until(func() -> bool: return _texts_in("%EventPlaces").contains("(you): 5 points"))
+	assert_string_contains(_texts_in("%EventPlaces"), "3. Bob: 3 points")
+	assert_false(_can_press_shown("%EventPlaces"), "there are no more places")
+	assert_lt(_width_needed(), _width_of_the_window(), "the page still fits")
+
+
+func test_the_ranking_of_an_event_that_is_gone_outlives_a_new_pack() -> void:
+	await _until(func() -> bool: return _text_of("%Status") == "Online")
+	_press("Event for 30 s")
+	await _until(func() -> bool: return _texts_in("%EventPlaces").contains("2. Bob: 3 points"))
+	_press("Sleep 1 hour")
+	var title := "Ranking of building-spree, final\n"
+	await _until(func() -> bool: return _texts_in("%EventPlaces").begins_with(title))
+	assert_eq(_text_of("%Events"), "none")
+	_press("Raise a price")
+	await _until(func() -> bool: return _text_of("%News").contains("The server has a new pack"))
+
+	await _until(func() -> bool: return _texts_in("%EventPlaces").contains("2. Bob: 3 points"))
+	assert_true(_texts_in("%EventPlaces").begins_with(title))
+
+
+func test_says_what_a_place_is_like() -> void:
+	var place := FourXRankingEntry.new()
+	place.rank = 7
+	place.points = 30
+	assert_eq(Wording.place(place), "7. …: 30 points")
+	place.name = "Ada"
+	place.alliance_tag = "EB"
+	place.is_own = true
+	assert_eq(Wording.place(place), "7. [EB] Ada (you): 30 points")
+
+
 func test_says_in_what_state_an_event_is() -> void:
 	var event := FourXEvent.new()
 	event.template_id = "sprint"

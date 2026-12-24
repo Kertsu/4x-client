@@ -125,7 +125,7 @@ text = "Offer for 10 s"
 [node name="ShortEvent" type="Button" parent="Margin/Page/ServerPanel/States"]
 unique_name_in_owner = true
 layout_mode = 2
-tooltip_text = "An event begins in 5 seconds and ends 30 seconds later. Builds and training score in it"
+tooltip_text = "An event begins in 5 seconds and ends 30 seconds later. Builds and training score in it, and two neighbours have points already"
 text = "Event for 30 s"
 
 [node name="RaisePrice" type="Button" parent="Margin/Page/ServerPanel/States"]
@@ -278,6 +278,10 @@ layout_mode = 2
 autowrap_mode = 3
 
 [node name="EventClaims" type="VBoxContainer" parent="Margin/Page/Scroll/Inset/Base"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="EventPlaces" type="VBoxContainer" parent="Margin/Page/Scroll/Inset/Base"]
 unique_name_in_owner = true
 layout_mode = 2
 

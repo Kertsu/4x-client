@@ -7,6 +7,7 @@ const Fact := preload("fact.gd")
 const FakeBase := preload("fake_base.gd")
 const FakeJoinRequests := preload("fake_join_requests.gd")
 const FakeQuests := preload("fake_quests.gd")
+const FakeRanking := preload("fake_ranking.gd")
 const IsoTime := preload("../shared/iso_time.gd")
 const OrderRules := preload("../order/order_rules.gd")
 const PackSource := preload("../pack/pack_source.gd")
@@ -30,6 +31,7 @@ class Run:
 	var template: EventDefinition
 	var begins_ms: int
 	var ends_ms: int
+	var ranking := FakeRanking.new()
 
 	func closes_ms() -> int:
 		return ends_ms + template.claim_seconds * MS_PER_SECOND
@@ -48,6 +50,26 @@ func read(source: PackSource, problems: Array[String]) -> void:
 		_templates[template.id] = template
 	for run: Run in _runs:
 		run.template = _templates.get(run.template.id, run.template)
+
+
+## Whether the engine takes it for the id of an event.
+static func is_id(event_id: String) -> bool:
+	var is_scheduled := RegEx.create_from_string(SCHEDULED_ID).search(event_id) != null
+	return is_scheduled or FakeJoinRequests.is_id(event_id)
+
+
+## In the order they begin, also those that are over.
+func runs() -> Array[Run]:
+	return _runs
+
+
+## Null for one that never ran.
+func find(event_id: String) -> Run:
+	for run: Run in _runs:
+		if run.id == event_id:
+			return run
+
+	return null
 
 
 ## Null for one the pack doesn't have.
@@ -76,6 +98,14 @@ func count(base: FakeBase, fact: Fact) -> void:
 		var worth := _worth(run.template, fact)
 		if worth > 0 and _unmet(base, run.template).is_empty():
 			base.event_points[run.id] = base.event_points.get(run.id, 0) + worth
+			base.event_reached_ms[run.id] = fact.at_ms
+
+
+## Keeps for the rankings what `base` has scored, now that it is saved.
+func save(base: FakeBase) -> void:
+	for run: Run in _runs:
+		if run.id in base.event_points:
+			run.ranking.save(base.id, base.event_points[run.id], base.event_reached_ms[run.id])
 
 
 ## The events that close up to `now_ms` and that `base` can have something in. `since_ms` is when
@@ -86,17 +116,18 @@ func closing(base: FakeBase, since_ms: int, now_ms: int) -> Array[Run]:
 		func(run: Run) -> bool:
 			return (
 				run.closes_ms() <= now_ms
+				and run.id not in base.closed_events
 				and (run.ends_ms > since_ms or run.id in base.event_points)
 			)
 	)
 
 
-## Pays what was reached in `run` and not claimed, as it closes. After that the base has nothing in
-## it any more.
+## Pays what was reached in `run` and not claimed, as it closes. After that the base only has its
+## points, for the ranking.
 func close(base: FakeBase, run: Run) -> void:
 	var points: int = base.event_points.get(run.id, 0)
 	var claimed := _claimed_in(base, run.id)
-	base.event_points.erase(run.id)
+	base.closed_events.append(run.id)
 	base.event_claims.erase(run.id)
 
 	var owed := range(run.template.tiers.size()).filter(
@@ -121,10 +152,9 @@ func close(base: FakeBase, run: Run) -> void:
 
 ## The engine's code for why a tier can't be claimed, or an empty text.
 func problem(base: FakeBase, event_id: String, tier: int, now_ms: int) -> String:
-	var is_scheduled := RegEx.create_from_string(SCHEDULED_ID).search(event_id) != null
-	if tier < 0 or not (is_scheduled or FakeJoinRequests.is_id(event_id)):
+	if tier < 0 or not is_id(event_id):
 		return "BAD_REQUEST"
-	var run := _find(event_id)
+	var run := find(event_id)
 	if not run:
 		return "UNKNOWN_EVENT"
 	if now_ms < run.begins_ms:
@@ -138,7 +168,7 @@ func problem(base: FakeBase, event_id: String, tier: int, now_ms: int) -> String
 ## Gives `base` the reward of a tier, and the engine's answer about what it got.
 func claim(base: FakeBase, event_id: String, tier: int) -> Dictionary:
 	base.event_claims[event_id] = _claimed_in(base, event_id) + [tier]
-	return base.give(_find(event_id).template.tiers[tier].reward)
+	return base.give(find(event_id).template.tiers[tier].reward)
 
 
 ## The engine's answer about the events for `base`, with the fields this client reads, and the state
@@ -180,15 +210,6 @@ func _tier_to_view(tier: EventDefinition.Tier, points: int, is_claimed: bool) ->
 		"reached": points >= tier.points,
 		"claimed": is_claimed,
 	}
-
-
-## Null for one that never ran.
-func _find(event_id: String) -> Run:
-	for run: Run in _runs:
-		if run.id == event_id:
-			return run
-
-	return null
 
 
 func _problem_with_tier(base: FakeBase, run: Run, tier: int) -> String:

@@ -77,6 +77,12 @@ func keep_only(kept_ids: Array[String]) -> void:
 			_let_go(base_id)
 
 
+## Says that what is known of them may be old now. It is read again when somebody asks.
+func outdate() -> void:
+	for kept: KeptAnswer in _profiles.values():
+		kept.outdate()
+
+
 func forget() -> void:
 	keep_only([])
 	_last_read = null

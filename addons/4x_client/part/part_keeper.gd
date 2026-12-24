@@ -31,7 +31,7 @@ const NEVER_MS := 9_223_372_036_854_775_807
 const MS_PER_SECOND := 1000.0
 
 ## Whether orders on the base, jobs that end there and what marches do make the part old, because
-## the server counts them for it.
+## the server counts them for it. What no order changes stays as it is, see `kept_answer.gd`.
 var follows_base := false
 
 ## Whether the base itself has what the part shows. Then its news is the part's.
@@ -87,7 +87,7 @@ func start(base: BaseKeeper) -> void:
 	_base = base
 	base.changed.connect(base_changed.emit)
 	if follows_base:
-		base.moved_on.connect(outdate)
+		base.moved_on.connect(outdate_for_order)
 	if shows_base:
 		base.changed.connect(changed.emit)
 		base.march_arrived.connect(march_arrived.emit)
@@ -101,8 +101,8 @@ func start(base: BaseKeeper) -> void:
 func stop() -> void:
 	if _base:
 		_base.changed.disconnect(base_changed.emit)
-		if _base.moved_on.is_connected(outdate):
-			_base.moved_on.disconnect(outdate)
+		if _base.moved_on.is_connected(outdate_for_order):
+			_base.moved_on.disconnect(outdate_for_order)
 	_base = null
 	for answer: KeptAnswer in _answers:
 		answer.stop()
@@ -116,7 +116,8 @@ func outdate() -> void:
 		answer.outdate()
 
 
-## The same for an order of another part, which leaves alone what no order changes.
+## The same for an order of another part or news of the base, which leaves alone what no order
+## changes.
 func outdate_for_order() -> void:
 	for answer: KeptAnswer in _answers:
 		if answer.follows_orders:
@@ -156,14 +157,14 @@ func read_base_again() -> void:
 		_base.read_again()
 
 
-## Reads something once that isn't kept, for somebody who waits for it. `address` is a whole one, so
-## it starts with a `/`.
-func look_up(address: String) -> Answer:
+## Reads something once that isn't kept. `address` is a whole one, so it starts with a `/`. When
+## nobody waits for it, `is_awaited` is false. Then a read that fails holds up no other one.
+func look_up(address: String, is_awaited: bool = true) -> Answer:
 	if not _base:
 		return Answer.refusal(FourXResult.NOT_SIGNED_IN)
 
 	var request := Request.read(address)
-	request.is_awaited = true
+	request.is_awaited = is_awaited
 	return await _courier.deliver(request)
 
 
