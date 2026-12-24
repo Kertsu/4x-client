@@ -13,6 +13,7 @@ const FAKE_SERVER := 0
 const REAL_ENGINE := 1
 
 const PricierPack := preload("pricier_pack.gd")
+const SeasonPack := preload("season_pack.gd")
 
 ## Enough on the fake server to see that an order is under way.
 const ANSWER_DELAY_SECONDS := 0.3
@@ -32,6 +33,7 @@ const SECONDS_UNTIL_EVENT_BEGINS := 5
 const SECONDS_UNTIL_EVENT_ENDS := 35
 ## Neighbours who have points in it, by their names.
 const RIVALS: Dictionary[String, int] = {"Ada": 12, "Bob": 3}
+const SECONDS_UNTIL_QUEST_STARTS := 10
 const SLEEP_SECONDS := 3600
 const DAY_SECONDS := 24 * 3600
 ## After that, an account that was to be deleted is gone.
@@ -46,6 +48,10 @@ var _fake: FourXFakeServer
 var _more_food := 0
 ## The ids of the rivals, by their names.
 var _rival_ids: Dictionary[String, String] = {}
+## When the quest of the new season starts there, in Unix seconds. 0 until that has begun.
+var _quest_starts_at := 0
+## How far the fake server's time is ahead.
+var _slept_seconds := 0
 
 @onready var _server: OptionButton = %Server
 @onready var _new_player: Button = %NewPlayer
@@ -65,6 +71,7 @@ var _rival_ids: Dictionary[String, String] = {}
 @onready var _short_event: Button = %ShortEvent
 @onready var _raise_price: Button = %RaisePrice
 @onready var _need_update: Button = %NeedUpdate
+@onready var _season: Button = %Season
 @onready var _sleep: Button = %Sleep
 @onready var _sleep_a_day: Button = %SleepADay
 @onready var _sleep_until_deleted: Button = %SleepUntilDeleted
@@ -89,15 +96,14 @@ func _ready() -> void:
 	_add_wounded.pressed.connect(_put_wounded_in)
 	_short_offer.pressed.connect(_put_offer_on_sale)
 	_short_event.pressed.connect(_start_event)
-	_raise_price.pressed.connect(_change_pack)
+	_raise_price.pressed.connect(_raise_the_price)
 	_need_update.pressed.connect(
 		func() -> void: _fake.set_min_version(FourXApp.ANDROID, NEXT_APP_VERSION)
 	)
-	_sleep.pressed.connect(func() -> void: _fake.skip(SLEEP_SECONDS))
-	_sleep_a_day.pressed.connect(func() -> void: _fake.skip(DAY_SECONDS))
-	_sleep_until_deleted.pressed.connect(
-		func() -> void: _fake.skip(DAYS_UNTIL_DELETED * DAY_SECONDS)
-	)
+	_season.pressed.connect(_begin_season)
+	_sleep.pressed.connect(_skip.bind(SLEEP_SECONDS))
+	_sleep_a_day.pressed.connect(_skip.bind(DAY_SECONDS))
+	_sleep_until_deleted.pressed.connect(_skip.bind(DAYS_UNTIL_DELETED * DAY_SECONDS))
 	_lose_answer.pressed.connect(func() -> void: _fake.lose_next_answer())
 	_refuse_order.pressed.connect(func() -> void: _fake.refuse_next_order(NEW_CODE))
 	_play_elsewhere.pressed.connect(func() -> void: _fake.end_session())
@@ -131,6 +137,8 @@ func _choose(server: int) -> void:
 	_fake.answer_delay_seconds = SIGN_IN_DELAY_SECONDS
 	_more_food = 0
 	_rival_ids.clear()
+	_quest_starts_at = 0
+	_slept_seconds = 0
 	_no_connection.set_pressed_no_signal(false)
 	_busy.set_pressed_no_signal(false)
 	server_chosen.emit(_fake, _choose_pack(), _old_pack.button_pressed)
@@ -152,10 +160,29 @@ func _put_offer_on_sale() -> void:
 	_fake.set_offer_times("harvest-deal", SECONDS_UNTIL_OFFER_BEGINS, SECONDS_UNTIL_OFFER_ENDS)
 
 
-## An operator puts a new pack on the server, in which a guard costs more.
-func _change_pack() -> void:
+func _skip(seconds: int) -> void:
+	_slept_seconds += seconds
+	_fake.skip(seconds)
+
+
+func _raise_the_price() -> void:
 	_more_food += MORE_FOOD
-	_fake.update_pack(PricierPack.new(PACK_FOLDER, _more_food))
+	_change_pack()
+
+
+## The hospital and a quest are taken out, and another quest starts a little later.
+func _begin_season() -> void:
+	var now := int(Time.get_unix_time_from_system()) + _slept_seconds
+	_quest_starts_at = now + SECONDS_UNTIL_QUEST_STARTS
+	_change_pack()
+
+
+## An operator puts a new pack on the server.
+func _change_pack() -> void:
+	if _quest_starts_at:
+		_fake.update_pack(SeasonPack.new(PACK_FOLDER, _more_food, _quest_starts_at))
+	else:
+		_fake.update_pack(PricierPack.new(PACK_FOLDER, _more_food))
 
 
 func _start_event() -> void:

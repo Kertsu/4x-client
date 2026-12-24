@@ -34,6 +34,7 @@ const FakeNodes := preload("fake_nodes.gd")
 const FakePlayer := preload("fake_player.gd")
 const FakeProfiles := preload("fake_profiles.gd")
 const FakeRankings := preload("fake_rankings.gd")
+const FakeRetirement := preload("fake_retirement.gd")
 const FakeSessions := preload("fake_sessions.gd")
 const FakeSpawns := preload("fake_spawns.gd")
 const FakeStore := preload("fake_store.gd")
@@ -120,6 +121,7 @@ func _init(pack: PackSource, clock: Clock = null) -> void:
 
 	_clock = clock if clock else SystemClock.new()
 	_ahead_of_ticks_ms = _clock.wall_ms() - _clock.ticks_ms()
+	FakeRetirement.note(_pack, null, _now_ms())
 	_map = FakeMap.new(_pack.map)
 	_spawns = FakeSpawns.new(_pack)
 	_alliances = FakeAlliances.new(_pack, _profiles)
@@ -516,9 +518,12 @@ func skip(seconds: float) -> void:
 ## [FourXServerPack] changes to it soon, see [signal FourXClient.pack_changed]. Every base stays as
 ## it is, and has nothing of what is new. The engine only takes a pack that has every id, level and
 ## slot of the one before, so give this no other one either. Offers begin and end when the new pack
-## says so, also after [method set_offer_times].
+## says so, also after [method set_offer_times]. A quest that it takes out counts nothing from now
+## on.
 func update_pack(pack: PackSource) -> void:
-	_pack.replace_with(Pack.new(pack))
+	var newer := Pack.new(pack)
+	FakeRetirement.note(newer, _pack, _now_ms())
+	_pack.replace_with(newer)
 	_read(pack)
 	_map.open(_pack.map)
 	for player: FakePlayer in [_last_player] + _players.values():

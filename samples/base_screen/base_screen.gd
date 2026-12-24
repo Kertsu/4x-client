@@ -30,6 +30,8 @@ const NEWS_LINES := 5
 var _client: FourXClient
 var _resource_labels: Dictionary[String, Label] = {}
 var _rows: Array[OrderRow] = []
+## What the rows are for.
+var _listed: Array = []
 var _vip_row: VipRow
 var _daily_reward_row: DailyRewardRow
 var _quest_list: QuestList
@@ -232,9 +234,23 @@ func _on_report_arrived(report: FourXReport) -> void:
 	_tell("New report: %s" % Wording.report(report))
 
 
+## What there is to show. It gets shorter when the last of something is gone that the pack has taken
+## out.
+func _list() -> Array:
+	return [
+		_client.resource_ids(),
+		_client.role_ids(),
+		_client.item_ids(),
+		_client.building_ids(),
+		_client.unit_ids(),
+		_client.research_ids(),
+	]
+
+
 ## One row for each resource, role, item, unit and research in the game's pack, and for each
 ## building the base may have.
 func _add_rows() -> void:
+	_listed = _list()
 	for resource_id: String in _client.resource_ids():
 		var label := Label.new()
 		_resources.add_child(label)
@@ -329,6 +345,9 @@ func _clear_rows() -> void:
 
 func _redraw() -> void:
 	if not _client.is_signed_in() or _client.is_update_required():
+		return
+	if _base.visible and _list() != _listed:
+		_show_rows()
 		return
 
 	_status.text = "Online" if _client.is_online() else "No connection. Trying again…"

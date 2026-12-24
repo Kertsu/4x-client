@@ -23,6 +23,8 @@ static func missing(
 ) -> Array[FourXMissing]:
 	if research_id not in pack.research:
 		return [FourXMissing.new("UNKNOWN_RESEARCH", research_id)]
+	if pack.is_retired(Pack.RESEARCH, research_id):
+		return [FourXMissing.new("RETIRED", research_id)]
 
 	var entries: Array[FourXMissing] = []
 	var running := base.researches_at(now_ms)
@@ -38,6 +40,7 @@ static func missing(
 		return entries
 
 	entries.append_array(OrderRules.unmet(base, level.requires, now_ms))
+	OrderRules.leave_out_retired(pack, base, entries, now_ms)
 	entries.append_array(OrderRules.unpaid(base, level.cost, level.item_cost, 1, now_ms))
 	return entries
 

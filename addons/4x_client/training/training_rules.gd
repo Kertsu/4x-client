@@ -30,6 +30,9 @@ static func missing(
 	if unit_id not in pack.units:
 		entries.append(FourXMissing.new("UNKNOWN_UNIT", unit_id))
 		return entries
+	if pack.is_retired(Pack.UNITS, unit_id):
+		entries.append(FourXMissing.new("RETIRED", unit_id))
+		return entries
 
 	var unit := pack.units[unit_id]
 	var running := _running_in(pack, base, unit.trained_in, now_ms)
@@ -47,6 +50,7 @@ static func missing(
 		)
 
 	entries.append_array(OrderRules.unmet(base, unit.requires, now_ms))
+	OrderRules.leave_out_retired(pack, base, entries, now_ms)
 	entries.append_array(OrderRules.unpaid(base, unit.cost, unit.item_cost, count, now_ms))
 	return entries
 

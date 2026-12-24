@@ -33,6 +33,8 @@ extends RefCounted
 ## [code]TRAINING_BUILDING_NOT_BUILT[/code], [code]UNKNOWN_BUILDING[/code],
 ## [code]UNKNOWN_UNIT[/code], [code]UNKNOWN_RESEARCH[/code]: [member id] is the building, unit or
 ## research.
+## [br]- [code]RETIRED[/code]: the content pack has taken it out. [member id] is the building, unit,
+## research or role.
 ## [br]- [code]INVALID_TARGET[/code], [code]UNKNOWN_ITEM[/code], [code]ALREADY_UNLOCKED[/code],
 ## [constant FourXResult.ITEM_NOT_SUPPORTED]: [member id] is the item.
 ## [br]- [code]INSUFFICIENT_UNITS[/code]: [member id] is the unit, [member needed] how many should

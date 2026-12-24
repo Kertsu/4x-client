@@ -46,7 +46,8 @@ func to_view(base: FakeBase, now_ms: int) -> Dictionary:
 	var state := base.to_state()
 	var offers := []
 	for offer: OfferDefinition in _offers.values():
-		offers.append(_offer_to_view(base, state, offer, now_ms))
+		if not offer.is_retired:
+			offers.append(_offer_to_view(base, state, offer, now_ms))
 	return {"offers": offers}
 
 
@@ -57,7 +58,7 @@ func problem(base: FakeBase, offer_id: String, now_ms: int) -> String:
 
 	var offer := _offers[offer_id]
 	var state := base.to_state()
-	if now_ms < offer.begins_ms or now_ms >= offer.ends_ms:
+	if offer.is_retired or now_ms < offer.begins_ms or now_ms >= offer.ends_ms:
 		return "OFFER_UNAVAILABLE"
 	if _is_locked(base, state, offer, now_ms):
 		return "OFFER_LOCKED"

@@ -140,6 +140,12 @@ layout_mode = 2
 tooltip_text = "The server takes this app from version 2.0.0 on, and it says that it is 1.0.0"
 text = "Need a newer app"
 
+[node name="Season" type="Button" parent="Margin/Page/ServerPanel/States"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "The server gets a new content pack: the hospital and the daily quest are taken out, and another quest starts in 10 seconds"
+text = "New season"
+
 [node name="Sleep" type="Button" parent="Margin/Page/ServerPanel/States"]
 unique_name_in_owner = true
 layout_mode = 2

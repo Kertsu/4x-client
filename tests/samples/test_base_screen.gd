@@ -177,6 +177,42 @@ func test_offers_to_delete_only_what_an_old_app_can() -> void:
 	assert_true(other_row._button.visible)
 
 
+## Whoever has a hospital keeps it, and what was reached can still be claimed.
+func test_shows_a_new_season() -> void:
+	await _until(func() -> bool: return _text_of("%Status") == "Online")
+	_press_in("%Buildings", 1)
+	await _until(func() -> bool: return _text_of("%Jobs").begins_with("farm to level 2"))
+	_press("Sleep 1 hour")
+	_press("3 wounded")
+	_press("New season")
+	await _until_the_pack_is_new()
+	assert_string_contains(_texts_in_row("hospital, level 2"), "nobody gets this any more")
+	await _until(func() -> bool: return _texts_in("%Quests").contains("daily-work"))
+	assert_false(_texts_in("%Quests").contains("harvest-festival"), "it starts later")
+
+	_press_shown("%Quests", "Claim")
+	await _until(func() -> bool: return not _texts_in("%Quests").contains("daily-work"))
+	_press("Sleep 1 hour")
+	await _until(func() -> bool: return _texts_in("%Quests").contains("harvest-festival"))
+	var quests := _texts_in("%Quests")
+	assert_lt(quests.find("harvest-festival"), quests.find("settle-in"), "in the pack's order")
+	assert_lt(_width_needed(), _width_of_the_window(), "the page still fits")
+
+
+## The rows follow what the base has.
+func test_a_row_comes_with_the_first_of_what_was_taken_out() -> void:
+	await _until(func() -> bool: return _text_of("%Status") == "Online")
+	_press("New season")
+	await _until_the_pack_is_new()
+	assert_true(_is_on_screen("%Buildings", "hall, level 1"))
+	assert_false(_texts_in("%Buildings").contains("hospital"))
+	_press("3 wounded")
+	await _until(func() -> bool: return _texts_in("%Buildings").contains("hospital, level 2"))
+	_press("Raise a price")
+	await _until(func() -> bool: return _is_on_screen("%Units", "Costs 25 food, 0:03"))
+	assert_string_contains(_texts_in_row("hospital, level 2"), "nobody gets this any more")
+
+
 func test_says_nothing_about_the_next_vip_level_until_the_level_is_known() -> void:
 	var folder := FourXPackFolder.new("res://samples/base_screen/pack")
 	var client := FourXClient.new(FourXFakeServer.new(folder), folder)
@@ -683,6 +719,13 @@ func test_says_that_the_account_was_deleted_and_starts_over() -> void:
 
 func _building_bonus(level: Dictionary) -> FourXBuildingBonus:
 	return FourXBuildingBonus.new(JsonRecord.of(level, "", []), true)
+
+
+## The client reads its files one after the other, each as slow as on a phone.
+func _until_the_pack_is_new() -> void:
+	var is_told := func() -> bool: return _text_of("%News").contains("The server has a new pack")
+	var has_come: bool = await wait_until(is_told, 3 * LONGEST_WAIT_SECONDS)
+	assert_true(has_come)
 
 
 func _until(is_so: Callable) -> void:

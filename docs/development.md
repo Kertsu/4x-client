@@ -25,7 +25,7 @@ There are three: the base screen, a map to drag around, and two players who can 
 
 Tick "Start with an old pack" to see [the server's pack](client.md#the-servers-pack) replace the one that the game came with. The news say what a guard costs before and after signing in. On the real engine, untick it and tick it again: the second time, the new price is there before signing in, because the pack was kept.
 
-"Raise a price" puts a new pack on the fake server, in which a guard costs 5 food more. The screen makes its rows again when it hears of that.
+"Raise a price" puts a new pack on the fake server, in which a guard costs 5 food more. The screen makes its rows again when it hears of that. "New season" does the same with a pack in which the hospital and the daily quest are taken out and a quest starts 10 seconds later. Whoever has a hospital by then keeps it, and "3 wounded" gives you one. "New player" gets none.
 
 "Need a newer app" lets the fake server refuse the sample, which says there that it is version 1.0.0 on Android. The screen then shows what a player would see. Choose the server again to start over.
 
@@ -59,6 +59,8 @@ Luck is the same on both when a scenario says so: `fix_rolls()` gives the number
 The engine gives a new base any free place at the edge of the map, so the map in `tests/content/` has room for only two, and is the same when seen in a mirror along its diagonal. `transcript.gd` uses that mirror, so the recorded answers don't depend on who got which place. Keep it that way: put new things on the diagonal. The way there is then as long from both places, too. A third player in a scenario is refused with `MAP_FULL`.
 
 A scenario for three or more players has a script with a pack of its own: `pack_folder()` says which, and `tests/content_with_room/` is one with a bigger map. In `tests/content_for_three/`, all three can be in one alliance, and in `tests/content_with_ranks/` that has ranks and titles. In `tests/content_with_identity/`, another name or tag of an alliance costs something and starts a wait, and in `tests/content_with_help/` its members can help each other to build. Nobody can say who gets which place there, so the recorded answers leave the places out. Don't look at the map in such a scenario. The runner starts the engine again for another pack, on a database of its own.
+
+In `tests/content_retired/`, half of everything that `tests/content_retiring/` has is taken out. The engine keeps that moment by the clock of its database, so the runner sets that one, too.
 
 `tests/content_with_nodes/` is for what makes marches carry more and gather faster, with percents that aren't whole numbers. The nodes stand on the diagonal here too.
 

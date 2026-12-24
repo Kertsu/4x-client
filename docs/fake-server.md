@@ -58,6 +58,7 @@ Set it up before signing in, or change it while playing, with calls such as `Cli
 | A node to fight for                            | the same, before the player's march gets there                                |
 | An ally at a node, so nobody fights            | `set_alliance()` for both, and then the same or `set_node()`                  |
 | An empty node, full again in 60 seconds        | `empty_node("node-1", 60)`                                                    |
+| Something the pack has taken out               | Give it `"retired": true` in the pack, or in the one for `update_pack()`      |
 | A newer pack on the server                     | `update_pack(FourXPackFolder.new("res://newer_content"))`, also while playing |
 | An app that is too old                         | `set_min_version(FourXApp.ANDROID, "2.0.0")`, see below                       |
 | No connection                                  | `is_reachable = false`                                                        |
@@ -93,7 +94,9 @@ var client := FourXClient.new(server, FourXServerPack.new("res://content"))
 
 `update_pack()` changes it while somebody plays. The client hears of it with its next request, reads the new pack and [changes to it](client.md#a-new-pack-while-the-game-runs). The server plays by the new one at once: bases keep what they have, and get nothing of what is new. Like on the engine, that also holds for a new resource. A base makes none of it until it was given some.
 
-The engine doesn't start with a pack that has lost an id, a level or a slot, or whose days start at another hour. The fake server doesn't check that. Nothing is stored on the phone here, because this server forgets everybody too.
+What a pack marks as `retired` is taken out from the moment the fake server plays with it, and for the pack that it starts with, that is the start. A quest counts what happened before. An event that was taken out goes on like any other here, and `add_event()` still starts one.
+
+The engine doesn't start with a pack that has lost an id, a level or a slot, whose days start at another hour, or in which something still names what was taken out. The fake server doesn't check that. Nothing is stored on the phone here, because this server forgets everybody too.
 
 ## An app that is too old
 

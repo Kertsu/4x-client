@@ -1,0 +1,4 @@
+[
+    { "id": "crate-deal", "currency": "food", "price": 5, "reward": { "items": { "crate": 1 } } },
+    { "id": "relic-deal", "currency": "food", "price": 5, "reward": { "items": { "old-crate": 1 } } }
+]

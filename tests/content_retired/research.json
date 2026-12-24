@@ -1,0 +1,4 @@
+[
+    { "id": "tactics", "levels": [{ "researchSeconds": 5 }] },
+    { "id": "lore", "retired": true, "levels": [{ "researchSeconds": 10 }, { "researchSeconds": 10 }] }
+]

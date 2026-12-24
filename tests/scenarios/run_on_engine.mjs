@@ -65,6 +65,7 @@ async function startEngine(port) {
         databases.set(packFolder, await createDatabase(`pack_${databaseCount++}`));
     }
     const url = databases.get(packFolder);
+    await setDatabaseClock(url);
     const app = await createApp({
         databaseUrl: url,
         contentPackDir: packFolder,
@@ -96,6 +97,19 @@ async function createDatabase(name) {
     const url = new URL(databaseUrl);
     url.pathname = name;
     return url.href;
+}
+
+// When a pack takes something out, the engine keeps that moment by the clock of its database, and by
+// nothing else there. So a function of the same name stands before Postgres' own one.
+async function setDatabaseClock(url) {
+    const client = new Client({ connectionString: url });
+    await client.connect();
+    await client.query(`alter database ${client.database} set search_path = public, pg_catalog`);
+    await client.query(
+        `create or replace function public.clock_timestamp() returns timestamptz
+        language sql as $$ select '${now.toISOString()}'::timestamptz $$`,
+    );
+    await client.end();
 }
 
 async function changePack(folder) {

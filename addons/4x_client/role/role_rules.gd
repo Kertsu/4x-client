@@ -10,6 +10,8 @@ static func missing(pack: Pack, base: BaseState, role_id: String) -> Array[FourX
 	var entries: Array[FourXMissing] = []
 	if role_id not in pack.roles:
 		entries.append(FourXMissing.new("UNKNOWN_ROLE", role_id))
+	if pack.is_retired(Pack.ROLES, role_id):
+		entries.append(FourXMissing.new("RETIRED", role_id))
 	if base.role:
 		entries.append(FourXMissing.new("ROLE_ALREADY_CHOSEN", role_id))
 	return entries

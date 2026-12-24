@@ -41,6 +41,8 @@ The first version. Played through against 4x-engine at commit `3e162cd`.
 - Give the members of an alliance ranks and titles, when the content pack has them, and ask what is missing for one. Ask what the player may do there with `can()`, and whom they may send away.
 - Ask what a rank or a title of the alliance pays and how often, what of it waits and for how long, and claim it all. It stays after leaving.
 - Help each other to build in the alliance: ask for help with an upgrade, see who wants some and for how long still, and help. An upgrade that others helped with shows its new end by itself.
+- See nothing any more of what the content pack has `retired`, unless the base has some of it: `building_ids()` and the other lists leave it out, and `missing_for_upgrade()` and the like say `RETIRED`. What a player has of it goes on. Where one of several levels is enough, `any_of` names only those that can still be reached.
+- See a quest with an `availableFrom` as soon as that moment has come, and one that was retired for as long as it has a step to claim.
 - Write to everybody in the alliance, when the player's rank allows it, and read what others wrote, with who and when. Ask first whether the text is fine and when the alliance can write again.
 - Ask for the reports of what happened to the base, also while the player was away, with `client.reports`: how a march went and what it really brought, purchases, daily rewards and what the server paid by itself.
 - Ask how many of these reports are new, hear once of each that arrives, and mark one or all of them as read.

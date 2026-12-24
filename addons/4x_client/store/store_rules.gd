@@ -22,7 +22,7 @@ static func offer_at(
 		offer.remaining = maxi(0, terms.limit - terms.purchased_at(now_ms))
 	offer.reset = terms.reset
 	offer.resets_ms = terms.resets_ms_at(now_ms)
-	offer.locked_by = _unmet(base, terms, now_ms, vip_level)
+	offer.locked_by = _unmet(pack, base, terms, now_ms, vip_level)
 	offer.is_on_sale = terms.begins_ms <= now_ms and now_ms < terms.ends_ms
 	offer.begins_ms = terms.begins_ms
 	offer.ends_ms = terms.ends_ms
@@ -57,9 +57,10 @@ static func _cost(pack: Pack, base: BaseState, terms: OfferTerms) -> FourXCost:
 ## Levels go by what the base has now. A VIP level is only missing when nothing says that the player
 ## has it: neither the level that is known, nor the server, which may have opened the offer since.
 static func _unmet(
-	base: BaseState, terms: OfferTerms, now_ms: int, vip_level: int
+	pack: Pack, base: BaseState, terms: OfferTerms, now_ms: int, vip_level: int
 ) -> Array[FourXMissing]:
 	var entries := OrderRules.unmet(base, terms.requires, now_ms)
+	OrderRules.leave_out_retired(pack, base, entries, now_ms)
 	for entry: FourXMissing in entries:
 		entry.reason = "OFFER_LOCKED"
 	if terms.vip_level > vip_level and terms.was_locked:
