@@ -35,6 +35,21 @@ func test_the_weight_of_a_rule_goes_before_that_of_the_event() -> void:
 	assert_eq(weights, [0.0, 1.5, 1.5])
 
 
+func test_a_place_wins_what_its_range_says() -> void:
+	var first := {"from": 1, "to": 1, "reward": {"items": {"medal": 1}}}
+	var next := {"from": 3, "to": 4, "reward": {"resources": {"wood": 5}}}
+	var event := _event({"rankRewards": {"personal": [first, next], "alliance": [first]}})
+
+	assert_eq(event.reward_for(1).items, {"medal": 1})
+	assert_eq([event.reward_for(2), event.reward_for(5)], [null, null])
+	assert_eq(
+		[event.reward_for(3).resources, event.reward_for(4).resources], [{"wood": 5}, {"wood": 5}]
+	)
+	assert_eq(event.prize_days, 0)
+	assert_eq(_event({"prizeExpiresDays": 3}).prize_days, 3)
+	assert_null(_event({}).reward_for(1))
+
+
 func test_a_pack_without_events_has_none() -> void:
 	var problems: Array[String] = []
 	assert_eq(EventDefinition.all_in(PackInMemory.new({}), problems), [])

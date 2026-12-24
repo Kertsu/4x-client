@@ -521,6 +521,7 @@ func test_shows_the_player_in_the_ranking_of_an_event() -> void:
 	)
 	_press("Job that ends in 5 s")
 	await _until(func() -> bool: return _text_of("%Events").contains("ends in 0:"))
+	await _until(func() -> bool: return _text_of("%News").contains("5 × guard trained."))
 	await _until(func() -> bool: return _texts_in("%EventClaims") == "Rewards waiting: 1")
 
 	# With this order, the server saves what the player has scored.
@@ -540,10 +541,68 @@ func test_the_ranking_of_an_event_that_is_gone_outlives_a_new_pack() -> void:
 	await _until(func() -> bool: return _texts_in("%EventPlaces").begins_with(title))
 	assert_eq(_text_of("%Events"), "none")
 	_press("Raise a price")
-	await _until(func() -> bool: return _text_of("%News").contains("The server has a new pack"))
+	await _until_the_pack_is_new()
 
 	await _until(func() -> bool: return _texts_in("%EventPlaces").contains("2. Bob: 3 points"))
 	assert_true(_texts_in("%EventPlaces").begins_with(title))
+
+
+func test_shows_a_prize_and_claims_it() -> void:
+	await _until(func() -> bool: return _texts_in("%Prizes") == "Prizes waiting: 0")
+	_press("Prize for 1 min")
+	await _until(func() -> bool: return _texts_in("%Prizes").begins_with("Prizes waiting: 1"))
+	assert_string_contains(
+		_texts_in("%Prizes"),
+		"Place 1 in building-spree: 5 gems, 300 wood, 1 × speed-up, no room for 10"
+	)
+	assert_lt(_width_needed(), _width_of_the_window(), "the page still fits")
+
+	_press_shown("%Prizes", "Claim")
+	assert_false(_can_press("%Prizes", "Claim"), "one tap is enough")
+	await _until(func() -> bool: return _text_of("%News").contains("You got 5 gems, 19"))
+	assert_eq(_texts_in("%Prizes"), "Prizes waiting: 0")
+
+
+## Until the server has decided about one, nobody knows how much room is left for the other.
+func test_claims_one_prize_after_the_other() -> void:
+	await _until(func() -> bool: return _texts_in("%Prizes") == "Prizes waiting: 0")
+	_press("Prize for 1 min")
+	_press("Prize for 1 min")
+	await _until(func() -> bool: return _texts_in("%Prizes").begins_with("Prizes waiting: 2"))
+	_press_shown("%Prizes", "Claim")
+	var buttons := screen.get_node("%Prizes").find_children("*", "Button", true, false)
+	assert_eq(
+		buttons.map(func(button: Button) -> bool: return button.disabled), [true, true] as Array
+	)
+	await _until(func() -> bool: return _text_of("%News").contains("You got 5 gems, "))
+	assert_true(_can_press("%Prizes", "Claim"))
+	assert_string_contains(_texts_in("%Prizes"), "no room for 300 wood")
+
+
+func test_the_ranking_of_an_event_brings_a_prize() -> void:
+	await _until(func() -> bool: return _texts_in("%Prizes") == "Prizes waiting: 0")
+	_press("Event for 30 s")
+	await _until(func() -> bool: return _text_of("%Events").contains("begins in"))
+	_press("Job that ends in 5 s")
+	await _until(func() -> bool: return _text_of("%Events").contains("ends in 0:"))
+	await _until(func() -> bool: return _text_of("%Events").contains(": 5 points\n"))
+	_press("Sleep 1 hour")
+	await _until(
+		func() -> bool:
+			return _texts_in("%Prizes").contains("Place 2 in building-spree: 100 wood, ")
+	)
+
+
+func test_says_what_a_prize_is_for() -> void:
+	var prize := FourXPrize.new()
+	prize.kind = FourXPrize.EVENT_PLACE
+	prize.details = {"templateId": "sprint", "rank": null, "allianceRank": 2.0}
+	prize.reward.resources = {"food": 20}
+	assert_eq(Wording.prize(prize, INF), "Place 2 of your alliance in sprint: 20 food")
+	prize.details.rank = 1.0
+	assert_string_starts_with(Wording.prize(prize, 5), "Place 1 and Place 2 of your alliance in")
+	prize.kind = "season.won"
+	assert_eq(Wording.prize(prize, 5), "season.won: 20 food, 0:05 left")
 
 
 func test_says_what_a_place_is_like() -> void:

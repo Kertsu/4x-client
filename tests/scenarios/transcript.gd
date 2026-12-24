@@ -27,6 +27,7 @@ const MapPiece := preload("res://addons/4x_client/map/map_piece.gd")
 const Membership := preload("res://addons/4x_client/alliance/membership.gd")
 const Pack := preload("res://addons/4x_client/pack/pack.gd")
 const OfferList := preload("res://addons/4x_client/store/offer_list.gd")
+const PrizeList := preload("res://addons/4x_client/prize/prize_list.gd")
 const QuestBoard := preload("res://addons/4x_client/quest/quest_board.gd")
 const RankingPage := preload("res://addons/4x_client/event/ranking_page.gd")
 const ReportList := preload("res://addons/4x_client/report/report_list.gd")
@@ -197,6 +198,11 @@ static func _take(request: Request, content: JsonRecord) -> Object:
 
 	if "/events/" in request.path:
 		return FourXReward.of(content)
+
+	if "/prizes" in request.path:
+		if request.is_action():
+			return FourXReward.of(content)
+		return PrizeList.of(content, 0)
 
 	if "/quests" in request.path:
 		if request.is_action():

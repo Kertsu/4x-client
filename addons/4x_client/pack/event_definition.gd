@@ -21,6 +21,10 @@ var settle_seconds: int
 var requires: Array[Requirement]
 var scores: Array[Score] = []
 var tiers: Array[Tier] = []
+## What the places in its final ranking win, without those of alliances.
+var places: Array[Places] = []
+## How many days such a prize can be claimed, or 0 for good.
+var prize_days: int
 
 
 ## What scores for the player, and what those points are multiplied by.
@@ -33,6 +37,14 @@ class Score:
 class Tier:
 	extends RefCounted
 	var points: int
+	var reward: FourXReward
+
+
+## The places from one to another, both included.
+class Places:
+	extends RefCounted
+	var from: int
+	var to: int
 	var reward: FourXReward
 
 
@@ -54,6 +66,13 @@ func _init(entry: JsonRecord) -> void:
 		tier.points = listed.whole_number("points")
 		tier.reward = FourXReward.of(listed.record("reward"))
 		tiers.append(tier)
+	prize_days = entry.whole_number("prizeExpiresDays", 0)
+	for listed: JsonRecord in entry.record("rankRewards", {}).records("personal", []):
+		var rewarded := Places.new()
+		rewarded.from = listed.whole_number("from")
+		rewarded.to = listed.whole_number("to")
+		rewarded.reward = FourXReward.of(listed.record("reward"))
+		places.append(rewarded)
 
 
 ## Every event of a pack, in its order. A pack without events has none.
@@ -63,6 +82,15 @@ static func all_in(source: PackSource, problems: Array[String]) -> Array[EventDe
 	for entry: JsonRecord in JsonRecord.of(kinds, "", problems).records("events", []):
 		events.append(EventDefinition.new(entry))
 	return events
+
+
+## What this place wins, or null.
+func reward_for(rank: int) -> FourXReward:
+	for rewarded: Places in places:
+		if rank >= rewarded.from and rank <= rewarded.to:
+			return rewarded.reward
+
+	return null
 
 
 ## The weight for the player's own points. An event has others for alliances and worlds.

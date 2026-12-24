@@ -11,6 +11,13 @@
         "tiers": [
             { "points": 5, "reward": { "resources": { "planks": 20 } } },
             { "points": 20, "reward": { "resources": { "gems": 2 }, "items": { "speed-up": 1 } } }
-        ]
+        ],
+        "rankRewards": {
+            "personal": [
+                { "from": 1, "to": 1, "reward": { "resources": { "wood": 300, "gems": 5 }, "items": { "speed-up": 1 } } },
+                { "from": 2, "to": 3, "reward": { "resources": { "wood": 100 } } }
+            ]
+        },
+        "prizeExpiresDays": 3
     }
 ]

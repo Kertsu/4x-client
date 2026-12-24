@@ -37,6 +37,29 @@ func test_a_resource_without_a_limit_goes_on() -> void:
 	assert_eq(base.amount_at("food", _after(86_400)), 86_405.0)
 
 
+func test_there_is_room_up_to_the_limit() -> void:
+	assert_eq(_with_resource(900, 1000, 0).room_for("food", _after(3600)), 100.0)
+	var rising := _with_resource(900, 1000, 3600)
+	assert_eq(rising.room_for("food", _after(50)), 50.0)
+	assert_eq(rising.room_for("food", _after(500)), 0.0)
+	var falling := _with_resource(1000, 1000, -3600)
+	assert_eq(falling.room_for("food", _after(50)), 50.0)
+	assert_eq(falling.room_for("food", _after(5000)), 1000.0)
+	assert_eq(_with_resource(1500, 1000, 0).room_for("food", _after(0)), 0.0)
+	assert_eq(_with_resource(5, null, 3600).room_for("food", _after(9)), INF)
+
+
+## What comes in by itself pays the debt first, so a full store has no more room for it later.
+func test_a_debt_makes_room_until_it_is_paid() -> void:
+	var fields := {
+		"resources": {"food": BaseViews.resource(1000, 1000, 3600)}, "debt": {"food": 50}
+	}
+	var base := BaseViews.state(fields)
+	assert_eq(base.room_for("food", _after(0)), 50.0)
+	assert_eq(base.room_for("food", _after(20)), 30.0)
+	assert_eq(base.room_for("food", _after(500)), 0.0)
+
+
 func test_a_job_counts_from_the_moment_it_ends() -> void:
 	var base := (
 		BaseViews

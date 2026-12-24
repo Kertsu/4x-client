@@ -23,8 +23,8 @@ extends Node
 ##
 ## What isn't about the base itself has a [FourXPart] of its own, such as
 ## [member daily_reward], [member quests], [member map], [member store], [member marches],
-## [member formations], [member events], [member reports], [member profile], [member alliance],
-## [member vip], [member drops] and [member account].
+## [member formations], [member events], [member prizes], [member reports], [member profile],
+## [member alliance], [member vip], [member drops] and [member account].
 
 ## There is news about the base: from an order, a job that ended, a march that moved, or a read. Ask
 ## again for what the screen shows.
@@ -147,6 +147,8 @@ var marches: FourXMarches
 var formations: FourXFormations
 ## The timed events: those that come, those that run, and those that are over but still pay.
 var events: FourXEvents
+## What the player has won and not collected yet, such as for a place in the ranking of an event.
+var prizes: FourXPrizes
 ## The inbox: what happened to the base, also while the player was away.
 var reports: FourXReports
 ## How other players see this one: a name, a picture, a frame and a motto.
@@ -249,6 +251,7 @@ func _init(
 	var rankings := EventRankings.new(_new_part_keeper(), _clock)
 	events = FourXEvents.new(events_keeper, _pack, _event_standing, rankings)
 	profile_keeper.ordered.connect(rankings.outdate_own_profile)
+	prizes = FourXPrizes.new(_new_part_keeper())
 	reports = FourXReports.new(_new_part_keeper(), _next_payment_ms)
 	var alliance_keeper := _new_part_keeper()
 	alliance = FourXAlliances.new(alliance_keeper, _pack, _clock, map_keeper.outdate)

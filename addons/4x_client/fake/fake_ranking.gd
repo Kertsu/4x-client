@@ -51,6 +51,14 @@ func finish(now_ms: int) -> void:
 	final_ms = now_ms
 
 
+## Everybody's place once it is final, the best first, with the engine's names.
+func final_places() -> Array[Dictionary]:
+	var places: Array[Dictionary] = []
+	for index: int in _final.size():
+		places.append(_to_place(index, _final[index]))
+	return places
+
+
 static func is_cursor(cursor: String) -> bool:
 	var parts := RegEx.create_from_string(CURSOR).search(cursor)
 	return parts != null and IsoTime.is_valid(parts.get_string(2))
@@ -69,7 +77,7 @@ func to_view(cursor: String, own_id: String) -> Dictionary:
 	var last: Standing
 	for index: int in standings.size():
 		var standing := standings[index]
-		var entry := {"rank": index + 1, "id": standing.base_id, "points": standing.points}
+		var entry := _to_place(index, standing)
 		if standing.base_id == own_id:
 			own = entry
 		if before and not before.is_before(standing):
@@ -88,6 +96,10 @@ func to_view(cursor: String, own_id: String) -> Dictionary:
 		"next": next,
 		"me": own,
 	}
+
+
+func _to_place(index: int, standing: Standing) -> Dictionary:
+	return {"rank": index + 1, "id": standing.base_id, "points": standing.points}
 
 
 func _sorted() -> Array[Standing]:

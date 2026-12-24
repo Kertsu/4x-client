@@ -65,7 +65,7 @@ Client.pack_changed.connect(rebuild_screens)
 
 - **When the signal comes, every question is answered from the new pack:** costs, what is missing, the lists of what there is, and the base. It comes once for each change, and never for a pack that was new at `sign_in()`.
 - **Make lists and rows anew,** and ask again for everything that came from the pack. A `FourXCost`, a `FourXItem` or a `FourXOffer` that the game holds is of the old one. Ids, jobs, perks, marches and reports stay good, and so do orders that are under way.
-- **Some parts have to read again.** What the store, quests, events, VIP, the map, the daily reward, the chances, `alliance.rewards()` and `alliance.build_help()` say has something of the pack in it. So they know nothing at that moment, like right after `sign_in()`: `is_known()`, and for the last two `are_rewards_known()` and `is_build_help_known()`, is false until `changed` comes. The profile, the rest of the alliance, the reports and the account keep what they know.
+- **Some parts have to read again.** What the store, quests, events, VIP, the map, the daily reward, the chances, `alliance.rewards()` and `alliance.build_help()` say has something of the pack in it. So they know nothing at that moment, like right after `sign_in()`: `is_known()`, and for the last two `are_rewards_known()` and `is_build_help_known()`, is false until `changed` comes. The profile, the rest of the alliance, the reports, the prizes and the account keep what they know.
 - **It comes soon, not at once.** The server names its pack with every answer, and the client asks for nothing only to find out. So a game in which nothing happens hears of it with its next request.
 - **An order can be a moment ahead.** Until the client has read the new pack, the server may ask a price that the screen doesn't show yet. An order or a read in that time also brings what the new server says about the base, such as a larger store, a few seconds before the signal.
 - **When the new pack can't be read,** the game goes on with the old one, and the log has a warning. The client tries again after ten seconds, and then less and less often. A pack that it can't use isn't tried again.
@@ -776,6 +776,40 @@ show_as_final(Client.events.is_ranking_final(event))
 - **With as many points, whoever had them first comes first.** So the server gives no two players the same `rank`.
 - **More places are for the player to ask for.** They stay in the list until the player signs out, and all of it is read again together, 50 with each request. The new list takes the place of the old one in one step, and nobody is in it twice. Somebody who scores between two of these requests can be missing until the next time, and then a `rank` is left out. When somebody loses points in between, after a refund, one can be there twice for as long.
 
+### Prizes
+
+A place in the final ranking can win something. That waits until the player collects it, so that they can make room in their stores first:
+
+```gdscript
+Client.prizes.changed.connect(redraw)
+
+show_badge(Client.prizes.waiting())          # how many can be claimed now
+
+for prize in Client.prizes.all():            # the newest first
+	if prize.kind == FourXPrize.EVENT_PLACE and prize.details.rank != null:
+		add_title("Place %d in %s" % [prize.details.rank, NAMES[prize.details.templateId]])
+	else:
+		add_title("A prize")                     # for an alliance's place, or of a newer engine
+	add_reward(prize.reward)
+	add_countdown(Client.prizes.time_to_claim(prize))   # INF when it waits for good
+	if not prize.overflow.is_empty():
+		add_warning(prize.overflow)              # {"wood": 50}: no room for these
+	add_claim_button(prize.id)
+
+var claim := await Client.prizes.claim(prize_id)
+if claim.ok:
+	show_reward(claim.reward)                  # what the base really got
+```
+
+- **What finds no room is lost** when the player claims, and nothing before that. `overflow` says how much that would be at this moment. It is right after every order that changes the stores, and goes along while they fill up. So let the screen warn, or ask the player to confirm. Items and resources without a limit always fit. `overflow` is about one prize alone, so after one was claimed, the next may fit less well. Turn all claim buttons off until the result comes: then `overflow` of the others is right again, and the player can still be warned.
+- **Nothing tells of a new prize.** While a screen asks, the client looks for one every half minute, and a prize of an event is there within about half a minute after its [ranking](#the-ranking-of-an-event) is final. After an order or any other read of the base it shows sooner. For a badge on the main screen, ask `waiting()` there. A game that never asks sends nothing.
+- **It never changes,** whatever happens to the event or the content pack later.
+- **It can have an end,** as the content pack says. Then it is gone at that moment, also without a connection. After a sleep, the first answer of the server brings the time up to date. The server pays nothing for it. No report tells of that, so show the time.
+- **A refused claim** reads the prizes again, so draw what is there when the result comes. A claim in the last moment can be too late and give `UNKNOWN_PRIZE`. `PRIZE_ALREADY_CLAIMED` means that the base has it, for example after a second tap.
+- **A kind the game doesn't know** has a reward like any other, and can be claimed. `details` has what the server wrote about it.
+- **`all()` has 50 at most.** `waiting()` counts the others too, and they move up when one is claimed.
+- **Nothing counts a claim,** no quest and no event, and it has no [report](#reports). So `claim.reward` is the one chance to show what came in.
+
 ## Reports
 
 Things happen to a base while its player is away. The server writes each one down, and `reports` is the part for that inbox:
@@ -1151,7 +1185,8 @@ Besides:
 - Tell what a rally gets for beating an army. The content pack has `rallyReward` for that.
 - Tell how a march went that the server forgot before the client could read it. The server keeps the last five that came home, and drops the oldest when a new one leaves. `arrived` and `returned` still come, with an empty `outcome`. `gathered` only comes when the client has seen the march at its node, and with an empty `reward`. Its [report](#reports) has it.
 - Say what the base has in all from its buildings, research, role, perks and VIP level, such as how strong its units are or how fast they gather. The server counts it. Queues, marches, what they can carry and the room in the hospital are the exceptions. The client only says [what each of them gives](#what-a-level-gives).
-- Show or claim what an alliance reaches in a timed event, show the ranking of alliances or worlds, or say what a place in a ranking pays.
+- Show or claim what an alliance reaches in a timed event, show the ranking of alliances or worlds, or say what a place in a ranking wins before the prize is there.
+- Claim all prizes at once.
 - Sign out on every phone without deleting anything, or tell Apple that an account made with Sign in with Apple is gone. There are only guests so far.
 - Buy with real money.
 - Keep the player's secret safe enough for a released game, or take the player along to a new phone. See [installing](installing.md#in-the-game).

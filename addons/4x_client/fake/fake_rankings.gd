@@ -5,6 +5,7 @@ extends RefCounted
 const Answer := preload("../connection/answer.gd")
 const FakeEvents := preload("fake_events.gd")
 const FakePlayer := preload("fake_player.gd")
+const FakePrizes := preload("fake_prizes.gd")
 const FakeRanking := preload("fake_ranking.gd")
 const JsonText := preload("../shared/json_text.gd")
 const Request := preload("../connection/request.gd")
@@ -27,11 +28,13 @@ const PATH_END := "/leaderboard"
 var _events: FakeEvents
 ## Everybody who has signed in, by their secret.
 var _players: Dictionary[String, FakePlayer]
+var _prizes: FakePrizes
 
 
-func _init(events: FakeEvents, players: Dictionary[String, FakePlayer]) -> void:
+func _init(events: FakeEvents, players: Dictionary[String, FakePlayer], prizes: FakePrizes) -> void:
 	_events = events
 	_players = players
+	_prizes = prizes
 
 
 ## Gives a base points that were reached now. False when there is no such event.
@@ -46,14 +49,15 @@ func set_points(event_id: String, base_id: String, points: int, now_ms: int) -> 
 			_events.save(player.base)
 			return true
 
-	run.ranking.save(base_id, points, now_ms)
+	run.save_points(base_id, points, now_ms)
 	return true
 
 
 ## Makes every ranking final that is due. The engine looks for them every few seconds. Here it is
 ## done when somebody asks for something. What everybody did until the end of the event counts, so
-## it is saved first.
-func finish_due(now_ms: int) -> void:
+## it is saved first. The best places win their prizes then. After a jump in time, `since_ms` is
+## when that began: the engine has gone on meanwhile, so what was due on the way became final then.
+func finish_due(now_ms: int, since_ms: int = now_ms) -> void:
 	for run: FakeEvents.Run in _events.runs():
 		if run.ranking.final_ms != FakeRanking.NOT_FINAL or now_ms < _due_ms(run) + FREEZE_DELAY_MS:
 			continue
@@ -61,7 +65,9 @@ func finish_due(now_ms: int) -> void:
 		for player: FakePlayer in _players.values():
 			if player.is_founded and player.base.has_work_before(run.ends_ms):
 				player.base = player.base.settled_to(now_ms)
-		run.ranking.finish(now_ms)
+		var finished_ms := maxi(since_ms, _due_ms(run) + FREEZE_DELAY_MS)
+		run.ranking.finish(finished_ms)
+		_prizes.award(run, finished_ms)
 
 
 ## Null when `request` isn't about a ranking.

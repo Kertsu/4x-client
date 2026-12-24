@@ -1,0 +1,20 @@
+[
+    {
+        "id": "race",
+        "durationSeconds": 100,
+        "rules": [{ "on": "signIn.claimed", "points": 10 }],
+        "rankRewards": {
+            "personal": [
+                { "from": 1, "to": 1, "reward": { "resources": { "food": 450, "gems": 3 }, "items": { "trophy": 1 } } },
+                { "from": 2, "to": 3, "reward": { "resources": { "food": 20 } } }
+            ]
+        },
+        "prizeExpiresDays": 1
+    },
+    {
+        "id": "keepsake",
+        "durationSeconds": 100,
+        "rules": [{ "on": "signIn.claimed", "points": 10 }],
+        "rankRewards": { "personal": [{ "from": 1, "to": 1, "reward": { "items": { "trophy": 2 } } }] }
+    }
+]

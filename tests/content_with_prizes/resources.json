@@ -1,0 +1,4 @@
+[
+    { "id": "food", "starting": 100, "defaultStorage": 500 },
+    { "id": "gems", "premium": true, "starting": 5 }
+]

@@ -33,6 +33,9 @@ const SECONDS_UNTIL_EVENT_BEGINS := 5
 const SECONDS_UNTIL_EVENT_ENDS := 35
 ## Neighbours who have points in it, by their names.
 const RIVALS: Dictionary[String, int] = {"Ada": 12, "Bob": 3}
+const SECONDS_UNTIL_PRIZE_ENDS := 60
+const PRIZE: Dictionary[String, int] = {"wood": 300, "gems": 5}
+const PRIZE_ITEMS: Dictionary[String, int] = {"speed-up": 1}
 const SECONDS_UNTIL_QUEST_STARTS := 10
 const SLEEP_SECONDS := 3600
 const DAY_SECONDS := 24 * 3600
@@ -69,6 +72,7 @@ var _slept_seconds := 0
 @onready var _add_wounded: Button = %AddWounded
 @onready var _short_offer: Button = %ShortOffer
 @onready var _short_event: Button = %ShortEvent
+@onready var _short_prize: Button = %ShortPrize
 @onready var _raise_price: Button = %RaisePrice
 @onready var _need_update: Button = %NeedUpdate
 @onready var _season: Button = %Season
@@ -96,6 +100,7 @@ func _ready() -> void:
 	_add_wounded.pressed.connect(_put_wounded_in)
 	_short_offer.pressed.connect(_put_offer_on_sale)
 	_short_event.pressed.connect(_start_event)
+	_short_prize.pressed.connect(_add_prize)
 	_raise_price.pressed.connect(_raise_the_price)
 	_need_update.pressed.connect(
 		func() -> void: _fake.set_min_version(FourXApp.ANDROID, NEXT_APP_VERSION)
@@ -193,6 +198,16 @@ func _start_event() -> void:
 		if rival not in _rival_ids:
 			_rival_ids[rival] = _fake.add_player(rival)
 		_fake.set_event_points(event_id, RIVALS[rival], _rival_ids[rival])
+
+
+func _add_prize() -> void:
+	_fake.add_prize(
+		PRIZE,
+		PRIZE_ITEMS,
+		SECONDS_UNTIL_PRIZE_ENDS,
+		FourXPrize.EVENT_PLACE,
+		{"templateId": "building-spree", "rank": 1}
+	)
 
 
 func _choose_engine() -> void:

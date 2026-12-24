@@ -33,6 +33,7 @@ const FakeMap := preload("fake_map.gd")
 const FakeMapView := preload("fake_map_view.gd")
 const FakeNodes := preload("fake_nodes.gd")
 const FakePlayer := preload("fake_player.gd")
+const FakePrizes := preload("fake_prizes.gd")
 const FakeProfiles := preload("fake_profiles.gd")
 const FakeRankings := preload("fake_rankings.gd")
 const FakeRetirement := preload("fake_retirement.gd")
@@ -109,7 +110,8 @@ var _players: Dictionary[String, FakePlayer] = {}
 ## Whom the calls act on: the one who signed in last, or the next new one, when nobody has or when
 ## the account of the last one was deleted.
 var _last_player: FakePlayer
-var _rankings := FakeRankings.new(_events, _players)
+var _prizes := FakePrizes.new()
+var _rankings := FakeRankings.new(_events, _players, _prizes)
 
 var _is_next_answer_lost := false
 
@@ -302,6 +304,35 @@ func add_report(kind: String, payload: Dictionary = {}) -> String:
 			base.reports.file(report_id, kind, _now_ms(), payload.duplicate(true))
 	)
 	return report_id
+
+
+## Lets the player win a prize that is dated now, and gives its id. [param resources] and
+## [param items] are what it holds, by their ids. It is gone in [param expires_in] seconds, or
+## never. It is for a place in an event, or of another [param kind], also one that no engine has.
+## [param details] is what the engine would write about it, see [member FourXPrize.details]. What
+## you leave out for a place in an event is that of a first place in the first event of the pack.
+## Several at one moment come in any order, so call [method skip] in between to put them in one.
+func add_prize(
+	resources: Dictionary[String, int],
+	items: Dictionary[String, int] = {},
+	expires_in: float = INF,
+	kind: String = "event.ranked",
+	details: Dictionary = {}
+) -> String:
+	var prize := FakePrizes.Prize.new()
+	prize.kind = kind
+	prize.details = details.duplicate(true)
+	if kind == "event.ranked":
+		var event_id := Uuid.random()
+		prize.details.merge(FakePrizes.details_of(event_id, _events.first_template_id(), 1, 1))
+	prize.reward.resources = resources.duplicate()
+	prize.reward.items = items.duplicate()
+	prize.won_ms = _now_ms()
+	if not is_inf(expires_in):
+		prize.expires_ms = _ms_in(expires_in)
+	_prizes.add(_last_player.base.id, prize)
+	doorbell_rang.emit()
+	return prize.id
 
 
 ## Lets an upgrade to the next level end in [param seconds], without asking what it costs or needs.
@@ -509,8 +540,9 @@ func empty_node(node_id: String, seconds: float) -> void:
 ## Moves the server's time on, as if the phone had been asleep for that long. After 15 days, an
 ## account that was waiting to be deleted is gone.
 func skip(seconds: float) -> void:
+	var since_ms := _now_ms()
 	_ahead_of_ticks_ms += int(seconds * MS_PER_SECOND)
-	_rankings.finish_due(_now_ms())
+	_rankings.finish_due(_now_ms(), since_ms)
 	_delete_due_accounts()
 	doorbell_rang.emit()
 
@@ -700,6 +732,8 @@ func _show_part(player: FakePlayer, steps: PackedStringArray) -> Answer:
 			part = player.open_inbox(base)
 		"events":
 			part = _events.to_view(base, _now_ms())
+		"prizes":
+			part = _prizes.to_view(base, _now_ms())
 		"store":
 			part = _store.to_view(base, _now_ms())
 		"drops":
@@ -818,6 +852,8 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 			refusal = FakeClaims.claim_quest(player, settled, request, _now_ms())
 		"events":
 			refusal = player.claim_event(_events, settled, request, _now_ms())
+		"prizes":
+			refusal = _prizes.claim(player, settled, request, _now_ms())
 		"store":
 			refusal = _sell(settled, steps[1].uri_decode())
 		"reports" when steps.size() == 2 and steps[1] == "read":
@@ -947,7 +983,8 @@ func _show_base(status: int, base: FakeBase) -> Answer:
 
 ## `opened` is what came out of an item, which the engine shows beside the base.
 func _show(status: int, base: FakeBase, opened: Dictionary = {}) -> Answer:
-	return _give(base.to_view().merged(opened), status)
+	var prizes := {"unclaimedPrizes": _prizes.count(base.id, _now_ms())}
+	return _give(base.to_view().merged(prizes).merged(opened), status)
 
 
 func _refuse_for(missing: FourXMissing) -> Answer:

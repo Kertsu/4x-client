@@ -27,6 +27,8 @@ Tick "Start with an old pack" to see [the server's pack](client.md#the-servers-p
 
 "Raise a price" puts a new pack on the fake server, in which a guard costs 5 food more. The screen makes its rows again when it hears of that. "New season" does the same with a pack in which the hospital and the daily quest are taken out and a quest starts 10 seconds later. Whoever has a hospital by then keeps it, and "3 wounded" gives you one. "New player" gets none.
 
+"Event for 30 s" also shows a ranking. Train some guards while it runs to be among the first three, and 35 seconds after its end a prize is there. "Prize for 1 min" gives one right away, with more in it than the stores have room for. Spend some wood, and the warning goes.
+
 "Need a newer app" lets the fake server refuse the sample, which says there that it is version 1.0.0 on Android. The screen then shows what a player would see. Choose the server again to start over.
 
 The map has a content pack of its own, so its engine is `scripts/run_engine.sh ../pinned-engine samples/map_screen/pack`. Press "New player" a few times to see others on it: those from before still stand there. Tap an army to send guards against it, or a place to gather from to let them fetch something. "Call back" brings them home early. "Let somebody fight for it" sends a neighbour there, with as many guards as the box says: more than yours drive them off, and fewer are beaten. "Save guards" keeps how many go as a formation, and "Send formation" sends it with one tap. Tick "Guards the base" to see who would defend it.
@@ -51,6 +53,8 @@ Every subject has a script and everything the engine answered in it, such as `te
 Every scenario has a world to itself, so nobody in it meets the players of another one. The runner opens it on the engine before the first request, and the fake server is a new one each time. Timed events are the same in every world, so the runner deletes them all before it opens one. Nothing on the engine happens by itself either: a scenario calls `run_maintenance()` when the day of a deletion has come. Let no two events of a scenario begin at the same moment, and no two marches of a player leave at the same one: the engine sorts those by ids that are random.
 
 Because events are the same in every world, a ranking on the engine has the players of all of them. It becomes final when a scenario calls `run_maintenance()` 35 seconds after it is due, and before that the engine finishes every job that began before the end of the event, also one that an earlier scenario left behind. So in a script with a final ranking, every scenario waits for its jobs and gives an order after them, which saves the base. `tests/content_with_rankings/` is the pack for that, with a map for more players than fit on one page.
+
+`tests/content_with_prizes/` is for what the places of such a ranking win, and `tests/content_with_prizes_next/` is its next version, with other prizes. Two that are won at the same moment come in any order, so only prizes that look the same may be.
 
 Luck is the same on both when a scenario says so: `fix_rolls()` gives the numbers for the next rolls of [random rewards](client.md#random-rewards), such as `[0, 9]`. Without it, or after the last of them, both roll by chance. Items that roll are in the pack `tests/content_with_drops/`, and so is a table with weights as great as the engine takes.
 
