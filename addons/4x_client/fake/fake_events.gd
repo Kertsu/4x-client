@@ -32,6 +32,14 @@ class Run:
 	var begins_ms: int
 	var ends_ms: int
 	var ranking := FakeRanking.new()
+	## The template as it was when somebody first had points here. The places win what that says,
+	## whatever a newer pack does. Null while nobody had any.
+	var ranked_by: EventDefinition
+
+	func save_points(base_id: String, points: int, reached_ms: int) -> void:
+		if points > 0 and not ranked_by:
+			ranked_by = template
+		ranking.save(base_id, points, reached_ms)
 
 	func closes_ms() -> int:
 		return ends_ms + template.claim_seconds * MS_PER_SECOND
@@ -77,6 +85,11 @@ func find_template(template_id: String) -> EventDefinition:
 	return _templates.get(template_id)
 
 
+## The first event of the pack, or an empty text.
+func first_template_id() -> String:
+	return "" if _templates.is_empty() else _templates.values()[0].id
+
+
 ## Lets an event of the pack run, and gives the id of this run.
 func add(template: EventDefinition, begins_ms: int, ends_ms: int) -> String:
 	var run := Run.new()
@@ -105,7 +118,7 @@ func count(base: FakeBase, fact: Fact) -> void:
 func save(base: FakeBase) -> void:
 	for run: Run in _runs:
 		if run.id in base.event_points:
-			run.ranking.save(base.id, base.event_points[run.id], base.event_reached_ms[run.id])
+			run.save_points(base.id, base.event_points[run.id], base.event_reached_ms[run.id])
 
 
 ## The events that close up to `now_ms` and that `base` can have something in. `since_ms` is when
