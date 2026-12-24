@@ -12,6 +12,8 @@ const METHODS: Dictionary[String, HTTPClient.Method] = {
 	Request.DELETE: HTTPClient.METHOD_DELETE,
 }
 
+const NOT_STORED := "no-store"
+
 const LOCALHOST := "localhost"
 const LOCALHOST_IPV4 := "127.0.0.1"
 
@@ -49,6 +51,9 @@ func send(request: Request) -> Answer:
 		status, answer_body.get_string_from_utf8(), _find_header(answer_headers, "retry-after")
 	)
 	answer.bytes = answer_body
+	# What a cache may keep can be of an older pack.
+	if _find_header(answer_headers, "cache-control").contains(NOT_STORED):
+		answer.pack_hash = _find_header(answer_headers, "x-pack-hash")
 	return answer
 
 

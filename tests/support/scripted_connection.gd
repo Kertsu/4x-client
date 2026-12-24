@@ -33,8 +33,12 @@ func answer(status: int, body: Dictionary = {}, retry_after: String = "") -> voi
 
 
 func answer_text(status: int, text: String, retry_after: String = "") -> void:
+	answer_with(Answer.of(status, text, retry_after))
+
+
+func answer_with(whole_answer: Answer) -> void:
 	var pending: Pending = _pending.pop_front()
-	pending.answered.emit(Answer.of(status, text, retry_after))
+	pending.answered.emit(whole_answer)
 
 
 func answer_nothing() -> void:

@@ -7,6 +7,9 @@ extends RefCounted
 
 ## There is a newer base, or in the one there is a job or perk has ended or a march has moved.
 signal changed
+## The base in `state` is the first one from a server with another pack. It comes before all other
+## news about it.
+signal pack_changed
 ## An order has been decided, a job has ended, or a march has moved. What the server counts by that
 ## and keeps apart from the base, such as the progress of quests, may be old now. It comes before
 ## the news about it.
@@ -59,6 +62,9 @@ const LOOK_AFTER_MS := 30_000
 var state := BaseState.new()
 ## Reads the base.
 var reader: Reader
+## To call with every answer that has a base, before that base counts: `func(answer: Answer) ->
+## bool`. It is true when everything goes by another pack from this base on.
+var changes_pack: Callable
 
 var _courier: Courier
 var _clock: Clock
@@ -66,6 +72,8 @@ var _server_clock: ServerClock
 var _awake: Stopwatch
 var _alarm: Clock.Alarm
 var _is_stopped := false
+## Whether `pack_changed` is still to come for `state`.
+var _is_pack_change_untold := false
 ## `func(item_id: String) -> String`. Only one perk of a group runs at a time.
 var _perk_group_of: Callable
 
@@ -165,6 +173,8 @@ func _learn(answer: Answer, ordered: FourXTimed, ended: Array[FourXTimed]) -> St
 	var newer := BaseState.of(JsonRecord.of(answer.body, "", problems))
 	if not problems.is_empty():
 		return problems[0]
+	if changes_pack.is_valid() and changes_pack.call(answer):
+		_is_pack_change_untold = true
 
 	var over := ordered if ordered and not _is_under_way(ordered, newer) else null
 	ended.append_array(_find_gone(newer, over))
@@ -357,6 +367,9 @@ func _tell(ended: Array[FourXTimed]) -> void:
 		_plan_recounts()
 	_set_alarm()
 
+	if _is_pack_change_untold:
+		_is_pack_change_untold = false
+		pack_changed.emit()
 	if not _is_stopped and does_count:
 		moved_on.emit()
 	if not _is_stopped:

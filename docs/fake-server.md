@@ -57,7 +57,7 @@ Set it up before signing in, or change it while playing, with calls such as `Cli
 | A node to fight for                            | the same, before the player's march gets there                                |
 | An ally at a node, so nobody fights            | `set_alliance()` for both, and then the same or `set_node()`                  |
 | An empty node, full again in 60 seconds        | `empty_node("node-1", 60)`                                                    |
-| A newer pack on the server                     | `update_pack(FourXPackFolder.new("res://newer_content"))`, and sign in again  |
+| A newer pack on the server                     | `update_pack(FourXPackFolder.new("res://newer_content"))`, also while playing |
 | No connection                                  | `is_reachable = false`                                                        |
 | A busy server                                  | `is_busy = true`                                                              |
 | A slow connection                              | `answer_delay_seconds = 2`                                                    |
@@ -89,7 +89,7 @@ var server := FourXFakeServer.new(FourXPackFolder.new("res://newer_content"))
 var client := FourXClient.new(server, FourXServerPack.new("res://content"))
 ```
 
-`update_pack()` changes it while somebody plays. The client keeps the old pack until it signs in again. To see that with the same base, call `end_session()` and then `sign_in()`. The server plays by the new one at once: bases keep what they have, and get nothing of what is new. Like on the engine, that also holds for a new resource. A base makes none of it until it was given some.
+`update_pack()` changes it while somebody plays. The client hears of it with its next request, reads the new pack and [changes to it](client.md#a-new-pack-while-the-game-runs). The server plays by the new one at once: bases keep what they have, and get nothing of what is new. Like on the engine, that also holds for a new resource. A base makes none of it until it was given some.
 
 The engine doesn't start with a pack that has lost an id, a level or a slot, or whose days start at another hour. The fake server doesn't check that. Nothing is stored on the phone here, because this server forgets everybody too.
 

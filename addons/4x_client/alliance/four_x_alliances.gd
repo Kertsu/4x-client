@@ -66,6 +66,7 @@ func _init(keeper: PartKeeper, pack: Pack, clock: Clock, outdate_map: Callable) 
 	_pack = pack
 	_outdate_map = outdate_map
 	_kept = keeper.keep(PATH, _to_membership)
+	_kept.follows_pack = false
 	_kept.taken.connect(_on_taken)
 	_requests = JoinRequests.new(keeper, clock)
 	_requests.found_nobody_in.connect(_kept.outdate)

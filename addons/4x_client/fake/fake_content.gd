@@ -43,6 +43,9 @@ const KINDS: Array[String] = [
 	"products",
 ]
 
+## Its name for the whole pack, which goes along with every answer but a file.
+var pack_hash: String
+
 var _manifest: Dictionary
 ## By key.
 var _files: Dictionary[String, PackedByteArray] = {}
@@ -69,22 +72,30 @@ func _init(source: PackSource) -> void:
 			continue
 		keys[path] = Sha256.of(files[path])
 		_files[keys[path]] = files[path]
+	pack_hash = Sha256.of(JsonText.of(keys).to_utf8_buffer())
 	_manifest = {
 		"id": shown.id,
 		"version": shown.version,
-		"hash": Sha256.of(JsonText.of(keys).to_utf8_buffer()),
+		"hash": pack_hash,
 		"files": keys,
 	}
 
 
 ## Null when `path` is about something else. `refusal` is why whoever asks isn't let in, or null. A
 ## file is for everybody, and so nobody has to say who they are.
-func answer(path: String, refusal: Answer) -> Answer:
+func find_answer(path: String, refusal: Answer) -> Answer:
 	if path.begins_with(FILES_PATH):
 		return _answer_file(path.trim_prefix(FILES_PATH))
 	if path == MANIFEST_PATH:
 		return refusal if refusal else Answer.of(FOUND, JsonText.of(_manifest))
 	return null
+
+
+## Names the pack with every answer but a file, which caches may keep.
+func sign(answer: Answer) -> Answer:
+	if answer.bytes.is_empty():
+		answer.pack_hash = pack_hash
+	return answer
 
 
 func _answer_file(key: String) -> Answer:

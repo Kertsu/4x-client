@@ -1,8 +1,8 @@
 extends VBoxContainer
 ## Picks the server behind the screen, and puts the fake one in the states a player can run into.
 
-## `pack` is the one that the game comes with.
-signal server_chosen(connection: FourXConnection, pack: FourXPackFolder)
+## `pack` has the one that the game comes with. `is_old` says that the server has another one.
+signal server_chosen(connection: FourXConnection, pack: FourXServerPack, is_old: bool)
 signal new_player_pressed
 
 const PACK_FOLDER := "res://samples/base_screen/pack"
@@ -12,8 +12,14 @@ const OLD_PACK_FOLDER := "res://samples/base_screen/old_pack"
 const FAKE_SERVER := 0
 const REAL_ENGINE := 1
 
+const PricierPack := preload("pricier_pack.gd")
+
 ## Enough on the fake server to see that an order is under way.
 const ANSWER_DELAY_SECONDS := 0.3
+
+## Signing in reads every file of the pack, one after the other.
+const SIGN_IN_DELAY_SECONDS := 0.05
+const MORE_FOOD := 5
 
 const ITEMS := 5
 const WOUNDED := 3
@@ -31,6 +37,8 @@ const DAYS_UNTIL_DELETED := 15
 const NEW_CODE := "A_CODE_FROM_A_NEWER_ENGINE"
 
 var _fake: FourXFakeServer
+## How much more a guard costs on the fake server than in the pack of the sample.
+var _more_food := 0
 
 @onready var _server: OptionButton = %Server
 @onready var _new_player: Button = %NewPlayer
@@ -48,6 +56,7 @@ var _fake: FourXFakeServer
 @onready var _add_wounded: Button = %AddWounded
 @onready var _short_offer: Button = %ShortOffer
 @onready var _short_event: Button = %ShortEvent
+@onready var _raise_price: Button = %RaisePrice
 @onready var _sleep: Button = %Sleep
 @onready var _sleep_a_day: Button = %SleepADay
 @onready var _sleep_until_deleted: Button = %SleepUntilDeleted
@@ -72,6 +81,7 @@ func _ready() -> void:
 	_add_wounded.pressed.connect(_put_wounded_in)
 	_short_offer.pressed.connect(_put_offer_on_sale)
 	_short_event.pressed.connect(_start_event)
+	_raise_price.pressed.connect(_change_pack)
 	_sleep.pressed.connect(func() -> void: _fake.skip(SLEEP_SECONDS))
 	_sleep_a_day.pressed.connect(func() -> void: _fake.skip(DAY_SECONDS))
 	_sleep_until_deleted.pressed.connect(
@@ -80,6 +90,11 @@ func _ready() -> void:
 	_lose_answer.pressed.connect(func() -> void: _fake.lose_next_answer())
 	_refuse_order.pressed.connect(func() -> void: _fake.refuse_next_order(NEW_CODE))
 	_play_elsewhere.pressed.connect(func() -> void: _fake.end_session())
+
+
+## From here on it takes a moment until the server has decided something.
+func slow_down() -> void:
+	_fake.answer_delay_seconds = ANSWER_DELAY_SECONDS
 
 
 func choose_fake_server() -> void:
@@ -95,10 +110,11 @@ func _choose(server: int) -> void:
 		return
 
 	_fake = FourXFakeServer.new(FourXPackFolder.new(PACK_FOLDER))
-	_fake.answer_delay_seconds = ANSWER_DELAY_SECONDS
+	_fake.answer_delay_seconds = SIGN_IN_DELAY_SECONDS
+	_more_food = 0
 	_no_connection.set_pressed_no_signal(false)
 	_busy.set_pressed_no_signal(false)
-	server_chosen.emit(_fake, _choose_pack())
+	server_chosen.emit(_fake, _choose_pack(), _old_pack.button_pressed)
 
 
 func _put_items_in() -> void:
@@ -117,16 +133,20 @@ func _put_offer_on_sale() -> void:
 	_fake.set_offer_times("harvest-deal", SECONDS_UNTIL_OFFER_BEGINS, SECONDS_UNTIL_OFFER_ENDS)
 
 
+## An operator puts a new pack on the server, in which a guard costs more.
+func _change_pack() -> void:
+	_more_food += MORE_FOOD
+	_fake.update_pack(PricierPack.new(PACK_FOLDER, _more_food))
+
+
 func _start_event() -> void:
 	_fake.add_event("building-spree", SECONDS_UNTIL_EVENT_BEGINS, SECONDS_UNTIL_EVENT_ENDS)
 
 
 func _choose_engine() -> void:
-	server_chosen.emit(FourXHttpConnection.new(_address.text), _choose_pack())
+	var connection := FourXHttpConnection.new(_address.text)
+	server_chosen.emit(connection, _choose_pack(), _old_pack.button_pressed)
 
 
-## With the old pack, the client has to take the server's. Else both have the same one already.
-func _choose_pack() -> FourXPackFolder:
-	if _old_pack.button_pressed:
-		return FourXServerPack.new(OLD_PACK_FOLDER)
-	return FourXPackFolder.new(PACK_FOLDER)
+func _choose_pack() -> FourXServerPack:
+	return FourXServerPack.new(OLD_PACK_FOLDER if _old_pack.button_pressed else PACK_FOLDER)

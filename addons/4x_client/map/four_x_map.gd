@@ -90,6 +90,7 @@ func nodes_in(area: Rect2i) -> Array[FourXMapNode]:
 
 
 func _measure() -> void:
+	_pieces.forget_everything()
 	_grid.measure(_pack.map)
 
 

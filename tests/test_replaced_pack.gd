@@ -50,6 +50,41 @@ func test_nothing_holds_a_definition_of_the_first_pack() -> void:
 			fail_test("somebody holds a %s" % script.resource_path.get_file())
 
 
+## The same while the player is in: also what the server said under the first pack is gone.
+func test_nothing_holds_a_definition_while_the_player_is_in() -> void:
+	var player := FourXClient.new(server, FourXServerPack.new(PACK_FOLDER), null, clock)
+	add_child_autofree(player)
+	await player.sign_in()
+	server.add_event("busy-hands")
+	server.set_units("guard", 5)
+	await player.marches.send_to_node("meadow", {"guard": 1})
+	for step: int in 5:
+		_ask_everything(player)
+		clock.advance(1)
+	var definitions: Array[WeakRef] = []
+	_collect(player._pack, definitions)
+	for part_keeper: Object in player._part_keepers:
+		for kept: Object in part_keeper.get("_answers"):
+			if kept.get("follows_pack") and kept.get("_state"):
+				definitions.append(weakref(kept.get("_state")))
+	assert_gt(definitions.size(), 100, "it finds them")
+
+	watch_signals(player)
+	var other := ChangedPack.new(PACK_FOLDER)
+	other.raise_all_numbers()
+	server.update_pack(other)
+	clock.advance(1)
+	assert_signal_emit_count(player, "pack_changed", 1)
+	for step: int in 2:
+		_ask_everything(player)
+		clock.advance(5)
+	for definition: WeakRef in definitions:
+		var held: Object = definition.get_ref()
+		if held:
+			var script: Script = held.get_script()
+			fail_test("somebody holds a %s" % script.resource_path.get_file())
+
+
 ## `serverOnly` can name any file, and the client has to do without it.
 func test_every_file_but_two_can_be_missing() -> void:
 	var files: Array = ChangedPack.new(PACK_FOLDER).read_files().keys().map(

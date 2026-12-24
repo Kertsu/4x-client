@@ -34,6 +34,21 @@ func test_every_key_is_the_hash_of_what_it_sends() -> void:
 		assert_eq(Sha256.of(answer.bytes), key)
 
 
+## A file doesn't, because a cache may have kept it.
+func test_names_the_pack_with_every_answer() -> void:
+	await client.sign_in()
+	var manifest: Dictionary = (await _get_answer(MANIFEST)).body
+	var name_of_pack: String = manifest.hash
+	for path: String in [MANIFEST, "/bases/nobody", "/content/files/nothing"]:
+		assert_eq((await _get_answer(path)).pack_hash, name_of_pack, path)
+	server.is_busy = true
+	assert_eq((await _get_answer(MANIFEST)).pack_hash, name_of_pack)
+	server.is_busy = false
+	var files: Dictionary = manifest.files
+	var file := await _get_answer("/content/files/%s" % files["units.json"])
+	assert_eq(file.pack_hash, "")
+
+
 func test_leaves_out_what_is_for_servers_only() -> void:
 	var info := {
 		"id": "a",

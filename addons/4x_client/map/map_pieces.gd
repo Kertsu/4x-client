@@ -78,7 +78,7 @@ func _init(keeper: PartKeeper, pack: Pack, grid: MapGrid, clock: Clock) -> void:
 	_grid = grid
 	_clock = clock
 	bases = MapBases.new(grid)
-	keeper.stopped.connect(_forget_everything)
+	keeper.stopped.connect(forget_everything)
 
 
 ## The pieces that `area` touches. Those that may be old are read, for as long as somebody asks for
@@ -88,7 +88,7 @@ func ask(area: Rect2i) -> Array[Vector2i]:
 	if not base:
 		return []
 	if base.map_world_id != _world_id:
-		_forget_everything()
+		forget_everything()
 		_world_id = base.map_world_id
 
 	var pieces := _grid.pieces_in(area)
@@ -272,7 +272,8 @@ func _forget(piece: Vector2i) -> void:
 	_failed_ms.erase(piece)
 
 
-func _forget_everything() -> void:
+## Also for a map that is cut into other pieces from here on.
+func forget_everything() -> void:
 	for piece: Vector2i in _kept.keys():
 		_forget(piece)
 	_asked_ms.clear()

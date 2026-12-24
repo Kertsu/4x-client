@@ -7,6 +7,9 @@ extends FourXPackFolder
 ## costs, times and rewards. It is kept on the phone, so the next start has it at once, also without
 ## a connection.
 ##
+## When the server gets another one while the player is in, [signal FourXClient.pack_changed] tells
+## once the client goes by it.
+##
 ## The pack in [param folder] is for the time before that: for the first start, and for as long as
 ## the server's can't be read. When it can't be read itself, the log has an error, also while the
 ## server's is used. A game never gets a mix of the two.

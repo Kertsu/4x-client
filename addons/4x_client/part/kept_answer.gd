@@ -32,6 +32,11 @@ var reader: Reader
 ## Whether orders change it. Then it is read again before one of them gives its result.
 var follows_orders := true
 
+## Whether the server's pack has a say in it, such as in a price or a reward. Then nothing is known
+## of it any more once there is another pack, or a part would mix the two. Without this it is only
+## old.
+var follows_pack := true
+
 ## For an answer that the server can refuse for good. It makes a state of a refusal that says how it
 ## is, and null of one after which it is read again, like after every refusal without this:
 ## `func(code: String, at_ms: int) -> PartState`.
@@ -141,6 +146,13 @@ func outdate() -> void:
 	_wait_no_more()
 	if _base and reader.is_reading():
 		read_again()
+
+
+## Goes on with another pack.
+func change_pack() -> void:
+	if follows_pack:
+		_state = null
+	outdate()
 
 
 ## Reads it, whether or not somebody asks.

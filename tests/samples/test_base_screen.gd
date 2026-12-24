@@ -95,6 +95,22 @@ func test_starts_with_an_old_pack_and_shows_the_prices_of_the_server() -> void:
 	assert_lt(_width_needed(), _width_of_the_window(), "the page still fits")
 
 
+func test_hears_of_a_price_that_was_raised() -> void:
+	await _until(func() -> bool: return _text_of("%Status") == "Online")
+	assert_true(_is_on_screen("%Units", "Costs 20 food, 0:03"))
+	for cost: int in [25, 30]:
+		_press("Raise a price")
+		var told := "The server has a new pack: a guard costs %d food, 0:03." % cost
+		await _until(func() -> bool: return _text_of("%News").contains(told))
+		assert_true(_is_on_screen("%Units", "Costs %d food, 0:03" % cost))
+		assert_eq(_text_of("%News").count(told), 1)
+	assert_lt(_width_needed(), _width_of_the_window(), "the page still fits")
+
+	# The rows are other ones now, and work.
+	_press_in("%Buildings", 1)
+	await _until(func() -> bool: return _text_of("%Jobs").begins_with("farm to level 2"))
+
+
 func test_says_nothing_about_the_next_vip_level_until_the_level_is_known() -> void:
 	var folder := FourXPackFolder.new("res://samples/base_screen/pack")
 	var client := FourXClient.new(FourXFakeServer.new(folder), folder)

@@ -7,8 +7,9 @@ extends RefCounted
 ##
 ## While the server is being replaced by a newer one, the manifest can come from one of them and the
 ## answer about a file from the other, which doesn't have it. Then it begins again.
+##
+## This is about signing in. While the player is in, `pack_follower.gd` uses the same steps.
 
-const Access := preload("../connection/access.gd")
 const Answer := preload("../connection/answer.gd")
 const Clock := preload("../time/clock.gd")
 const Courier := preload("../connection/courier.gd")
@@ -38,17 +39,49 @@ const PASSING: Array[String] = ["UNKNOWN_PACK_FILE", WRONG_PACK_FILE]
 ## The one pack that everybody goes by. It is always this object, also when the server has another
 ## pack.
 var pack: Pack
+## The server's name for `pack`. Empty while it is the one that the game came with.
+var used_hash := ""
+## The name of the pack that the last `catch_up` replaced. Empty when it replaced none.
+var hash_before := ""
+## Whether the server said in the last `catch_up` that `pack` is the one it has.
+var is_caught_up := false
+## What the last `catch_up` couldn't use. Null when nothing went wrong, or the server didn't even
+## say which pack it has.
+var failed: Candidate
 
 var _courier: Courier
 var _clock: Clock
 ## Null for a source that is the pack by itself.
 var _store: PackStore
-## Of the server's pack, when `pack` is that and `_store` has it. Null while it is the one that the
-## game came with, or there was no room for it.
-var _manifest: PackManifest
-## Whether the last try only failed because the server said nothing about it, or has no time now.
-var _has_no_answer := false
+## Whether `_store` has `pack`. There may have been no room.
+var _is_stored := false
 var _alarm: Clock.Alarm
+
+
+## A pack of the server on its way here. Every try has one of its own, so that one that was
+## overtaken leaves nothing behind.
+class Candidate:
+	extends RefCounted
+	## How it went so far.
+	var result := FourXResult.success()
+	## Whether it only failed because the server said nothing about it, or has no time now.
+	var has_no_answer := false
+	## Null as long as the server hasn't said what is in it.
+	var manifest: PackManifest
+	## Null as long as something of it is missing.
+	var pack: Pack
+	var is_stored := false
+
+	func fail(reason: String, message: String) -> void:
+		result = FourXResult.refusal(reason, message)
+
+	func fail_with(answer: Answer) -> void:
+		has_no_answer = not answer.is_final() or answer.status == Answer.TOO_MANY_REQUESTS
+		fail(answer.code(), answer.message())
+
+	## The server's name for it.
+	func pack_hash() -> String:
+		return manifest.pack_hash if manifest else ""
 
 
 func _init(courier: Courier, clock: Clock, source: PackSource, address: String) -> void:
@@ -66,12 +99,18 @@ func _init(courier: Courier, clock: Clock, source: PackSource, address: String) 
 	var newer := Pack.new(kept) if kept else null
 	if newer and newer.problems.is_empty():
 		pack = newer
-		_manifest = kept.manifest
+		used_hash = kept.manifest.pack_hash
+		_is_stored = true
+
+
+## Whether the pack should be the server's.
+func follows_server() -> bool:
+	return _store != null
 
 
 ## Whether there is a pack to play by, or a server that can give one.
 func can_start() -> bool:
-	return pack.problems.is_empty() or _store != null
+	return pack.problems.is_empty() or follows_server()
 
 
 ## Brings the pack up to the server's. The player has to be let in by then. It is refused when the
@@ -81,10 +120,13 @@ func catch_up() -> FourXResult:
 	if not _store:
 		return FourXResult.success()
 
+	failed = null
+	hash_before = ""
+	is_caught_up = false
 	var has_pack := pack.problems.is_empty()
 	var access := _courier.access
 	var waiting := Stopwatch.new(_clock)
-	var result: FourXResult
+	var candidate: Candidate
 	for attempt: int in MOST_TRIES:
 		if attempt > 0:
 			_alarm = _clock.alarm_in(RETRY_DELAY_SECONDS)
@@ -92,17 +134,21 @@ func catch_up() -> FourXResult:
 			_alarm = null
 			if _courier.access != access:
 				return FourXResult.refusal(FourXResult.NO_ANSWER)
-		result = await _try_once(waiting if has_pack else null)
-		if result.ok or _courier.access != access:
-			return result
-		if result.reason not in PASSING:
+		candidate = await _catch_up_once(waiting if has_pack else null)
+		is_caught_up = candidate.result.ok
+		if is_caught_up or _courier.access != access:
+			return candidate.result
+		if candidate.result.reason not in PASSING:
 			break
 
+	if candidate.manifest:
+		failed = candidate
+	var result := candidate.result
 	var why := "4x-client can't use the server's pack: %s %s" % [result.reason, result.message]
 	if has_pack:
 		push_warning(why)
 		return FourXResult.success()
-	if _has_no_answer:
+	if candidate.has_no_answer:
 		return result
 	return FourXResult.refusal(
 		FourXResult.PACK_UNREADABLE, "\n".join(pack.problems + ([why] as Array[String]))
@@ -115,63 +161,90 @@ func wait_no_more() -> void:
 		_alarm.ring()
 
 
-## Without `waiting`, there is time for as long as the server answers.
-func _try_once(waiting: Stopwatch) -> FourXResult:
-	_has_no_answer = false
-	var answer := await _ask(MANIFEST_PATH, waiting)
+## Whether the server answered the last time.
+func is_online() -> bool:
+	return _courier.is_online
+
+
+## Asks the server which pack it has. Without `waiting`, there is time for as long as the server
+## answers. That is the same for `fetch`.
+func ask(waiting: Stopwatch = null) -> Candidate:
+	var candidate := Candidate.new()
+	var answer := await _read(MANIFEST_PATH, waiting)
 	if not answer.is_ok():
-		return _refusal_of(answer)
+		candidate.fail_with(answer)
+		return candidate
 
 	var problems: Array[String] = []
 	var manifest := PackManifest.of(answer.body, problems)
-	if not problems.is_empty():
-		return FourXResult.refusal(FourXResult.ANSWER_UNREADABLE, problems[0])
-	if _manifest and manifest.keys == _manifest.keys:
-		# Also drops what an earlier try has left behind.
-		_store.keep_manifest(manifest)
-		return FourXResult.success()
-
-	return await _change_to(manifest, waiting)
+	if problems.is_empty():
+		candidate.manifest = manifest
+	else:
+		candidate.fail(FourXResult.ANSWER_UNREADABLE, problems[0])
+	return candidate
 
 
-func _change_to(manifest: PackManifest, waiting: Stopwatch) -> FourXResult:
+## Gets all of the pack that `ask` was told of. Nobody goes by it before `use`.
+func fetch(candidate: Candidate, waiting: Stopwatch = null) -> void:
+	var manifest := candidate.manifest
 	var files: Dictionary[String, PackedByteArray] = {}
 	var is_stored := true
 	for path: String in manifest.keys:
 		var key := manifest.keys[path]
 		files[key] = _store.find_file(key)
 		if files[key].is_empty():
-			var answer := await _ask(FILE_PATH % key, waiting)
+			var answer := await _read(FILE_PATH % key, waiting)
 			if not answer.is_ok():
-				return _refusal_of(answer)
+				candidate.fail_with(answer)
+				return
 			if Sha256.of(answer.bytes) != key:
-				return FourXResult.refusal(WRONG_PACK_FILE, path)
+				candidate.fail(WRONG_PACK_FILE, path)
+				return
 			files[key] = answer.bytes
 			# After the first one that doesn't work, the others would only say the same.
 			is_stored = is_stored and _store.keep_file(key, answer.bytes)
 
 	var newer := Pack.new(ReceivedPack.new(manifest, files))
 	if not newer.problems.is_empty():
-		return FourXResult.refusal(FourXResult.PACK_UNREADABLE, "\n".join(newer.problems))
+		candidate.fail(FourXResult.PACK_UNREADABLE, "\n".join(newer.problems))
+		return
 
-	is_stored = is_stored and _store.keep_manifest(manifest)
-	if not is_stored:
+	candidate.is_stored = is_stored and _store.keep_manifest(manifest)
+	if not candidate.is_stored:
 		push_error("4x-client can't store the server's pack, so the next start reads it again.")
-	_manifest = manifest if is_stored else null
-	pack.replace_with(newer)
-	return FourXResult.success()
+	candidate.pack = newer
 
 
-func _refusal_of(answer: Answer) -> FourXResult:
-	_has_no_answer = not answer.is_final() or answer.status == Answer.TOO_MANY_REQUESTS
-	return FourXResult.refusal(answer.code(), answer.message())
+## Lets everybody go by a pack that is all here.
+func use(candidate: Candidate) -> void:
+	used_hash = candidate.pack_hash()
+	_is_stored = candidate.is_stored
+	pack.replace_with(candidate.pack)
 
 
-func _ask(path: String, waiting: Stopwatch) -> Answer:
+func _catch_up_once(waiting: Stopwatch) -> Candidate:
+	var candidate := await ask(waiting)
+	if not candidate.result.ok:
+		return candidate
+	if _is_stored and candidate.pack_hash() == used_hash:
+		# Also drops what an earlier try has left behind.
+		_store.keep_manifest(candidate.manifest)
+		return candidate
+
+	await fetch(candidate, waiting)
+	if candidate.pack:
+		hash_before = used_hash
+		use(candidate)
+	return candidate
+
+
+func _read(path: String, waiting: Stopwatch) -> Answer:
 	var seconds := Courier.PATIENCE_SECONDS
 	if waiting:
 		seconds = PATIENCE_SECONDS - waiting.seconds()
 		if seconds <= 0.0:
 			return Answer.none()
 
-	return await _courier.deliver(Request.read(path), seconds)
+	var request := Request.read(path)
+	request.is_about_pack = true
+	return await _courier.deliver(request, seconds)

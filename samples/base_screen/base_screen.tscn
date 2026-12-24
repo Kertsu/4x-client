@@ -128,6 +128,12 @@ layout_mode = 2
 tooltip_text = "An event begins in 5 seconds and ends 30 seconds later. Builds and training score in it"
 text = "Event for 30 s"
 
+[node name="RaisePrice" type="Button" parent="Margin/Page/ServerPanel/States"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "The server gets a new content pack, in which a guard costs 5 food more"
+text = "Raise a price"
+
 [node name="Sleep" type="Button" parent="Margin/Page/ServerPanel/States"]
 unique_name_in_owner = true
 layout_mode = 2

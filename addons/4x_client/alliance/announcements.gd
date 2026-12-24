@@ -142,6 +142,7 @@ func _open(alliance: FourXAlliance) -> void:
 		return
 
 	_newest = _keeper.keep(PATH, AnnouncementPage.of)
+	_newest.follows_pack = false
 	_newest.follows_orders = _writes > 0
 	_newest.taken.connect(_take_newest)
 	_newest.reader.answered.connect(_on_answered)

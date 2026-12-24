@@ -69,6 +69,35 @@ func test_gives_the_answer() -> void:
 	assert_eq(given[0].body, {"x": 1.0})
 
 
+## An outdated server that hasn't noticed it yet: a read is asked again after a second, like when it
+## refuses. What an order did there is done.
+func test_asks_again_when_a_replaced_server_answers_a_read() -> void:
+	courier.is_replaced = func(pack_hash: String) -> bool: return pack_hash == "old"
+	_start(Request.read("/a"))
+	_answer_from("old")
+	assert_eq(given, [])
+	assert_signal_emitted_with_parameters(courier, "pack_named", ["old", false])
+	clock.advance(0.9)
+	assert_eq(_sent_paths(), ["/a"])
+	clock.advance(0.1)
+	assert_eq(_sent_paths(), ["/a", "/a"])
+	_answer_from("new")
+	assert_eq(given[0].pack_hash, "new")
+
+	_start(Request.action("/b"))
+	_answer_from("old")
+	assert_eq(given.size(), 2)
+	var about_pack := Request.read("/c")
+	about_pack.is_about_pack = true
+	_start(about_pack)
+	_answer_from("old")
+	assert_eq(given.size(), 3)
+	_start(Request.read("/d"))
+	_answer_from("")
+	assert_eq(given.size(), 4)
+	assert_signal_emit_count(courier, "pack_named", 4)
+
+
 func test_gets_a_token_first_and_sends_it_along() -> void:
 	courier.access = NumberedAccess.new()
 	_start(Request.read("/a"))
@@ -719,3 +748,9 @@ func _sent_keys() -> Array[String]:
 	for request: Request in connection.sent:
 		keys.append(request.key)
 	return keys
+
+
+func _answer_from(pack_hash: String) -> void:
+	var answer := Answer.of(200, "{}")
+	answer.pack_hash = pack_hash
+	connection.answer_with(answer)

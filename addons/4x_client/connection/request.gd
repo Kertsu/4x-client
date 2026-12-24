@@ -25,6 +25,8 @@ var key: String
 var token: String
 ## Whether an order gives its result only after this read.
 var is_awaited := false
+## Whether this asks for the server's pack, so that the answer of any server counts.
+var is_about_pack := false
 ## Whether this read has to know what was there before the next order. Then it leaves before that,
 ## unless this read is the only one that fails.
 var goes_first := false

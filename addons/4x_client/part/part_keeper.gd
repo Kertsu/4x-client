@@ -123,6 +123,12 @@ func outdate_for_order() -> void:
 			answer.outdate()
 
 
+## The base goes by another pack from here on, and so does everything that is read from now on.
+func change_pack() -> void:
+	for answer: KeptAnswer in _answers.duplicate():
+		answer.change_pack()
+
+
 ## Whether the player is in and the server has given every answer the part needs. It asks for those.
 func is_known() -> bool:
 	var unknown := _answers.filter(func(answer: KeptAnswer) -> bool: return answer.ask() == null)
