@@ -20,6 +20,7 @@ const FakeAllianceViews := preload("fake_alliance_views.gd")
 const FakeAlliances := preload("fake_alliances.gd")
 const FakeBase := preload("fake_base.gd")
 const FakeBuildHelp := preload("fake_build_help.gd")
+const FakeClaims := preload("fake_claims.gd")
 const FakeContent := preload("fake_content.gd")
 const FakeDispatch := preload("fake_dispatch.gd")
 const FakeDrops := preload("fake_drops.gd")
@@ -810,13 +811,11 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 		"alliance" when _alliance_orders.has(request, steps):
 			refusal = _alliance_orders.take(player, request, steps, _now_ms())
 		"sign-in":
-			refusal = _claim_daily_reward(player, settled, request.key)
+			refusal = FakeClaims.claim_daily_reward(_pack, player, settled, request.key, _now_ms())
 		"vip" when steps.slice(1) == PackedStringArray(["daily"]):
-			refusal = _claim_vip_reward(settled)
+			refusal = FakeClaims.claim_vip_reward(_pack, settled, _now_ms())
 		"quests":
-			var step: int = body.step
-			var quest_id := steps[1].uri_decode()
-			refusal = _claim_quest(player, settled, quest_id, step, request.key)
+			refusal = FakeClaims.claim_quest(player, settled, request, _now_ms())
 		"events":
 			refusal = player.claim_event(_events, settled, request, _now_ms())
 		"store":
@@ -922,44 +921,6 @@ func _change_profile(
 		return _refuse(status, problem, "refused for the profile")
 
 	player.results[key] = _profiles.to_view(base.id)
-	return null
-
-
-## Null when it was given.
-func _claim_daily_reward(player: FakePlayer, base: FakeBase, key: String) -> Answer:
-	var problem := FakeStreak.problem(_pack, base, _now_ms())
-	if problem:
-		var status := NOT_FOUND if problem == "SIGN_IN_DISABLED" else CONFLICT
-		return _refuse(status, problem, "refused for the daily reward")
-
-	player.results[key] = FakeStreak.claim(_pack, base, _now_ms())
-	return null
-
-
-## Null when it was given.
-func _claim_vip_reward(base: FakeBase) -> Answer:
-	var problem := FakeVip.problem(_pack, base, _now_ms())
-	if problem:
-		var status := NOT_FOUND if problem == "NO_VIP_DAILY_REWARD" else CONFLICT
-		return _refuse(status, problem, "refused for the VIP reward")
-
-	FakeVip.claim(_pack, base, _now_ms())
-	return null
-
-
-## Null when it was given.
-func _claim_quest(
-	player: FakePlayer, base: FakeBase, quest_id: String, step: int, key: String
-) -> Answer:
-	var problem := base.quests.problem(base, quest_id, step, _now_ms())
-	if problem:
-		var statuses := {
-			"BAD_REQUEST": BAD_REQUEST, "UNKNOWN_STEP": BAD_REQUEST, "UNKNOWN_QUEST": NOT_FOUND
-		}
-		var status: int = statuses.get(problem, CONFLICT)
-		return _refuse(status, problem, "refused for step %d of %s" % [step, quest_id])
-
-	player.results[key] = base.quests.claim(base, quest_id, step, _now_ms())
 	return null
 
 
