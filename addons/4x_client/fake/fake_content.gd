@@ -29,6 +29,7 @@ const KINDS: Array[String] = [
 	"vip",
 	"signIn",
 	"chat",
+	"notifications",
 	"map",
 	"matches",
 	"buildings",

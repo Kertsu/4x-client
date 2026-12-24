@@ -62,10 +62,11 @@ func test_sends_a_member_away() -> void:
 	assert_false(other.client.alliance.is_ally(_own_id()))
 	await _look_at_the_map(other.client)
 	assert_eq(_tag_on_the_map(other.client), "")
-	# The engine writes no report about it.
+	# The engine writes no report about it. There is only the one about joining.
 	other.client.reports.is_known()
 	await pass_time(0)
-	assert_eq(other.client.reports.all(), [])
+	assert_eq(other.client.reports.all().size(), 1)
+	assert_eq(other.client.reports.all()[0].kind, "alliance.memberJoined")
 
 
 func test_whoever_was_sent_away_waits() -> void:

@@ -196,7 +196,9 @@ func look_up(alliance_id: String) -> FourXAllianceLookup:
 ## none, and until [method FourXPart.is_known].
 ##
 ## When it is empty all of a sudden, [method mine] says why: it is there for a player who was let
-## in. Otherwise they were turned away, or the alliance is gone, which [method look_up] can tell.
+## in. Otherwise they were turned away, the alliance is gone, which [method look_up] can tell, or it
+## takes no requests any more. Then a report of the kind
+## [code]alliance.requestDropped[/code] comes within a minute, see [FourXReports].
 func asked() -> String:
 	return _membership().asked_id
 
@@ -220,6 +222,8 @@ func missing_for_asking() -> Array[FourXMissing]:
 ## [br]- [code]BAD_REQUEST[/code], [code]UNKNOWN_ALLIANCE[/code]: as in [method look_up].
 ## [br]- [code]ALREADY_IN_ALLIANCE[/code]: the player has to leave theirs first.
 ## [br]- [code]WRONG_WORLD[/code]: the alliance is in another world.
+## [br]- [code]ALLIANCE_CLOSED[/code]: the alliance takes no requests. This client can't close one,
+## but the server can have some that are.
 ## [br]- [code]ALLIANCE_COOLDOWN[/code]: the player was in one too short a time ago.
 func ask_to_join(alliance_id: String) -> FourXResult:
 	return _result_of(await _keeper.give_order(PATH + "/request", {"allianceId": alliance_id}))
@@ -267,6 +271,9 @@ func missing_for_approving() -> Array[FourXMissing]:
 
 ## Lets somebody in who has asked, by [member FourXJoinRequest.base_id]. They get the lowest rank
 ## and no title. The player needs [code]can("approveRequests")[/code] for it, see [method can].
+##
+## Every member gets a report of the kind [code]alliance.memberJoined[/code] about it, the new one
+## too, see [FourXReport].
 ##
 ## Refusals, besides those of every order (see [method FourXClient.upgrade]). None of them ends a
 ## request:

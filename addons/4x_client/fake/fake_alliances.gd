@@ -3,6 +3,8 @@ extends RefCounted
 
 ## A base has left its alliance, in whatever way.
 signal left(base_id: String)
+## A base has joined an alliance, in whatever way but by founding it.
+signal joined(alliance: FakeAlliance, base_id: String, now_ms: int)
 
 const AnnouncingRules := preload("../alliance/announcing_rules.gd")
 const FakeAlliance := preload("fake_alliance.gd")
@@ -89,7 +91,7 @@ func found(base_id: String, name: String, tag: String, now_ms: int) -> FakeAllia
 	alliance.leader_id = base_id
 	alliance.founded_ms = now_ms
 	_alliances.append(alliance)
-	join(alliance, base_id, now_ms)
+	_add_member(alliance, base_id, now_ms)
 	return alliance
 
 
@@ -149,14 +151,9 @@ func requests_to_view(alliance: FakeAlliance) -> Dictionary:
 	return _requests.list_to_view(alliance.id)
 
 
-## Everybody but its founder gets the lowest rank.
 func join(alliance: FakeAlliance, base_id: String, now_ms: int) -> void:
-	_requests.remove(base_id)
-	alliance.joined_ms[base_id] = now_ms
-	var is_leader := base_id == alliance.leader_id
-	alliance.set_seat(base_id, "" if is_leader else _pack.alliance.lowest_rank_id())
-	_stints.follow(alliance, now_ms)
-	_profiles.set_alliance(base_id, alliance)
+	_add_member(alliance, base_id, now_ms)
+	joined.emit(alliance, base_id, now_ms)
 
 
 ## Puts a base into an alliance without asking, or out of theirs for an empty `alliance_id`. Gives
@@ -399,6 +396,16 @@ func to_view(base_id: String) -> Dictionary:
 
 func alliance_to_view(alliance: FakeAlliance) -> Dictionary:
 	return alliance.to_view(_profiles.to_view)
+
+
+## Everybody but its founder gets the lowest rank.
+func _add_member(alliance: FakeAlliance, base_id: String, now_ms: int) -> void:
+	_requests.remove(base_id)
+	alliance.joined_ms[base_id] = now_ms
+	var is_leader := base_id == alliance.leader_id
+	alliance.set_seat(base_id, "" if is_leader else _pack.alliance.lowest_rank_id())
+	_stints.follow(alliance, now_ms)
+	_profiles.set_alliance(base_id, alliance)
 
 
 ## What is wrong with an order about another member, before anybody looks at who they are.

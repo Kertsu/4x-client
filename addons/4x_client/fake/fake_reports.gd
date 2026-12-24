@@ -6,6 +6,8 @@ const IsoTime := preload("../shared/iso_time.gd")
 
 ## The inbox shows so many, the newest ones.
 const MOST_SHOWN := 50
+## Among those, so many of one kind that others can cause again and again.
+const MOST_REPEATED := 10
 ## One request marks so many, at most.
 const MOST_MARKED := 100
 
@@ -33,7 +35,7 @@ func copy() -> FakeReports:
 	return made
 
 
-## How many were filed so far, also those the inbox doesn't show any more.
+## How many there are, also those the inbox doesn't show any more.
 func count() -> int:
 	return _filed.size()
 
@@ -49,6 +51,26 @@ func file(id: String, kind: String, at_ms: int, payload: Dictionary) -> void:
 	report.at_ms = at_ms
 	report.payload = payload
 	_filed[id] = report
+
+
+## Files a report that others can cause again and again, such as by joining and leaving. It takes
+## the place of the one of its kind whose payload has the same under `key`. Without one, it takes
+## that of the oldest of its kind, once the inbox shows as many as it may. The `id` has to be new.
+func replace(id: String, kind: String, at_ms: int, payload: Dictionary, key: String) -> void:
+	var same_kind := _shown().filter(func(shown: Report) -> bool: return shown.kind == kind)
+	var same_key := same_kind.filter(
+		func(shown: Report) -> bool: return shown.payload.get(key) == payload[key]
+	)
+	var oldest: Report = null
+	if not same_key.is_empty():
+		oldest = same_key[-1]
+	elif same_kind.size() >= MOST_REPEATED:
+		oldest = same_kind[-1]
+
+	if oldest:
+		_filed.erase(oldest.id)
+		_read_ids.erase(oldest.id)
+	file(id, kind, at_ms, payload)
 
 
 ## The id has how often the offer was bought for good, so every purchase has a report.
@@ -71,12 +93,17 @@ func mark_read(ids: Array) -> void:
 
 ## The engine's answer about the inbox, with the fields this client reads.
 func to_view() -> Dictionary:
+	return {"reports": _shown().map(_report_to_view)}
+
+
+## The newest first, and those of one moment by their ids.
+func _shown() -> Array[Report]:
 	var newest_first := _filed.values()
 	newest_first.sort_custom(
 		func(left: Report, right: Report) -> bool:
 			return left.id > right.id if left.at_ms == right.at_ms else left.at_ms > right.at_ms
 	)
-	return {"reports": newest_first.slice(0, MOST_SHOWN).map(_report_to_view)}
+	return newest_first.slice(0, MOST_SHOWN)
 
 
 func _report_to_view(report: Report) -> Dictionary:
