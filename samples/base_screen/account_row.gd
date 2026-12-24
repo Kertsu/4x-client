@@ -27,7 +27,12 @@ func _init(client: FourXClient) -> void:
 ## Asks the client again and shows the answers. The first time it knows nothing yet.
 func redraw() -> void:
 	_title.text = Wording.account(_client.account)
+	if _client.is_update_required():
+		_title.text = ""
 	_button.visible = _client.account.is_known()
+	if _client.is_update_required():
+		# It hears nothing about the account any more. It can delete it, and not take that back.
+		_button.visible = not _client.account.is_to_be_deleted()
 	if _client.account.is_to_be_deleted():
 		_button.text = "Keep the account"
 	else:

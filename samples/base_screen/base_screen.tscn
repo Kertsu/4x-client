@@ -134,6 +134,12 @@ layout_mode = 2
 tooltip_text = "The server gets a new content pack, in which a guard costs 5 food more"
 text = "Raise a price"
 
+[node name="NeedUpdate" type="Button" parent="Margin/Page/ServerPanel/States"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "The server takes this app from version 2.0.0 on, and it says that it is 1.0.0"
+text = "Need a newer app"
+
 [node name="Sleep" type="Button" parent="Margin/Page/ServerPanel/States"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -188,6 +194,10 @@ unique_name_in_owner = true
 visible = false
 layout_mode = 2
 text = "Try again"
+
+[node name="TooOld" type="VBoxContainer" parent="Margin/Page"]
+unique_name_in_owner = true
+layout_mode = 2
 
 [node name="News" type="Label" parent="Margin/Page"]
 unique_name_in_owner = true

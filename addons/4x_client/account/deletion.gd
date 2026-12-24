@@ -27,10 +27,18 @@ func _init(courier: Courier) -> void:
 	_courier = courier
 
 
+## Whether the player can ask although they aren't in their base: the server doesn't let them in
+## because the app is too old, and it takes this from any app.
+func is_open_to_old_app() -> bool:
+	return _courier.update_refusal != null and _courier.access != null
+
+
 func ask_for() -> FourXResult:
 	var access := _courier.access
+	var request := Request.action(PATH, null, NO_KEY)
+	request.is_for_any_app = true
 	_under_way += 1
-	var answer := await _courier.deliver(Request.action(PATH, null, NO_KEY))
+	var answer := await _courier.deliver(request)
 	_under_way -= 1
 
 	if not answer.is_ok() and not _says_it_worked(answer):

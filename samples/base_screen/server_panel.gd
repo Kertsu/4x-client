@@ -36,6 +36,9 @@ const SLEEP_SECONDS := 3600
 const DAY_SECONDS := 24 * 3600
 ## After that, an account that was to be deleted is gone.
 const DAYS_UNTIL_DELETED := 15
+## A computer is never too old, so on the fake server the sample says that it is a phone.
+const APP_VERSION := "1.0.0"
+const NEXT_APP_VERSION := "2.0.0"
 const NEW_CODE := "A_CODE_FROM_A_NEWER_ENGINE"
 
 var _fake: FourXFakeServer
@@ -61,6 +64,7 @@ var _rival_ids: Dictionary[String, String] = {}
 @onready var _short_offer: Button = %ShortOffer
 @onready var _short_event: Button = %ShortEvent
 @onready var _raise_price: Button = %RaisePrice
+@onready var _need_update: Button = %NeedUpdate
 @onready var _sleep: Button = %Sleep
 @onready var _sleep_a_day: Button = %SleepADay
 @onready var _sleep_until_deleted: Button = %SleepUntilDeleted
@@ -86,6 +90,9 @@ func _ready() -> void:
 	_short_offer.pressed.connect(_put_offer_on_sale)
 	_short_event.pressed.connect(_start_event)
 	_raise_price.pressed.connect(_change_pack)
+	_need_update.pressed.connect(
+		func() -> void: _fake.set_min_version(FourXApp.ANDROID, NEXT_APP_VERSION)
+	)
 	_sleep.pressed.connect(func() -> void: _fake.skip(SLEEP_SECONDS))
 	_sleep_a_day.pressed.connect(func() -> void: _fake.skip(DAY_SECONDS))
 	_sleep_until_deleted.pressed.connect(
@@ -94,6 +101,13 @@ func _ready() -> void:
 	_lose_answer.pressed.connect(func() -> void: _fake.lose_next_answer())
 	_refuse_order.pressed.connect(func() -> void: _fake.refuse_next_order(NEW_CODE))
 	_play_elsewhere.pressed.connect(func() -> void: _fake.end_session())
+
+
+## What the screen says it is. Null for what it really is.
+func find_app() -> FourXApp:
+	if _server.selected == REAL_ENGINE:
+		return null
+	return FourXApp.new(FourXApp.ANDROID, APP_VERSION)
 
 
 ## From here on it takes a moment until the server has decided something.

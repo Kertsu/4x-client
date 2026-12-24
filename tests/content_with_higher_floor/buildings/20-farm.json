@@ -1,0 +1,6 @@
+[
+    {
+        "id": "farm",
+        "levels": [{ "cost": { "food": 10 }, "buildSeconds": 5, "productionPerHour": { "food": 3600.0 } }]
+    }
+]

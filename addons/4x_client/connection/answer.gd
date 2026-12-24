@@ -20,6 +20,10 @@ const OUTDATED_RETRY_AFTER := "1"
 ## The same for one that isn't in charge yet.
 const SERVER_STARTING := "SERVER_STARTING"
 
+## The app is too old for the server's pack.
+const UPGRADE_REQUIRED := 426
+const CLIENT_UPDATE_REQUIRED := "CLIENT_UPDATE_REQUIRED"
+
 ## Where `body` has an answer that is a list and no object.
 const LIST := "list"
 
@@ -87,6 +91,12 @@ func is_final() -> bool:
 		return retry_after_seconds == 0.0
 
 	return status != NO_STATUS and status < FIRST_SERVER_ERROR
+
+
+## Whether the server takes no app as old as this one. A proxy can use the same status for something
+## else.
+func is_for_old_app() -> bool:
+	return status == UPGRADE_REQUIRED and code() == CLIENT_UPDATE_REQUIRED
 
 
 ## The engine's code for a refusal, such as `QUEUE_BUSY`.

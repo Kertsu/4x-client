@@ -27,6 +27,8 @@ Tick "Start with an old pack" to see [the server's pack](client.md#the-servers-p
 
 "Raise a price" puts a new pack on the fake server, in which a guard costs 5 food more. The screen makes its rows again when it hears of that.
 
+"Need a newer app" lets the fake server refuse the sample, which says there that it is version 1.0.0 on Android. The screen then shows what a player would see. Choose the server again to start over.
+
 The map has a content pack of its own, so its engine is `scripts/run_engine.sh ../pinned-engine samples/map_screen/pack`. Press "New player" a few times to see others on it: those from before still stand there. Tap an army to send guards against it, or a place to gather from to let them fetch something. "Call back" brings them home early. "Let somebody fight for it" sends a neighbour there, with as many guards as the box says: more than yours drive them off, and fewer are beaten. "Save guards" keeps how many go as a formation, and "Send formation" sends it with one tap. Tick "Guards the base" to see who would defend it.
 
 The profiles are only on the fake server, because both players are on it at once. Give one of them the name of the other to see it refused. Once one has an alliance, "Tell the other player the alliance's id" fills it in for the other one, who can look it up and ask to join. "Let somebody ask to join" makes a neighbour do that. The buttons of a leader are there for both, so you can see the server refuse them. Hold the mouse over one to read what is missing. Make the other player an officer, and they can let somebody in, write to everybody, and change the name and the tag, too. Make them the herald and press "Skip 20 seconds" twice, and they have something to claim, also after they have left. Let one of them build a tower and ask for help with it, and the other one can help.
@@ -63,6 +65,8 @@ A scenario for three or more players has a script with a pack of its own: `pack_
 `tests/content_with_fights/` is for two players who want the same node, with a hospital, and roles that make one side or the other stronger. The map is read in such small pieces that no base is on the one with the nodes, so the answers don't depend on who got which place.
 
 `tests/content_served/` is for the scenarios about the server's pack, and `tests/content_served_next/` is its next version. `update_pack()` starts the engine again with that one, on the same database. The engine checks a new version against the one before, so it still has to have every id of it. The keys of the files are left out of the recorded answers, because the fake server doesn't write the files like the engine.
+
+`tests/content_with_floor/` takes Android apps from version 1.4 on, and its next version `tests/content_with_higher_floor/` from 1.10.0 on. A scenario says which app it is with `client.app`. The recorded answers don't have that in them.
 
 `tests/content_with_hospital/` is for the scenarios about the wounded and healing them. The pack of the others has no hospital, so there everybody who falls dies. The armies stand on the diagonal here too.
 

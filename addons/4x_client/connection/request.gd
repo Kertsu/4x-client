@@ -23,10 +23,14 @@ var can_write_body: Callable
 var key: String
 ## Who is asking. The courier fills it in.
 var token: String
+## Which app is asking. The courier fills it in. Null for one that doesn't say.
+var app: FourXApp
 ## Whether an order gives its result only after this read.
 var is_awaited := false
 ## Whether this asks for the server's pack, so that the answer of any server counts.
 var is_about_pack := false
+## Whether the server takes this from any app, however old.
+var is_for_any_app := false
 ## Whether this read has to know what was there before the next order. Then it leaves before that,
 ## unless this read is the only one that fails.
 var goes_first := false

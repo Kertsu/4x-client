@@ -34,7 +34,9 @@ func _init(session: Session, sessions: SessionStore, address: String) -> void:
 ## Neither takes a key. Sent again, both lead to the same player.
 func request_token() -> Request:
 	if _session.refresh_token:
-		return Request.action("/auth/refresh", {"refreshToken": _session.refresh_token}, "")
+		var refresh := Request.action("/auth/refresh", {"refreshToken": _session.refresh_token}, "")
+		refresh.is_for_any_app = true
+		return refresh
 
 	var guest := {"provider": "guest", "credential": _session.guest_secret}
 	return Request.action("/auth/sign-in", guest, "")

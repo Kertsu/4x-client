@@ -82,6 +82,28 @@ Client.session_ended.connect(func(reason: String) -> void: show_play_here_button
 
 Call `sign_in()` when the player presses that button, and never by yourself. Two phones that both do it by themselves take the base from each other forever. The other reasons are in the help of `session_ended`.
 
+## When the app is too old
+
+Your pack can say how old an app may be, with `minClientVersion` in `pack.json`. The server refuses an older one, and then only an update from the store helps:
+
+```gdscript
+Client.update_required.connect(func(min_version: String) -> void: show_update_screen(min_version))
+```
+
+- **Show a screen in place of the game,** with a button that opens your page in the store. `min_version` is the oldest version that the server takes on this platform. Say that nothing is lost: this ends no session, and after the update `sign_in()` leads to the same base.
+- **It comes once,** at the first refusal, also during `sign_in()`. That gives `CLIENT_UPDATE_REQUIRED`, and so does every order from then on, also those that were on their way. Their results come just before the signal. So ask `is_update_required()` before you show a "Try again" button. An order may have run all the same, when an answer to it got lost before that. The base shows it after the update.
+- **It stays like this until the app is started again.** Nothing is sent any more, and `sign_in()` gives the same reason at once. A new `FourXClient` asks the server itself, once.
+- **What still works:** a player can `sign_out()`, and [delete their account](#deleting-the-account), also when they were refused while signing in. So keep a button for `account.delete()` on that screen, and don't wait for `account.is_known()` with it: nothing is read any more. After `NO_ANSWER`, let the player ask again, because no signal tells whether it worked. Taking the deletion back needs the new version. When the player goes on on another phone, `session_ended` can still come with the answer to `delete()`.
+- **Behind that screen, the client goes on by the clock.** Whoever was in still is, `is_signed_in()` is true, and questions are answered from the last base. `base_changed`, `build_finished` and the like come as before, so don't let them bring the game back over the screen. Nothing new is read, so all of it gets further from the truth.
+
+**Set the version of your game before its first release.** The client tells the server which version it is, and takes that from the project settings: Application > Config > Version. It is empty in a new project. Then the server lets every app in, however old, and the log has a warning at `sign_in()`. How to write it is under [installing](installing.md#in-the-game).
+
+A computer is never too old. To see what an old phone gets, say that it is one, before `sign_in()`:
+
+```gdscript
+Client.app = FourXApp.new(FourXApp.ANDROID, "1.0.0")
+```
+
 ## Ask
 
 Every question is answered at once, without asking the server:
@@ -326,6 +348,7 @@ Client.research_finished.connect(_on_research_finished)
 Client.perk_ended.connect(_on_perk_ended)
 Client.base_changed.connect(redraw)
 Client.pack_changed.connect(rebuild_screens)
+Client.update_required.connect(show_update_screen)
 Client.connection_lost.connect(show_offline_sign)
 Client.connection_restored.connect(hide_offline_sign)
 Client.session_ended.connect(show_play_here_button)
@@ -1084,6 +1107,7 @@ What a game has to show, in its own words:
 
 Besides:
 
+- **It also works in an app that is [too old](#when-the-app-is-too-old).** `keep()` doesn't.
 - **`sign_in()` is up to the player** after `delete()`. The client never signs in again by itself.
 - **The first date stays** when a player asks again. `delete()` signs them out then, too.
 - **The result of `delete()` is the news.** `session_ended` doesn't come on that phone, but on another one that was signed in it comes with the reason `deletion`. A lost answer changes nothing about it: the client asks again and learns that it worked. After `NO_ANSWER` it may still have worked, and then `session_ended` says so later.
@@ -1093,6 +1117,7 @@ Besides:
 
 ## What it doesn't do yet
 
+- Say that an app will soon be too old, before the server refuses it.
 - Find an alliance without its id, or invite somebody.
 - Chat with the members of an alliance.
 - Claim a single payout of a rank or a title, or say when the next one comes.

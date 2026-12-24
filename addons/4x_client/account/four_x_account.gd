@@ -54,6 +54,11 @@ func time_until_deletion() -> float:
 ## shows after signing in again. Other orders that are still on their way end with
 ## [code]SESSION_REVOKED[/code].
 ##
+## This also works in an app that is too old, see [signal FourXClient.update_required]. When that
+## was found out while signing in, the player isn't in their base, and can ask all the same. Such an
+## app reads nothing, so after [constant FourXResult.NO_ANSWER] no signal tells whether it worked.
+## Asking again does.
+##
 ## Refusals:
 ## [br]- [constant FourXResult.NOT_SIGNED_IN]: call [method FourXClient.sign_in] first.
 ## [br]- [constant FourXResult.NO_ANSWER], [code]SERVER_BUSY[/code]: not decided for half a minute.
@@ -61,9 +66,11 @@ func time_until_deletion() -> float:
 ## [code]deletion[/code] once the client reaches the server.
 ## [br]- [code]SESSION_REVOKED[/code], [code]ACCOUNT_BANNED[/code]: the server lets the player in no
 ## more, for another reason. [signal FourXClient.session_ended] says why.
+## [br]- [code]CLIENT_UPDATE_REQUIRED[/code]: the app is too old, and the player's session is over.
+## Only an app that is new enough can start another one.
 ## [br]- Any other code a newer engine has.
 func delete() -> FourXResult:
-	if not _keeper.find_base():
+	if not _keeper.find_base() and not _deletion.is_open_to_old_app():
 		return FourXResult.refusal(FourXResult.NOT_SIGNED_IN)
 
 	var result := await _deletion.ask_for()

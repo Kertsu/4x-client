@@ -3,6 +3,7 @@ extends GutTest
 
 const BaseScreen := preload("res://samples/base_screen/base_screen.tscn")
 
+const AccountRow := preload("res://samples/base_screen/account_row.gd")
 const BonusWording := preload("res://samples/base_screen/bonus_wording.gd")
 const JsonRecord := preload("res://addons/4x_client/shared/json_record.gd")
 const VipRow := preload("res://samples/base_screen/vip_row.gd")
@@ -109,6 +110,71 @@ func test_hears_of_a_price_that_was_raised() -> void:
 	# The rows are other ones now, and work.
 	_press_in("%Buildings", 1)
 	await _until(func() -> bool: return _text_of("%Jobs").begins_with("farm to level 2"))
+
+
+func test_says_that_the_app_is_too_old() -> void:
+	await _until(func() -> bool: return _text_of("%Status") == "Online")
+	_press("Need a newer app")
+	await _until(func() -> bool: return _text_of("%Status").begins_with("This version is too old"))
+	assert_true(_text_of("%News").contains("from version 2.0.0 on"))
+	assert_false(_is_shown("%Base"))
+	assert_false(_is_shown("%TryAgain"))
+	assert_lt(_width_needed(), _width_of_the_window(), "the page still fits")
+
+	# The clock goes on behind it, and nothing brings the base back.
+	await get_tree().create_timer(0.6).timeout
+	assert_true(_text_of("%Status").begins_with("This version is too old"))
+	assert_false(_is_shown("%Base"))
+
+	# That holds until the app is started again, which is another server here.
+	_press("New player")
+	await get_tree().create_timer(0.5).timeout
+	assert_true(_text_of("%Status").begins_with("This version is too old"))
+	assert_false(_is_shown("%TryAgain"))
+
+
+func test_an_account_can_be_deleted_with_an_old_app() -> void:
+	await _until(func() -> bool: return _text_of("%Status") == "Online")
+	_press("Need a newer app")
+	await _until(func() -> bool: return _text_of("%Status").begins_with("This version is too old"))
+	_press("Delete the account")
+	_press("Yes, delete everything")
+	await _until(func() -> bool: return _text_of("%Status").begins_with("Your account will be"))
+	assert_true(_is_shown("%TryAgain"))
+
+
+## Such an app knows nothing about the account when it was refused at the start.
+func test_offers_to_delete_only_what_an_old_app_can() -> void:
+	var folder := FourXPackFolder.new("res://samples/base_screen/pack")
+	var server := FourXFakeServer.new(folder)
+	var client := FourXClient.new(server, folder)
+	add_child_autofree(client)
+	client.app = FourXApp.new(FourXApp.ANDROID, "1.0.0")
+	var row := AccountRow.new(client)
+	add_child_autofree(row)
+	assert_true((await client.sign_in()).ok)
+	row.redraw()
+	assert_false(row._button.visible, "it isn't known yet")
+
+	assert_true((await client.account.delete()).ok)
+	assert_true((await client.sign_in()).ok)
+	client.account.is_known()
+	await client.account.changed
+	server.set_min_version(FourXApp.ANDROID, "2.0.0")
+	await client.update_required
+	# Else the test would end inside the signal, and free a client that is still telling.
+	await get_tree().process_frame
+	row.redraw()
+	assert_false(row._button.visible, "only a new app can take it back")
+
+	var other := FourXClient.new(server, folder)
+	add_child_autofree(other)
+	other.app = FourXApp.new(FourXApp.ANDROID, "1.0.0")
+	await other.sign_in()
+	var other_row := AccountRow.new(other)
+	add_child_autofree(other_row)
+	other_row.redraw()
+	assert_true(other_row._button.visible)
 
 
 func test_says_nothing_about_the_next_vip_level_until_the_level_is_known() -> void:

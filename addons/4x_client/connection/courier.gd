@@ -10,6 +10,9 @@ extends RefCounted
 ## A read that the server fails to answer lets the others go first, so it holds up nothing else. It
 ## is tried less and less, however well the others do.
 ##
+## Once the server has refused the app because it is too old, nothing is sent any more but what it
+## takes from any app. Everything else ends with that refusal, at once.
+##
 ## A request whose token has run out waits here for the next token, and its sender doesn't notice.
 
 signal connection_lost
@@ -20,6 +23,10 @@ signal access_lost(refusal: Answer)
 ## An answer named the pack that its server plays by, and `is_outdated` when it also said that it
 ## was replaced. It comes before whoever asked has the answer.
 signal pack_named(pack_hash: String, is_outdated: bool)
+
+## The server takes no app as old as this one. It comes once, when everything that waited for the
+## server has ended with `refusal`.
+signal update_required(refusal: Answer)
 
 const Access := preload("access.gd")
 const Answer := preload("answer.gd")
@@ -38,6 +45,11 @@ const MS_PER_SECOND := 1000.0
 
 ## Lets the requests in. Null while nobody signs in.
 var access: Access
+## Goes along with every request.
+var app: FourXApp
+## What the server said when it refused the app for its age. Null until then. It is never null
+## again, because the app gets no newer while it runs.
+var update_refusal: Answer
 ## Whether the server with this pack was replaced, so `func(pack_hash: String) -> bool`. What it
 ## says to a read doesn't count any more. The read is sent again, as if that server had refused
 ## already, like every outdated one does within seconds.
@@ -59,6 +71,7 @@ var _is_told_to_wait := false
 var _is_action_new := false
 var _last_answer := Answer.none()
 var _alarm: Clock.Alarm
+var _is_update_untold := false
 
 
 func _init(connection: FourXConnection, clock: Clock) -> void:
@@ -69,6 +82,9 @@ func _init(connection: FourXConnection, clock: Clock) -> void:
 ## Gives the server's decision. What isn't decided in time ends with the last thing the server said,
 ## or with `Answer.none()`, and may have run all the same.
 func deliver(request: Request, patience_seconds: float = PATIENCE_SECONDS) -> Answer:
+	if _is_app_too_old_for(request):
+		return _refuse_for_update()
+
 	var parcel := Parcel.new(request, patience_seconds, _clock)
 	_parcels.append(parcel)
 	if request.is_action():
@@ -173,6 +189,7 @@ func _send(parcel: Parcel) -> void:
 				parcel.fail(answer)
 
 	_tell_connection(was_online)
+	await _tell_update()
 
 
 func _is_for_its_token(answer: Answer, parcel: Parcel) -> bool:
@@ -186,13 +203,19 @@ func _is_for_its_token(answer: Answer, parcel: Parcel) -> bool:
 func _renew_access() -> void:
 	var was_online := is_online
 	var asking := access
-	var answer := await _exchange(asking.request_token())
+	var request := asking.request_token()
+	var is_too_old := _is_app_too_old_for(request)
+	var answer := _refuse_for_update() if is_too_old else await _exchange(request)
 
 	# After signing out, a late token must not bring the player back.
-	if asking == access and answer.is_final():
+	if asking == access and answer.is_for_old_app():
+		# That says nothing about the player. But without a token nothing else gets through either.
+		_end_for_update(_parcels)
+	elif asking == access and answer.is_final():
 		_lose_access_for(asking.take(answer))
 
 	_tell_connection(was_online)
+	await _tell_update()
 
 
 ## Does nothing without a refusal.
@@ -205,11 +228,15 @@ func _lose_access_for(refusal: Answer) -> void:
 ## Sends the request once, and plans when the next one may leave.
 func _exchange(request: Request) -> Answer:
 	_is_action_new = false
+	request.app = app
 	var sent_ticks_ms := _clock.ticks_ms()
 	var answer: Answer = await _connection.send(request)
 	if answer.pack_hash and answer.code() != Answer.SERVER_STARTING:
 		pack_named.emit(answer.pack_hash, answer.code() == Answer.PACK_OUTDATED)
-	if _is_from_replaced_server(answer, request):
+	if answer.is_for_old_app():
+		_is_update_untold = update_refusal == null
+		update_refusal = answer
+	elif _is_from_replaced_server(answer, request):
 		answer = Answer.outdated()
 	answer.sent_ticks_ms = sent_ticks_ms
 	answer.received_ticks_ms = _clock.ticks_ms()
@@ -226,6 +253,40 @@ func _is_from_replaced_server(answer: Answer, request: Request) -> bool:
 		return false
 
 	return is_replaced.is_valid() and is_replaced.call(answer.pack_hash)
+
+
+func _is_app_too_old_for(request: Request) -> bool:
+	return update_refusal != null and not request.is_for_any_app
+
+
+## What the server would say again, as an answer of now.
+func _refuse_for_update() -> Answer:
+	var refusal := Answer.of(update_refusal.status, JSON.stringify(update_refusal.body))
+	refusal.sent_ticks_ms = _clock.ticks_ms()
+	refusal.received_ticks_ms = refusal.sent_ticks_ms
+	return refusal
+
+
+func _end_for_update(parcels: Array[Parcel]) -> void:
+	for parcel: Parcel in parcels.duplicate():
+		# Whoever got the result of the one before can have signed out.
+		if parcel in _parcels:
+			_parcels.erase(parcel)
+			parcel.answer = _refuse_for_update()
+			parcel.decide()
+
+
+func _tell_update() -> void:
+	if not _is_update_untold:
+		return
+
+	_is_update_untold = false
+	_end_for_update(
+		_parcels.filter(func(parcel: Parcel) -> bool: return not parcel.request.is_for_any_app)
+	)
+	# A server inside the game can answer at once. The sender gets that answer first.
+	await _sleep(0.0)
+	update_required.emit(update_refusal)
 
 
 func _tell_connection(was_online: bool) -> void:

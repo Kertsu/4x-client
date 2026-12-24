@@ -46,6 +46,9 @@ const KINDS: Array[String] = [
 ## Its name for the whole pack, which goes along with every answer but a file.
 var pack_hash: String
 
+## The oldest app that may play, by platform, as the pack writes it.
+var min_versions: Dictionary[String, String] = {}
+
 var _manifest: Dictionary
 ## By key.
 var _files: Dictionary[String, PackedByteArray] = {}
@@ -57,10 +60,13 @@ func _init(source: PackSource) -> void:
 	var written := files[INFO_FILE].get_string_from_utf8() if INFO_FILE in files else "{}"
 	var info := JsonRecord.of(JSON.parse_string(written), INFO_FILE, problems)
 	var server_only := info.list("serverOnly", [])
+	var oldest := info.record("minClientVersion", {})
+	for platform: String in oldest.names():
+		min_versions[platform] = oldest.text(platform)
 	var shown := {
 		"id": info.text("id", ""),
 		"version": info.text("version", ""),
-		"minClientVersion": info.raw("minClientVersion", {}),
+		"minClientVersion": min_versions,
 	}
 	files[INFO_FILE] = JsonText.of(shown).to_utf8_buffer()
 	for problem: String in problems:

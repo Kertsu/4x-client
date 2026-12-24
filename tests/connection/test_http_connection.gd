@@ -35,6 +35,30 @@ func test_sends_an_action_the_way_the_engine_wants_it() -> void:
 	assert_string_ends_with(server.received[0], '\r\n\r\n{"buildingId":"hall"}')
 
 
+func test_says_which_app_it_is() -> void:
+	server.set_answer("200 OK", "{}")
+	var request := Request.read("/a")
+	await connection.send(request)
+	assert_eq(server.received[0].findn("x-client"), -1)
+
+	request.app = FourXApp.new(FourXApp.ANDROID, "1.4.0+321")
+	await connection.send(request)
+	assert_string_contains(server.received[1], "\r\nX-Client-Platform: android\r\n")
+	assert_string_contains(server.received[1], "\r\nX-Client-Version: 1.4.0+321\r\n")
+
+
+## It counts as none for the server, and can have anything in it.
+func test_leaves_out_a_version_that_no_server_can_read() -> void:
+	server.set_answer("200 OK", "{}")
+	for version: String in ["", "v1", "1.0\r\nX-Other: a"]:
+		var request := Request.read("/a")
+		request.app = FourXApp.new(FourXApp.IOS, version)
+		await connection.send(request)
+		assert_string_contains(server.received[-1], "\r\nX-Client-Platform: ios\r\n")
+		assert_eq(server.received[-1].findn("x-client-version"), -1)
+		assert_eq(server.received[-1].findn("x-other"), -1)
+
+
 func test_sends_a_change_the_way_the_engine_wants_it() -> void:
 	server.set_answer("200 OK", "{}")
 	var body := {"name": "Žoë\v漢"}

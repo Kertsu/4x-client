@@ -87,6 +87,11 @@ func _headers_of(request: Request) -> PackedStringArray:
 	var headers: PackedStringArray = []
 	if request.token:
 		headers.append("Authorization: Bearer %s" % request.token)
+	if request.app:
+		headers.append("X-Client-Platform: %s" % request.app.platform)
+		# The server takes one that it can't read for none.
+		if request.app.has_readable_version():
+			headers.append("X-Client-Version: %s" % request.app.version)
 	if request.key:
 		headers.append("Idempotency-Key: %s" % request.key)
 	if request.body != null:

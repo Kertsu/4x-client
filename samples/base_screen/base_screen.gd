@@ -47,6 +47,7 @@ var _is_account_gone := false
 @onready var _server_panel: ServerPanel = %ServerPanel
 @onready var _status: Label = %Status
 @onready var _try_again: Button = %TryAgain
+@onready var _too_old: Container = %TooOld
 @onready var _news_label: Label = %News
 @onready var _base: Control = %Base
 @onready var _resources: Container = %Resources
@@ -90,6 +91,9 @@ func _play_on(connection: FourXConnection, pack: FourXServerPack, is_old: bool) 
 	_client = FourXClient.new(connection, pack)
 	add_child(_client)
 
+	var app := _server_panel.find_app()
+	if app:
+		_client.app = app
 	_client.pack_changed.connect(_on_pack_changed)
 	_client.base_changed.connect(_redraw)
 	_client.build_finished.connect(_on_build_finished)
@@ -110,6 +114,7 @@ func _play_on(connection: FourXConnection, pack: FourXServerPack, is_old: bool) 
 	_client.connection_lost.connect(_tell.bind("The connection is gone."))
 	_client.connection_restored.connect(_tell.bind("The connection is back."))
 	_client.session_ended.connect(_on_session_ended)
+	_client.update_required.connect(_on_update_required)
 
 	_is_pack_old = is_old
 	if _is_pack_old:
@@ -135,6 +140,10 @@ func _sign_in() -> void:
 	var result := await client.sign_in()
 	if client != _client:
 		return
+	if client.is_update_required():
+		_try_again.hide()
+		_status.text = Wording.TOO_OLD
+		return
 	if not result.ok:
 		_offer_to_go_on(result.reason, "Can't sign in: %s" % result.reason)
 		return
@@ -157,6 +166,19 @@ func _on_pack_changed() -> void:
 func _on_session_ended(reason: String) -> void:
 	_clear_rows()
 	_offer_to_go_on(reason, Wording.end_of_session(reason))
+
+
+## A game would show its own screen here, with a button that opens the store. What the player had is
+## still there after the update.
+func _on_update_required(min_version: String) -> void:
+	_clear_rows()
+	_status.text = Wording.TOO_OLD
+	_account_row = AccountRow.new(_client)
+	_account_row.told.connect(_tell)
+	_account_row.deleted.connect(_on_account_deleted)
+	_too_old.add_child(_account_row)
+	_account_row.redraw()
+	_tell("The server takes this app from version %s on." % min_version)
 
 
 func _on_account_deleted() -> void:
@@ -291,6 +313,7 @@ func _clear_rows() -> void:
 		_event_rewards.queue_free()
 		_event_ranking.queue_free()
 		_inbox.queue_free()
+	if _account_row:
 		_account_row.queue_free()
 	_resource_labels.clear()
 	_rows.clear()
@@ -305,7 +328,7 @@ func _clear_rows() -> void:
 
 
 func _redraw() -> void:
-	if not _client.is_signed_in():
+	if not _client.is_signed_in() or _client.is_update_required():
 		return
 
 	_status.text = "Online" if _client.is_online() else "No connection. Trying again…"

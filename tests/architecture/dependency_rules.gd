@@ -100,6 +100,7 @@ const HARMLESS := ["RefCounted", "JSON", "RegEx"]
 ## The scripts that do touch something, and what they use for it.
 const ADAPTERS := {
 	"four_x_client.gd": ["Node"],
+	"connection/four_x_app.gd": ["OS", "ProjectSettings"],
 	"connection/four_x_http_connection.gd":
 	["HTTPRequest", "HTTPClient", "Node", "SceneTree", "Engine"],
 	"pack/four_x_pack_folder.gd": ["DirAccess", "FileAccess"],
