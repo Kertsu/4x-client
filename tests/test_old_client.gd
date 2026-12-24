@@ -1,7 +1,7 @@
 extends "support/client_test.gd"
 ## A game frees its client, for example to go back to a title screen, and makes a new one. What the
-## old one still had on its way comes late. Sessions are in files, as in a real game, so both
-## clients have the same ones.
+## old one still had on its way comes late, or the old one signs out only then. Sessions are in
+## files, as in a real game, so both clients have the same ones.
 
 const Session := preload("res://addons/4x_client/session/session.gd")
 const SessionFiles := preload("res://addons/4x_client/session/session_files.gd")
@@ -227,6 +227,146 @@ func test_a_base_that_is_found_late_does_not_replace_a_new_player() -> void:
 	assert_eq(_stored().base_id, new_base)
 
 
+func test_signing_out_late_does_not_remove_a_new_player() -> void:
+	await old.sign_in()
+	var old_base := _stored().base_id
+	var next := _open(line)
+	var new_base := await _start_over(next)
+	assert_ne(new_base, old_base)
+
+	old.sign_out()
+	assert_false(old.is_signed_in())
+	assert_true(next.is_signed_in())
+	assert_eq(await _base_after_a_restart(next), new_base)
+
+
+func test_signing_out_twice_does_not_remove_a_new_player() -> void:
+	await old.sign_in()
+	old.sign_out()
+	assert_false(files.has_session("line"))
+	var new_base := await _start_over(_open(line))
+
+	old.sign_out()
+	assert_eq(_stored().base_id, new_base)
+
+
+func test_a_client_that_never_signed_in_removes_only_who_was_there_before() -> void:
+	await old.sign_in()
+	var title := _open(line)
+	title.sign_out()
+	assert_false(files.has_session("line"))
+	var new_base := await _start_over(_open(line))
+
+	title.sign_out()
+	assert_eq(_stored().base_id, new_base)
+
+
+func test_a_client_that_never_signed_in_does_not_remove_who_came_after_it() -> void:
+	await old.sign_in()
+	var title := _open(line)
+	var new_base := await _start_over(_open(line))
+
+	title.sign_out()
+	assert_eq(_stored().base_id, new_base)
+	assert_true((await title.sign_in()).ok)
+	assert_eq(_stored().base_id, new_base)
+
+
+func test_signing_out_late_after_the_session_ended_does_not_remove_a_new_player() -> void:
+	await old.sign_in()
+	server.end_session()
+	await old.upgrade("barracks")
+	assert_false(old.is_signed_in())
+	var new_base := await _start_over(_open(line))
+
+	old.sign_out()
+	assert_eq(_stored().base_id, new_base)
+
+
+func test_signing_out_after_a_refusal_starts_over() -> void:
+	_store_a_forgotten_player()
+	assert_eq((await old.sign_in()).reason, "NOT_FOUND")
+	old.sign_out()
+	assert_false(files.has_session("line"))
+	assert_true((await old.sign_in()).ok)
+
+
+func test_signing_out_late_after_a_refusal_does_not_remove_a_new_player() -> void:
+	_store_a_forgotten_player()
+	assert_eq((await old.sign_in()).reason, "NOT_FOUND")
+	var new_base := await _start_over(_open(line))
+
+	old.sign_out()
+	assert_eq(_stored().base_id, new_base)
+
+
+## Nobody can tell whose it is.
+func test_signing_out_removes_a_session_that_can_not_be_read() -> void:
+	await old.sign_in()
+	_damage_the_file()
+	old.sign_out()
+	assert_false(files.has_session("line"))
+	assert_true((await old.sign_in()).ok)
+
+
+func test_signing_out_after_a_damaged_session_starts_over() -> void:
+	await old.sign_in()
+	_damage_the_file()
+	old.free()
+	old = _open(old_line)
+	assert_eq((await old.sign_in()).reason, FourXResult.SESSION_UNREADABLE)
+	old.sign_out()
+	assert_true((await old.sign_in()).ok)
+
+
+func test_signing_out_late_after_a_damaged_session_does_not_remove_a_new_player() -> void:
+	await old.sign_in()
+	_damage_the_file()
+	old.free()
+	old = _open(old_line)
+	assert_eq((await old.sign_in()).reason, FourXResult.SESSION_UNREADABLE)
+	var new_base := await _start_over(_open(line))
+
+	old.sign_out()
+	assert_eq(_stored().base_id, new_base)
+
+
+## Late is the very first token, and then the base.
+func test_signing_out_while_signing_in_removes_the_own_player() -> void:
+	for requests: int in [1, 2]:
+		_let_a_sign_in_be_late(requests)
+		assert_true(files.has_session("line"))
+		old.sign_out()
+		assert_eq(results[-1].reason, FourXResult.NO_ANSWER)
+		assert_false(files.has_session("line"))
+
+		clock.advance(10)
+		assert_false(old.is_signed_in())
+		assert_false(files.has_session("line"))
+
+
+func test_signing_out_before_the_first_token_does_not_remove_a_new_player() -> void:
+	await _sign_out_late_while_signing_in(1)
+
+
+func test_signing_out_before_the_base_does_not_remove_a_new_player() -> void:
+	await _sign_out_late_while_signing_in(2)
+
+
+## The other one plays on until it is closed, and doesn't bring the player back.
+func test_signing_out_with_the_same_player_leaves_the_other_client_in() -> void:
+	await old.sign_in()
+	var next := _open(line)
+	assert_true((await next.sign_in()).ok)
+	next.sign_out()
+	assert_false(files.has_session("line"))
+	assert_true(old.is_signed_in())
+
+	_let_a_token_be_late()
+	_let_it_arrive()
+	assert_false(files.has_session("line"))
+
+
 ## The server refuses an order, because its token has run out, and gives a new token. That is on its
 ## way for a while. The order waits for it, so it holds what the client needs to take it.
 func _let_a_token_be_late() -> void:
@@ -246,6 +386,46 @@ func _let_it_arrive() -> void:
 	old_line.seconds_back = 0
 	clock.advance(6)
 	assert_false(old_line.is_waiting())
+
+
+## Somebody signs out and in again with `next`. Gives the new base.
+func _start_over(next: FourXClient) -> String:
+	next.sign_out()
+	assert_true((await next.sign_in()).ok)
+	return _stored().base_id
+
+
+## Signs the old client in until so many requests have left. The answer to the last one is late.
+func _let_a_sign_in_be_late(requests: int) -> void:
+	old = _open(old_line)
+	old_line.sent.clear()
+	old_line.seconds_back = 5
+	_start(old.sign_in)
+	clock.advance(5 * requests - 4)
+	assert_eq(old_line.sent.size(), requests)
+
+
+func _sign_out_late_while_signing_in(requests: int) -> void:
+	_let_a_sign_in_be_late(requests)
+	var new_base := await _start_over(_open(line))
+	old.sign_out()
+	assert_eq(results[0].reason, FourXResult.NO_ANSWER)
+	assert_eq(_stored().base_id, new_base)
+
+	clock.advance(10)
+	assert_eq(_stored().base_id, new_base)
+
+
+func _store_a_forgotten_player() -> void:
+	var session := Session.new()
+	session.base_id = "some-base"
+	files.save_session("line", session)
+
+
+func _damage_the_file() -> void:
+	var file := FileAccess.open(FOLDER.path_join("line.json"), FileAccess.WRITE)
+	file.store_string('{"guestSecret": 7')
+	file.close()
 
 
 func _base_after_a_restart(open: FourXClient) -> String:
