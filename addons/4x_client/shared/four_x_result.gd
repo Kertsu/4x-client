@@ -7,11 +7,15 @@ extends RefCounted
 const NO_ANSWER := "NO_ANSWER"
 ## There is no base yet. Call [method FourXClient.sign_in] first.
 const NOT_SIGNED_IN := "NOT_SIGNED_IN"
-## The game's content pack can't be read. [member message] says where.
+## There is no content pack that can be read. [member message] says what is wrong.
 const PACK_UNREADABLE := "PACK_UNREADABLE"
 ## The player from last time is stored on this phone and can't be read any more. Only
 ## [method FourXClient.sign_out] and signing in again go on from here, with a new base.
 const SESSION_UNREADABLE := "SESSION_UNREADABLE"
+## The player's account was deleted, or the server has lost it. The client never puts a new base in
+## the place of the old one by itself. Only [method FourXClient.sign_out] and signing in again start
+## one.
+const ACCOUNT_DELETED := "ACCOUNT_DELETED"
 ## The server said something this version of the add-on can't read. [member message] says what.
 const ANSWER_UNREADABLE := "ANSWER_UNREADABLE"
 ## This version of the add-on can't do what the item does, so it wasn't sent and nothing is spent.

@@ -33,10 +33,27 @@ func _init(entry: JsonRecord) -> void:
 	unmet = Requirement.all_of(entry.records("unmet"))
 	for listed: JsonRecord in entry.records("tiers"):
 		var tier := FourXEventTier.new()
+		tier.index = tiers.size()
 		tier.points = listed.whole_number("points")
 		tier.reward = FourXReward.of(listed.record("reward"))
 		tier.is_reached = listed.flag("reached")
+		tier.is_claimed = listed.flag("claimed")
+		tier.is_waiting = tier.is_reached and not tier.is_claimed
 		tiers.append(tier)
+
+
+## How many rewards can be claimed before it closes.
+func waiting() -> int:
+	return tiers.filter(func(tier: FourXEventTier) -> bool: return tier.is_waiting).size()
+
+
+## Whether the server pays something by itself when it closes. `may_have_scored` is whether the
+## player can have more points by now.
+func may_pay(may_have_scored: bool) -> bool:
+	return tiers.any(
+		func(tier: FourXEventTier) -> bool:
+			return tier.is_waiting or (may_have_scored and not tier.is_claimed)
+	)
 
 
 ## What it is like at `now_ms`, before it closes. A level that `base` has reached since the answer
@@ -54,6 +71,7 @@ func to_event(base: BaseState, now_ms: int) -> FourXEvent:
 	else:
 		event.state = FourXEvent.ENDED
 		event.changes_ms = closes_ms
+	event.closes_ms = closes_ms
 
 	event.points = points
 	if now_ms < ends_ms:

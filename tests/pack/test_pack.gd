@@ -127,9 +127,9 @@ func test_finds_the_levels_of_research() -> void:
 	assert_eq(pack.problems, [])
 	assert_null(archery.find_level(0))
 	assert_eq(archery.find_level(1).cost, {"food": 5.0})
-	assert_eq(archery.find_level(1).grants, {})
+	assert_eq(archery.find_level(1).gives.grants, {})
 	assert_eq(archery.find_level(2).research_seconds, 2)
-	assert_eq(archery.find_level(2).grants, {"researchQueues": 1})
+	assert_eq(archery.find_level(2).gives.grants, {"researchQueues": 1})
 	assert_null(archery.find_level(3))
 
 
@@ -160,7 +160,7 @@ func test_reads_every_grant_that_is_a_number() -> void:
 	var kinds := GOOD.merged({"buildings": [{"id": "hall", "levels": [level]}]}, true)
 	var pack := Pack.new(PackInMemory.new(kinds))
 	assert_eq(pack.problems, [])
-	assert_eq(pack.buildings["hall"].find_level(1).grants, {"marches": 2, "buildQueues": 1})
+	assert_eq(pack.buildings["hall"].find_level(1).gives.grants, {"marches": 2, "buildQueues": 1})
 
 	grants["buildQueues"] = "two"
 	assert_eq(Pack.new(PackInMemory.new(kinds)).problems.size(), 1)
@@ -217,6 +217,7 @@ func test_knows_what_is_on_the_map() -> void:
 	var spawn := {"id": "den", "encounterId": "wolves", "level": 2, "x": 3, "y": 4}
 	spawn["respawnSeconds"] = 90
 	var node := {"id": "meadow", "resource": "food", "amount": 7.5, "x": 5, "y": 6}
+	node.merge({"ratePerHour": 12.5, "respawnSeconds": 45})
 	var layout := {
 		"width": 20,
 		"height": 30,
@@ -242,6 +243,8 @@ func test_knows_what_is_on_the_map() -> void:
 	assert_eq(pack.map.spawns["den"].respawn_seconds, 90)
 	assert_eq(pack.map.nodes["meadow"].tile, Vector2i(5, 6))
 	assert_eq(pack.map.nodes["meadow"].amount, 7.5)
+	assert_eq(pack.map.nodes["meadow"].rate_per_hour, 12.5)
+	assert_eq(pack.map.nodes["meadow"].respawn_seconds, 45)
 	assert_eq(pack.map.nodes["meadow"].level, 1)
 	assert_eq(pack.map.nodes["field"].level, 4)
 
@@ -291,12 +294,72 @@ func test_knows_what_a_new_name_takes() -> void:
 	assert_eq(profile.longest_motto, 40)
 
 
-func test_knows_what_every_vip_level_grants() -> void:
-	var levels := [{"points": 0}, {"points": 5, "grants": {"rename": 1}}]
-	var pack := Pack.new(PackInMemory.new(GOOD.merged({"vip": {"levels": levels}})))
+func test_knows_what_alliances_are_like() -> void:
+	var rules := Pack.new(FourXPackFolder.new("res://tests/content")).alliance
+	assert_eq([rules.shortest_tag, rules.longest_tag], [2, 4])
+	assert_eq([rules.most_members, rules.wait_seconds], [3, 20])
+	assert_eq([rules.identity_cost, rules.identity_item_cost], [{}, {}])
+	assert_eq(rules.identity_wait_seconds, 0)
+
+	rules = Pack.new(FourXPackFolder.new("res://tests/content_with_identity")).alliance
+	assert_eq([rules.identity_cost, rules.identity_item_cost], [{"food": 30.0}, {"seal": 1}])
+	assert_eq(rules.identity_wait_seconds, 60)
+
+	rules = Pack.new(PackInMemory.new(GOOD)).alliance
+	assert_eq([rules.shortest_tag, rules.longest_tag], [rules.NO_TAGS, rules.NO_TAGS])
+	assert_eq([rules.most_members, rules.wait_seconds], [rules.NO_LIMIT, 0])
+	assert_eq([rules.ranks.size(), rules.titles.size(), rules.lowest_rank_id()], [0, 0, ""])
+
+
+## What they pay is for later, and a pack that has it loads all the same.
+func test_knows_the_ranks_and_titles_of_alliances() -> void:
+	var pack := Pack.new(FourXPackFolder.new("res://tests/content_with_ranks"))
+	assert_eq(pack.problems, [])
+	assert_eq(pack.alliance.ranks.keys(), ["novice", "elder", "officer"])
+	assert_eq(pack.alliance.lowest_rank_id(), "novice")
+	assert_eq(pack.alliance.ranks["officer"].cap, 1)
+	assert_eq(pack.alliance.titles.keys(), ["herald", "quartermaster"])
+	assert_eq(pack.alliance.titles["quartermaster"].seats, 1)
+
+
+func test_a_title_without_seats_is_a_problem() -> void:
+	var kinds := GOOD.duplicate(true)
+	kinds["base"] = {"allianceTitles": [{"id": "herald"}]}
+	assert_eq(
+		Pack.new(PackInMemory.new(kinds)).problems,
+		["base.allianceTitles[0].seats should be a number"]
+	)
+
+
+func test_knows_the_vip_levels() -> void:
+	var modifier := {"stat": "atk", "percent": 5}
+	var levels := [
+		{"points": 0},
+		{"points": 5, "grants": {"rename": 1}},
+		{"points": 9, "modifiers": [modifier], "dailyReward": {"items": {"key": 2}}},
+	]
+	var ladder := {"levels": levels, "pointsPerPremiumSpent": {"gems": 3}}
+	var pack := Pack.new(PackInMemory.new(GOOD.merged({"vip": ladder})))
 
 	assert_eq(pack.problems, [])
-	assert_eq(pack.vip_grants, [{}, {"rename": 1}])
+	assert_eq(pack.vip.last_level(), 2)
+	assert_eq(pack.vip.grants(), [{}, {"rename": 1}, {}])
+	assert_eq([pack.vip.levels[2].points, pack.vip.levels[2].gives.modifiers[0].percent], [9, 5.0])
+	assert_eq(
+		[0, 4, 5, 8, 9, 99].map(func(points: int) -> int: return pack.vip.level_at(points)),
+		[0, 0, 1, 1, 2, 2]
+	)
+	assert_eq(pack.vip.daily_reward_at(2).items, {"key": 2})
+	assert_eq([pack.vip.daily_reward_at(1), pack.vip.daily_reward_at(3)], [null, null])
+	assert_eq(pack.vip.points_for_purchase("gems", 4), 12)
+	assert_eq(pack.vip.points_for_purchase("food", 4), 0)
+
+
+func test_has_no_vip_levels_unless_it_says_so() -> void:
+	var ladder := Pack.new(PackInMemory.new(GOOD)).vip
+
+	assert_eq([ladder.levels.size(), ladder.last_level(), ladder.level_at(9)], [0, 0, 0])
+	assert_null(ladder.daily_reward_at(0))
 
 
 func test_skips_what_it_does_not_know() -> void:
@@ -346,11 +409,9 @@ func test_knows_what_an_item_does() -> void:
 	assert_false(items["build-hurry"].works_on("training"))
 
 
-## The rest of what the engine knows, and something from a newer one.
+## Something from a newer engine.
 func test_has_items_it_can_not_use() -> void:
 	var effects := {
-		"points": {"type": "vipPoints", "amount": 5},
-		"chest": {"type": "drop", "drop": "common"},
 		"wand": {"type": "magic", "seconds": "forever", "amounts": 3, "queue": null},
 		"throne": {"type": "leader", "modifiers": {"atk": 5}},
 	}
@@ -393,6 +454,37 @@ func test_knows_what_an_item_unlocks() -> void:
 	assert_true(items["face"].is_supported())
 	assert_eq([items["face"].avatar, items["face"].frame], ["a", ""])
 	assert_eq([items["edge"].avatar, items["edge"].frame], ["", "f"])
+
+
+func test_knows_the_table_that_an_item_rolls_on() -> void:
+	var items := _items_with(
+		{"egg": {"type": "drop", "drop": "nest"}, "medal": {"type": "vipPoints", "amount": 5}}
+	)
+
+	assert_eq([items["egg"].effect, items["egg"].drop], [FourXItem.DROP, "nest"])
+	assert_eq(items["medal"].drop, "")
+
+
+func test_knows_the_vip_points_of_an_item() -> void:
+	var items := _items_with(
+		{"medal": {"type": "vipPoints", "amount": 5}, "chest": {"type": "drop", "amount": 5}}
+	)
+
+	assert_true(items["medal"].is_supported())
+	assert_eq([items["medal"].effect, items["medal"].vip_points], [FourXItem.VIP_POINTS, 5])
+	assert_eq(items["chest"].vip_points, 0)
+
+
+## The tables are for servers only. A game that has them all the same doesn't notice, whatever they
+## are like.
+func test_leaves_the_tables_of_drops_to_the_server() -> void:
+	var egg := {"id": "egg", "effect": {"type": "drop", "drop": "gone"}}
+	for tables: Variant in [null, [], "nonsense", [{"id": 5}]]:
+		var kinds := GOOD.merged({"items": [egg], "drops": tables})
+		var pack := Pack.new(PackInMemory.new(kinds))
+		assert_eq(pack.problems, [])
+		assert_eq(pack.items["egg"].effect, FourXItem.DROP)
+		assert_true(pack.items["egg"].is_supported())
 
 
 func test_has_no_items_unless_it_says_so() -> void:

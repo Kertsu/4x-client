@@ -60,8 +60,9 @@ var _distances: Dictionary[Vector2i, float] = {}
 ## The middle of the last question, in tiles.
 var _middle := Vector2.ZERO
 
-## The marches of the player that have arrived and were dealt with, by their id.
-var _arrived: Array[String] = []
+## How often each march of the player has changed what is at its target, by its id. Every change up
+## to here was dealt with.
+var _changes: Dictionary[String, int] = {}
 
 ## The piece that was read last. Its read may still be under way.
 var _last_read: KeptAnswer
@@ -77,7 +78,7 @@ func _init(keeper: PartKeeper, pack: Pack, grid: MapGrid, clock: Clock) -> void:
 	_grid = grid
 	_clock = clock
 	bases = MapBases.new(grid)
-	keeper.stopped.connect(_forget_everything)
+	keeper.stopped.connect(forget_everything)
 
 
 ## The pieces that `area` touches. Those that may be old are read, for as long as somebody asks for
@@ -87,7 +88,7 @@ func ask(area: Rect2i) -> Array[Vector2i]:
 	if not base:
 		return []
 	if base.map_world_id != _world_id:
-		_forget_everything()
+		forget_everything()
 		_world_id = base.map_world_id
 
 	var pieces := _grid.pieces_in(area)
@@ -115,14 +116,18 @@ func find(piece: Vector2i) -> MapPiece:
 	return _kept[piece].find_state() if piece in _kept else null
 
 
-## A march of the player that arrived has changed what is there. Everything else is still true. It
-## goes by what the server says, because one that is a little behind would still show the old army.
+## A march of the player that arrived has changed what is there, and one that gathered has done so
+## again when it left. Everything else is still true. It goes by what the server says, because one
+## that is a little behind would still show the old army.
 func _outdate_targets(base: BaseState) -> void:
 	for march: FourXMarch in base.marches():
-		if not march.has_arrived() or march.id in _arrived:
+		var changes := int(march.has_arrived()) + int(march.outcome == FourXMarch.GATHERED)
+		if changes <= _changes.get(march.id, 0):
 			continue
-		_arrived = _arrived.filter(func(id: String) -> bool: return base.find_march(id) != null)
-		_arrived.append(march.id)
+		for id: String in _changes.keys():
+			if not base.find_march(id):
+				_changes.erase(id)
+		_changes[march.id] = changes
 
 		var piece := march.tile / _grid.side
 		if piece in _kept:
@@ -204,6 +209,21 @@ func _add(piece: Vector2i) -> void:
 
 func _take(state: MapPiece, piece: Vector2i) -> void:
 	bases.take(piece, state.bases)
+	if _has_a_march_lost_its_node(state):
+		_keeper.read_base_again()
+
+
+## Whether somebody else, or nobody, is at a node where the base in hand still has a march that
+## gathers. This answer is newer than that base, and what came of the march is only in the next one.
+func _has_a_march_lost_its_node(state: MapPiece) -> bool:
+	var base := _keeper.find_base()
+	for march: FourXMarch in base.marches():
+		if march.phase != FourXMarch.GATHERING:
+			continue
+		for node: FourXMapNode in state.nodes:
+			if node.id == march.node_id and node.occupied_by != base.id:
+				return true
+	return false
 
 
 func _on_answered(answer: Answer, piece: Vector2i) -> void:
@@ -252,7 +272,8 @@ func _forget(piece: Vector2i) -> void:
 	_failed_ms.erase(piece)
 
 
-func _forget_everything() -> void:
+## Also for a map that is cut into other pieces from here on.
+func forget_everything() -> void:
 	for piece: Vector2i in _kept.keys():
 		_forget(piece)
 	_asked_ms.clear()

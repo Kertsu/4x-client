@@ -247,6 +247,49 @@ func test_knows_when_the_next_march_arrives_or_comes_home() -> void:
 	assert_eq(home.next_move_after(_after(-1)), BaseState.NEVER_MS)
 
 
+## Until it is there, nobody knows when it leaves the node, or whether it could gather at all.
+func test_knows_when_a_march_leaves_its_node() -> void:
+	var out := BaseViews.state({"marches": [BaseViews.node_march("m1", "meadow", 5, 5)]})
+	assert_eq(out.next_move_after(_after(0)), _after(5))
+	assert_eq(out.next_move_after(_after(5)), BaseState.NEVER_MS)
+
+	# The answer is from the very moment at which it arrived.
+	var there := BaseViews.state({"marches": [BaseViews.node_march("m1", "meadow", 0, 10)]})
+	assert_eq(there.next_move_after(_after(-1)), _after(10))
+	assert_eq(there.next_move_after(_after(10)), BaseState.NEVER_MS)
+	var left := BaseViews.state({"marches": [BaseViews.node_march("m1", "meadow", -9, 0, 7)]})
+	assert_eq(left.next_move_after(_after(-1)), _after(2))
+
+
+func test_knows_what_a_march_does_at_a_node() -> void:
+	var there := BaseViews.state({"marches": [BaseViews.node_march("m1", "meadow", -1, 10)]})
+	var march := there.marches()[0]
+	assert_eq([march.node_id, march.spawn_id, march.outcome], ["meadow", "", ""])
+	assert_eq([march.leaves_ms, march.returns_ms], [_after(10), _after(12)])
+	assert_true(march.has_arrived())
+	assert_eq(march.seen_at(_after(9.9)).phase, FourXMarch.GATHERING)
+	assert_eq(march.seen_at(_after(10)).phase, FourXMarch.RETURNING, "it can't stay longer")
+
+	var left := BaseViews.state({"marches": [BaseViews.node_march("m1", "meadow", -9, -1, 7)]})
+	march = left.marches()[0]
+	assert_eq([march.phase, march.outcome], [FourXMarch.RETURNING, FourXMarch.GATHERED])
+	assert_eq([march.reward.resources, march.losses], [{"food": 7}, {}])
+
+
+## Another player drove it off, and nobody was left to carry anything.
+func test_knows_who_fell_at_a_node() -> void:
+	var beaten := BaseViews.node_march("m1", "meadow", -9, -1, 0)
+	beaten["result"] = {"outcome": "gathered", "gathered": {}, "losses": {"guard": 2, "carrier": 0}}
+	var march := BaseViews.state({"marches": [beaten]}).marches()[0]
+	assert_eq([march.outcome, march.losses], [FourXMarch.GATHERED, {"guard": 2}])
+	assert_eq(march.reward.resources, {})
+
+
+func test_only_the_server_knows_whether_a_march_could_gather() -> void:
+	var out := BaseViews.state({"marches": [BaseViews.node_march("m1", "meadow", 5, 5)]})
+	assert_eq(out.marches()[0].seen_at(_after(60)).phase, FourXMarch.OUTBOUND)
+
+
 func test_knows_when_a_resource_is_full_or_gone() -> void:
 	var limits: Dictionary[String, Array] = {
 		# The amount, its limit and its rate, and the seconds after which it is there for sure.
@@ -297,6 +340,34 @@ func test_tells_a_resource_from_an_item() -> void:
 	assert_false(base.has_resource("key"))
 
 
+## Three more are being healed, and are neither.
+func test_the_wounded_are_not_at_home_until_they_are_healed() -> void:
+	var fields := {
+		"units": {"guard": 5},
+		"wounded": {"guard": 2},
+		"healQueue": [BaseViews.training("h1", "guard", 3, 60)],
+		"hospitalCapacity": 30,
+	}
+	var base := BaseViews.state(fields)
+	assert_eq([base.units_at("guard", _after(0)), base.wounded_of("guard")], [5, 2])
+	assert_eq(base.hospital_capacity, 30)
+
+	assert_eq(
+		[base.units_at("guard", _after(59.999)), base.healings_at(_after(59.999)).size()], [5, 1]
+	)
+	assert_eq([base.units_at("guard", _after(60)), base.healings_at(_after(60)).size()], [8, 0])
+	assert_eq([base.units_at("archer", _after(60)), base.wounded_of("guard")], [0, 2])
+	assert_eq(base.next_job_end_after(_after(0)), _after(60))
+
+
+func test_tells_one_healing_from_another() -> void:
+	var healing := FourXHealing.new("h1", 0, "guard", 3)
+	assert_true(healing.is_like(FourXHealing.new("", 9, "guard", 3)))
+	assert_false(healing.is_like(FourXHealing.new("", 0, "archer", 3)))
+	assert_false(healing.is_like(FourXHealing.new("", 0, "guard", 2)))
+	assert_false(healing.is_like(FourXTraining.new("", 0, "guard", 3)))
+
+
 func test_what_it_has_never_heard_of_is_nothing() -> void:
 	var base := BaseViews.state({})
 
@@ -306,6 +377,7 @@ func test_what_it_has_never_heard_of_is_nothing() -> void:
 	assert_eq(base.level_at("hall", 0, _after(0)), 0)
 	assert_eq(base.research_level_at("archery", _after(0)), 0)
 	assert_eq(base.units_at("guard", _after(0)), 0)
+	assert_eq(base.wounded_of("guard"), 0)
 
 
 func test_notes_what_it_can_not_read() -> void:

@@ -62,12 +62,17 @@ func test_a_perk_gives_the_right_until_the_moment_it_ends() -> void:
 	assert_eq(_reasons("Rex", fields, 50_000), ["RENAME_NOT_ALLOWED"])
 
 
-## The client doesn't know the player's level, so it must not claim that the right is missing.
-func test_leaves_it_to_the_server_when_a_vip_level_could_give_the_right() -> void:
-	kinds["vip"] = {"levels": [{"points": 0}, {"points": 9}]}
-	assert_eq(_reasons("Rex"), ["RENAME_NOT_ALLOWED"])
+## Which grants those are is up to the caller, so the pack alone gives nothing.
+func test_a_vip_level_gives_the_right() -> void:
 	kinds["vip"] = {"levels": [{"points": 0}, RIGHT.merged({"points": 9})]}
-	assert_eq(_reasons("Rex"), [])
+	assert_eq(_reasons("Rex"), ["RENAME_NOT_ALLOWED"])
+
+	var pack := Pack.new(PackInMemory.new(kinds))
+	for grants: Dictionary[String, int] in pack.vip.grants():
+		var missing := RenameRules.missing(
+			pack, BaseViews.state({}), "Rex", "Old", 0, NOW_MS, [grants]
+		)
+		assert_eq(missing.is_empty(), "rename" in grants)
 
 
 func test_says_everything_in_the_order_of_the_engine() -> void:

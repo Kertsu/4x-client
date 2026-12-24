@@ -1,0 +1,7 @@
+[
+    { "id": "medal", "effect": { "type": "vipPoints", "amount": 5 } },
+    { "id": "permit", "effect": { "type": "resources", "amounts": { "food": 1 } } },
+    { "id": "salve", "effect": { "type": "speedup", "seconds": 2, "queue": "heal" } },
+    { "id": "speed-up", "effect": { "type": "speedup", "seconds": 3, "queue": "any" } },
+    { "id": "build-speed-up", "effect": { "type": "speedup", "seconds": 3, "queue": "build" } }
+]

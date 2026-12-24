@@ -38,6 +38,12 @@ func has(field: String) -> bool:
 	return _fields.get(field) != null
 
 
+## The same object, for something of a kind that this version doesn't know: whatever is missing or
+## has another type reads as empty, and isn't a problem.
+func without_complaints() -> JsonRecord:
+	return JsonRecord.of(_fields, _path, [])
+
+
 ## The value as it is, for a field that can have more than one type.
 func raw(field: String, if_missing: Variant = null) -> Variant:
 	return _read(field, if_missing)

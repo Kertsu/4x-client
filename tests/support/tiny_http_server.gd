@@ -3,11 +3,12 @@ extends Node
 
 const LOCALHOST := "127.0.0.1"
 
-## The whole answer, as it goes over the line. While empty, nobody gets one.
+## The answer up to its body, as it goes over the line. While empty, nobody gets one.
 var answer := ""
 ## What came in, as it came over the line.
 var received: PackedStringArray = []
 
+var _body := PackedByteArray()
 var _server := TCPServer.new()
 var _peers: Array[StreamPeerTCP] = []
 
@@ -23,10 +24,16 @@ func url() -> String:
 
 
 func set_answer(status: String, body: String, headers: PackedStringArray = []) -> void:
+	set_answer_in_bytes(status, body.to_utf8_buffer(), headers)
+
+
+## The same, for a body that isn't text.
+func set_answer_in_bytes(status: String, body: PackedByteArray, headers: PackedStringArray) -> void:
 	var lines := PackedStringArray(["HTTP/1.1 " + status, "Connection: close"])
-	lines.append("Content-Length: %d" % body.to_utf8_buffer().size())
+	lines.append("Content-Length: %d" % body.size())
 	lines.append_array(headers)
-	answer = "\r\n".join(lines) + "\r\n\r\n" + body
+	answer = "\r\n".join(lines) + "\r\n\r\n"
+	_body = body
 
 
 func _process(_delta: float) -> void:
@@ -40,6 +47,6 @@ func _process(_delta: float) -> void:
 		elif peer.get_available_bytes() > 0:
 			received.append(peer.get_utf8_string(peer.get_available_bytes()))
 			if answer:
-				peer.put_data(answer.to_utf8_buffer())
+				peer.put_data(answer.to_utf8_buffer() + _body)
 				peer.disconnect_from_host()
 				_peers.erase(peer)

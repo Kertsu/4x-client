@@ -145,6 +145,38 @@ func test_an_event_that_ends_before_it_begins_never_begins() -> void:
 	assert_eq(await _events(), [])
 
 
+func test_what_nobody_claimed_is_paid_once_and_reported_like_on_the_engine() -> void:
+	var tiers := [
+		{"points": 10, "reward": {"resources": {"food": 5}, "items": {"key": 1}}},
+		{"points": 20, "reward": {"resources": {"food": 7}, "items": {"key": 2}}},
+		{"points": 30, "reward": {}},
+	]
+	await _play_with([_event([BUILDS], {"tiers": tiers})])
+	var event_id := server.add_event("sprint", 0, 10)
+	server.set_event_points(event_id, 25)
+	server.skip(1000)
+	for look: int in 2:
+		var reports: Array = (await _ask("reports")).reports
+		assert_eq(reports.size(), 1)
+		var report: Dictionary = reports[0]
+		assert_eq([report.id], ["event:%s" % event_id])
+		assert_eq([report.type, report.at], ["event.rewarded", _moment(70)])
+		var expected := {
+			"eventId": event_id,
+			"templateId": "sprint",
+			"points": 25.0,
+			"tiers": [0.0, 1.0],
+			"allianceId": null,
+			"alliancePoints": 0.0,
+			"allianceTiers": [],
+			"reward": {"resources": {"food": 12.0}, "items": {"key": 3.0}},
+		}
+		assert_eq([report.payload], [expected])
+	assert_eq(client.items_of("key"), 0, "the client hasn't read the base yet")
+	var base := await _ask("")
+	assert_eq([base.items, base.resources.food.amount], [{"key": 3.0}, 12.0])
+
+
 ## Signs in on a server whose pack has these events. The base starts with a hall.
 func _play_with(events: Array) -> void:
 	var levels := []
@@ -166,7 +198,7 @@ func _play_with(events: Array) -> void:
 func _event(rules: Array, more: Dictionary = {}) -> Dictionary:
 	var tiers := [{"points": 10, "reward": {}}, {"points": 20, "reward": {}}]
 	var plain := {"id": "sprint", "durationSeconds": 100, "claimSeconds": 60, "tiers": tiers}
-	return plain.merged(more).merged({"rules": rules})
+	return plain.merged(more, true).merged({"rules": rules})
 
 
 ## 5 points for a hall of this level or a better one.
@@ -176,8 +208,13 @@ func _hall_from(level: int) -> Dictionary:
 
 
 func _events() -> Array:
-	var path := "/bases/%s/events" % sessions.find_session("line").base_id
-	return (await _send(RequestScript.read(path))).body.events
+	return (await _ask("events")).events
+
+
+## The answer about the base, or about what is under it.
+func _ask(part: String) -> Dictionary:
+	var path := "/bases/%s/%s" % [sessions.find_session("line").base_id, part]
+	return (await _send(RequestScript.read(path.trim_suffix("/")))).body
 
 
 func _points() -> Array:

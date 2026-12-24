@@ -1,0 +1,1 @@
+[{ "id": "hall", "startingLevel": 1, "levels": [{ "buildSeconds": 0 }] }, { "id": "barracks", "levels": [{ "buildSeconds": 20, "trainCapacity": 10 }] }]

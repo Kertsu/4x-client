@@ -113,7 +113,8 @@ func test_everything_is_up_to_date_when_a_purchase_gives_its_result() -> void:
 	assert_eq([client.amount_of("gems"), client.items_of("food-crate")], [4, 1])
 	assert_eq(_offer("crate-deal").remaining, 1)
 	assert_eq(line.sent[0].path.get_slice("/bases/", 1).get_slice("/", 1), "store")
-	assert_eq(line.sent.size(), 3)
+	# Nobody waits for the VIP level, so it is read after that.
+	assert_eq([line.sent.size(), line.sent_to("/vip")], [4, line.sent.slice(3)])
 
 
 func test_a_double_tap_buys_once() -> void:

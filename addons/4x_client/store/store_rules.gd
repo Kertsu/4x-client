@@ -8,7 +8,10 @@ const OrderRules := preload("../order/order_rules.gd")
 const Pack := preload("../pack/pack.gd")
 
 
-static func offer_at(pack: Pack, base: BaseState, terms: OfferTerms, now_ms: int) -> FourXOffer:
+## `vip_level` is 0 as long as nobody knows it.
+static func offer_at(
+	pack: Pack, base: BaseState, terms: OfferTerms, now_ms: int, vip_level: int = 0
+) -> FourXOffer:
 	var offer := FourXOffer.new()
 	offer.id = terms.id
 	offer.cost = _cost(pack, base, terms)
@@ -19,7 +22,7 @@ static func offer_at(pack: Pack, base: BaseState, terms: OfferTerms, now_ms: int
 		offer.remaining = maxi(0, terms.limit - terms.purchased_at(now_ms))
 	offer.reset = terms.reset
 	offer.resets_ms = terms.resets_ms_at(now_ms)
-	offer.locked_by = _unmet(base, terms, now_ms)
+	offer.locked_by = _unmet(pack, base, terms, now_ms, vip_level)
 	offer.is_on_sale = terms.begins_ms <= now_ms and now_ms < terms.ends_ms
 	offer.begins_ms = terms.begins_ms
 	offer.ends_ms = terms.ends_ms
@@ -51,12 +54,15 @@ static func _cost(pack: Pack, base: BaseState, terms: OfferTerms) -> FourXCost:
 	return FourXCost.new({}, {terms.currency: terms.price}, 0)
 
 
-## Levels go by what the base has now. The client doesn't know the player's VIP level, so there the
-## last word of the server counts.
-static func _unmet(base: BaseState, terms: OfferTerms, now_ms: int) -> Array[FourXMissing]:
+## Levels go by what the base has now. A VIP level is only missing when nothing says that the player
+## has it: neither the level that is known, nor the server, which may have opened the offer since.
+static func _unmet(
+	pack: Pack, base: BaseState, terms: OfferTerms, now_ms: int, vip_level: int
+) -> Array[FourXMissing]:
 	var entries := OrderRules.unmet(base, terms.requires, now_ms)
+	OrderRules.leave_out_retired(pack, base, entries, now_ms)
 	for entry: FourXMissing in entries:
 		entry.reason = "OFFER_LOCKED"
-	if terms.vip_level > 0 and terms.was_locked:
+	if terms.vip_level > vip_level and terms.was_locked:
 		entries.append(FourXMissing.new("OFFER_LOCKED", "", terms.vip_level))
 	return entries

@@ -17,8 +17,7 @@ func after_each() -> void:
 	await until_answered()
 
 
-## The client can't gather yet, so this does. On the fake server nobody gathers, and a game puts its
-## map in these states with calls instead. So there is nothing to compare.
+## Another phone of the player sends this march, so the client only hears of it from the base.
 func test_shows_what_gatherers_do_on_the_map() -> void:
 	await client.sign_in()
 	await client.upgrade("barracks")
@@ -35,7 +34,9 @@ func test_shows_what_gatherers_do_on_the_map() -> void:
 	client.notification(NOTIFICATION_APPLICATION_RESUMED)
 	await until_answered()
 	assert_eq(client.units_of("guard"), 0)
-	assert_eq(client.marches.all(), [], "it is no march against an army")
+	var march := client.marches.all()[0]
+	assert_eq([march.node_id, march.phase], ["meadow", FourXMarch.GATHERING])
+	assert_eq(client.marches.gathered_by(march), 8)
 
 	await pass_time(40)
 	await _look_at_the_map()

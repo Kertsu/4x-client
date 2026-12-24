@@ -34,5 +34,17 @@
             { "on": "unit.trained", "where": { "unitId": "guard" }, "points": { "per": "count", "points": 1 } },
             { "on": "building.upgraded", "points": 10 }
         ]
+    },
+    {
+        "id": "climb",
+        "durationSeconds": 864000,
+        "rules": [
+            { "on": "vip.levelUp", "where": { "previousLevel": { "max": 2 } }, "points": { "per": "level", "points": 7 } }
+        ]
+    },
+    {
+        "id": "loyalty",
+        "durationSeconds": 864000,
+        "rules": [{ "on": "vip.dailyClaimed", "points": { "per": "level", "points": 3 } }]
     }
 ]

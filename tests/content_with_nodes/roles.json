@@ -1,0 +1,13 @@
+[
+    { "id": "hauler", "effects": [{ "type": "load", "percent": 15 }, { "type": "gatherSpeed", "percent": 10 }] },
+    {
+        "id": "reaper",
+        "effects": [
+            { "type": "load", "percent": 7.7 },
+            { "type": "gatherSpeed", "percent": 33.3, "resource": "food" },
+            { "type": "gatherSpeed", "percent": 12.5 }
+        ]
+    },
+    { "id": "sloth", "effects": [{ "type": "gatherSpeed", "percent": -100 }] },
+    { "id": "idler", "effects": [{ "type": "load", "percent": -100 }] }
+]

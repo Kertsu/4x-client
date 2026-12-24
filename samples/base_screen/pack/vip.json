@@ -1,0 +1,21 @@
+{
+    "levels": [
+        { "points": 0 },
+        {
+            "points": 50,
+            "grants": { "buildQueues": 1 },
+            "dailyReward": { "resources": { "food": 100 }, "items": { "speed-up": 1 } }
+        },
+        {
+            "points": 150,
+            "grants": { "buildQueues": 1, "researchQueues": 1 },
+            "dailyReward": { "resources": { "food": 200 }, "items": { "speed-up": 2 } }
+        },
+        {
+            "points": 400,
+            "grants": { "buildQueues": 2, "researchQueues": 1 },
+            "dailyReward": { "resources": { "food": 200, "gems": 2 }, "items": { "speed-up": 3 } }
+        }
+    ],
+    "pointsPerPremiumSpent": { "gems": 5 }
+}

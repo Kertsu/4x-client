@@ -1,0 +1,9 @@
+{
+    "quests": [
+        { "id": "old-deeds", "retired": true, "reset": "none", "steps": [{ "count": { "on": "unit.trained", "points": { "per": "count", "points": 1 } }, "target": 2, "reward": { "resources": { "relics": 5 } } }, { "reach": [{ "buildingId": "shrine", "level": 1 }], "reward": { "resources": { "food": 3 } } }, { "reach": [{ "buildingId": "hall", "level": 2 }], "reward": { "resources": { "food": 4 } } }] },
+        { "id": "festival", "reset": "none", "availableFrom": "2026-01-01T09:01:00+09:00", "steps": [{ "count": { "on": "building.upgraded", "points": 1 }, "target": 1, "reward": { "resources": { "food": 11 } } }] },
+        { "id": "old-chores", "retired": true, "reset": "daily", "steps": [{ "count": { "on": "building.upgraded", "points": 1 }, "target": 1, "reward": { "resources": { "food": 7 } } }, { "reach": [{ "buildingId": "hall", "level": 1 }], "reward": { "resources": { "food": 9 } } }] },
+        { "id": "old-party", "retired": true, "reset": "none", "availableFrom": "2026-01-01T00:02:00Z", "steps": [{ "reach": [{ "buildingId": "hall", "level": 1 }], "reward": { "resources": { "food": 13 } } }] },
+        { "id": "after-party", "reset": "none", "after": "festival", "steps": [{ "reach": [{ "buildingId": "hall", "level": 1 }], "reward": { "resources": { "food": 5 } } }] }
+    ]
+}

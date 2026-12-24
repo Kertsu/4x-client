@@ -8,8 +8,11 @@ signal changed
 signal stopped
 ## An order of this part has been decided, or it got no answer. It comes before its result.
 signal ordered
+## There is a newer base, or something in it has ended. Unlike `changed`, a game doesn't hear this.
+signal base_changed
 ## News of the base, for a part with `shows_base`.
 signal march_arrived(march: FourXMarch)
+signal march_gathered(march: FourXMarch)
 signal march_returned(march: FourXMarch)
 
 const Answer := preload("../connection/answer.gd")
@@ -28,7 +31,7 @@ const NEVER_MS := 9_223_372_036_854_775_807
 const MS_PER_SECOND := 1000.0
 
 ## Whether orders on the base, jobs that end there and what marches do make the part old, because
-## the server counts them for it.
+## the server counts them for it. What no order changes stays as it is, see `kept_answer.gd`.
 var follows_base := false
 
 ## Whether the base itself has what the part shows. Then its news is the part's.
@@ -82,11 +85,13 @@ func ms_at(ticks_ms: int) -> int:
 ## Begins with the player whose base `base` keeps.
 func start(base: BaseKeeper) -> void:
 	_base = base
+	base.changed.connect(base_changed.emit)
 	if follows_base:
-		base.moved_on.connect(outdate)
+		base.moved_on.connect(outdate_for_order)
 	if shows_base:
 		base.changed.connect(changed.emit)
 		base.march_arrived.connect(march_arrived.emit)
+		base.march_gathered.connect(march_gathered.emit)
 		base.march_returned.connect(march_returned.emit)
 	for answer: KeptAnswer in _answers:
 		answer.start(base)
@@ -94,8 +99,10 @@ func start(base: BaseKeeper) -> void:
 
 ## Forgets everything about the player.
 func stop() -> void:
-	if _base and _base.moved_on.is_connected(outdate):
-		_base.moved_on.disconnect(outdate)
+	if _base:
+		_base.changed.disconnect(base_changed.emit)
+		if _base.moved_on.is_connected(outdate_for_order):
+			_base.moved_on.disconnect(outdate_for_order)
 	_base = null
 	for answer: KeptAnswer in _answers:
 		answer.stop()
@@ -107,6 +114,20 @@ func stop() -> void:
 func outdate() -> void:
 	for answer: KeptAnswer in _answers:
 		answer.outdate()
+
+
+## The same for an order of another part or news of the base, which leaves alone what no order
+## changes.
+func outdate_for_order() -> void:
+	for answer: KeptAnswer in _answers:
+		if answer.follows_orders:
+			answer.outdate()
+
+
+## The base goes by another pack from here on, and so does everything that is read from now on.
+func change_pack() -> void:
+	for answer: KeptAnswer in _answers.duplicate():
+		answer.change_pack()
 
 
 ## Whether the player is in and the server has given every answer the part needs. It asks for those.
@@ -123,16 +144,44 @@ func seconds_until(moment_ms: int) -> float:
 	return maxi(0, moment_ms - _base.now_ms()) / MS_PER_SECOND if _base else 0.0
 
 
-## Gives an order: a POST to `path` under the base, or a PATCH to change what is there. When the
-## server has decided, the part and the base are read again before this gives the server's answer.
-## If the connection fails right then, it gives the answer after half a minute without them.
-func give_order(path: String, body: Variant = null, method: String = Request.POST) -> Answer:
+## Reads one of its answers again and waits for that, after something that changes it and is no
+## order of this part. If the connection fails right then, it waits half a minute and no longer.
+func renew(answer: KeptAnswer) -> void:
+	answer.read_again()
+	await _wait_until_read([answer.reader])
+
+
+## Reads the base again, for a part that has seen that it can't be right any more.
+func read_base_again() -> void:
+	if _base:
+		_base.read_again()
+
+
+## Reads something once that isn't kept. `address` is a whole one, so it starts with a `/`. When
+## nobody waits for it, `is_awaited` is false. Then a read that fails holds up no other one.
+func look_up(address: String, is_awaited: bool = true) -> Answer:
+	if not _base:
+		return Answer.refusal(FourXResult.NOT_SIGNED_IN)
+
+	var request := Request.read(address)
+	request.is_awaited = is_awaited
+	return await _courier.deliver(request)
+
+
+## Gives an order: a POST to `path`, a PUT to put something in the place of what is there, a PATCH
+## to change a part of that, or a DELETE to take it back. `path` is under the base, or a whole
+## address when it starts with a `/`. `key` is empty for an order that the engine takes without one.
+## When the server has decided, the part and the base are read again before this gives the server's
+## answer. If the connection fails right then, it gives the answer after half a minute without them.
+func give_order(
+	path: String, body: Variant = null, method: String = Request.POST, key: String = Uuid.random()
+) -> Answer:
 	if not _base:
 		return Answer.refusal(FourXResult.NOT_SIGNED_IN)
 
 	var base := _base
-	var address := "/bases/%s/%s" % [base.state.id, path]
-	var request := Request.action(address, body, Uuid.random(), method)
+	var address := path if path.begins_with("/") else "/bases/%s/%s" % [base.state.id, path]
+	var request := Request.action(address, body, key, method)
 	var answer := await _courier.deliver(request)
 	# Another part may count it.
 	base.moved_on.emit()
@@ -140,13 +189,22 @@ func give_order(path: String, body: Variant = null, method: String = Request.POS
 
 	var readers: Array[Reader] = []
 	for kept: KeptAnswer in _answers:
-		kept.read_again()
-		readers.append(kept.reader)
+		if kept.follows_orders:
+			kept.read_again()
+			readers.append(kept.reader)
 	base.read_again()
 	readers.append(base.reader)
 	if answer.is_final():
 		await _wait_until_read(readers)
 	return answer
+
+
+## Finds out what is true after an order that may have run without an answer. The read of the base
+## also shows whether the server still lets the player in.
+func catch_up() -> void:
+	outdate()
+	if _base:
+		_base.read_again()
 
 
 ## Gives an order whose answer says what the player got.
@@ -159,7 +217,9 @@ func claim(path: String, body: Variant = null) -> FourXClaim:
 		return claimed
 
 	var problems: Array[String] = []
-	claimed.reward = FourXReward.of(JsonRecord.of(answer.body, "", problems))
+	var given := JsonRecord.of(answer.body, "", problems)
+	claimed.reward = FourXReward.of(given)
+	claimed.vip_points = given.whole_number("vipPoints", 0)
 	claimed.ok = problems.is_empty()
 	if not claimed.ok:
 		claimed.reason = FourXResult.ANSWER_UNREADABLE
@@ -167,12 +227,15 @@ func claim(path: String, body: Variant = null) -> FourXClaim:
 	return claimed
 
 
-## Gives an order whose answer is the base: a POST to `path` under it.
-func give_order_on_base(path: String, body: Dictionary = {}) -> FourXResult:
+## Gives an order whose answer is the base: a POST to `path` under it, or another method. `body` can
+## be a callable, see `Request`.
+func give_order_on_base(
+	path: String, body: Variant = {}, method: String = Request.POST
+) -> FourXResult:
 	if not _base:
 		return FourXResult.refusal(FourXResult.NOT_SIGNED_IN)
 
-	return await _base.give_order(path, body)
+	return await _base.give_order(path, body, null, method)
 
 
 ## Waits until all of `readers` have read, but no longer than for an answer.

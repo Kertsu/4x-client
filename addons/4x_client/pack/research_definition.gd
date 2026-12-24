@@ -16,6 +16,10 @@ func _init(entry: JsonRecord) -> void:
 		_levels.append(ResearchLevel.new(level))
 
 
+func last_level() -> int:
+	return _levels.size()
+
+
 ## Null for level 0, which is nothing yet, and above the last level.
 func find_level(level: int) -> ResearchLevel:
 	return _levels[level - 1] if level >= 1 and level <= _levels.size() else null

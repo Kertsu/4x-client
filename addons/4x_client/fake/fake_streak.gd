@@ -5,7 +5,9 @@ extends RefCounted
 const Fact := preload("fact.gd")
 const FakeBase := preload("fake_base.gd")
 const FakeStreak := preload("fake_streak.gd")
+const FakeVip := preload("fake_vip.gd")
 const GameDay := preload("../time/game_day.gd")
+const IsoTime := preload("../shared/iso_time.gd")
 const Pack := preload("../pack/pack.gd")
 
 var days: int
@@ -26,7 +28,11 @@ static func to_view(pack: Pack, base: FakeBase, now_ms: int) -> Dictionary:
 	return {
 		"streak": days_so_far,
 		"claimedToday": _is_claimed(pack, base.streak, now_ms),
-		"nextReward": {"reward": _reward_to_view(pack.daily_rewards.after(days_so_far))},
+		"nextReward":
+		{
+			"reward": _reward_to_view(pack.daily_rewards.after(days_so_far)),
+			"vipPoints": pack.daily_rewards.vip_points_after(days_so_far),
+		},
 	}
 
 
@@ -43,9 +49,16 @@ static func claim(pack: Pack, base: FakeBase, now_ms: int) -> Dictionary:
 	var days_so_far := _days_at(pack, base.streak, now_ms)
 	var credited := base.give(pack.daily_rewards.after(days_so_far))
 	base.streak = FakeStreak.new(days_so_far + 1, now_ms)
-	base.note(Fact.new("signIn.claimed", now_ms, {"streak": base.streak.days}))
+	var vip_points := pack.daily_rewards.vip_points_after(days_so_far)
+	FakeVip.award(pack, base, vip_points, now_ms)
+	var details := {"streak": base.streak.days}
+	base.note(Fact.new("signIn.claimed", now_ms, details))
+	base.reports.file(
+		"sign-in:%s" % IsoTime.from_unix_ms(now_ms), "signIn.claimed", now_ms, details
+	)
 
 	credited["streak"] = base.streak.days
+	credited["vipPoints"] = vip_points
 	return credited
 
 

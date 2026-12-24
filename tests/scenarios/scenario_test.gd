@@ -45,13 +45,13 @@ func before_each() -> void:
 	results = []
 	if _engine:
 		# No scenario sees the players of another one.
-		await _engine.open_world()
+		await _engine.open_world(pack_folder())
 
 
 func after_each() -> void:
 	await until_answered()
 	var scenario: String = gut.get_current_test_object().name
-	var answers := Transcript.lines_of(transcripts)
+	var answers := Transcript.lines_of(transcripts, pack_folder() == PACK_FOLDER)
 	assert_false(answers.is_empty(), "a scenario asks the server something")
 	if _is_recording:
 		_recorded[scenario] = answers
@@ -79,7 +79,7 @@ func start_server() -> FourXConnection:
 		_engine = EngineServer.new(clock)
 		server = _engine
 	else:
-		_fake = FourXFakeServer.new(FourXPackFolder.new(PACK_FOLDER), clock)
+		_fake = FourXFakeServer.new(FourXPackFolder.new(pack_folder()), clock)
 		server = _fake
 	return _new_transcript()
 
@@ -99,12 +99,42 @@ func set_busy(is_busy: bool) -> void:
 		_fake.is_busy = is_busy
 
 
+## An operator starts the server again with a newer version of the pack. The world stays.
+func update_pack(folder: String) -> void:
+	if _engine:
+		await _engine.update_pack(folder)
+	else:
+		_fake.update_pack(FourXPackFolder.new(folder))
+
+
 ## An operator lets an event of the pack run. Without `ends_in` it takes as long as the pack says.
 func add_event(template_id: String, begins_in: float, ends_in: float = INF) -> void:
 	if _engine:
 		await _engine.add_event(template_id, begins_in, ends_in)
 	else:
 		_fake.add_event(template_id, begins_in, ends_in)
+
+
+## The next rolls of drops get these numbers, on both servers. A number says which entry comes up:
+## the entries have as many each as their weight, in the order of the table, from 0 on.
+func fix_rolls(numbers: Array[int]) -> void:
+	if _engine:
+		await _engine.fix_random(numbers)
+	else:
+		_fake._drops.next_numbers.append_array(numbers)
+
+
+## The engine deletes the accounts whose day has come. The fake server does so by itself.
+func run_maintenance() -> void:
+	if _engine:
+		await _engine.run_maintenance()
+
+
+## Lets `joining` into the alliance that `leader` leads.
+func let_into_alliance(joining: OtherPlayer, leader: FourXClient) -> void:
+	var base_id := joining.sessions.find_session("line").base_id
+	assert_true((await joining.client.alliance.ask_to_join(leader.alliance.mine().id)).ok)
+	assert_true((await leader.alliance.approve(base_id)).ok)
 
 
 ## Another player on the same server. Every player has a transcript of their own.
@@ -178,6 +208,7 @@ func _start_with_guards(player: FourXClient, count: int) -> void:
 func _start_with_items() -> void:
 	await client.sign_in()
 	assert_true((await client.daily_reward.claim()).ok)
+	await pass_time(0)
 
 
 ## The server refuses for the first thing that the client said was missing.
@@ -191,7 +222,7 @@ func _expect_refusal(order: String, arguments: Array, reason: String) -> void:
 
 
 func _noun_of(order: String) -> String:
-	var nouns := {"train": "training", "use_item": "item", "choose_role": "role"}
+	var nouns := {"train": "training", "heal": "healing", "use_item": "item", "choose_role": "role"}
 	return nouns.get(order, order)
 
 

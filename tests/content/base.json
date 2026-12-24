@@ -2,5 +2,8 @@
     "grants": {
         "buildQueues": 2,
         "marches": 2
-    }
+    },
+    "allianceTag": { "minLength": 2, "maxLength": 4 },
+    "allianceSize": 3,
+    "allianceCooldownSeconds": 20
 }

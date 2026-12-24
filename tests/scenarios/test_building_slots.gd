@@ -151,6 +151,7 @@ func test_research_that_needs_several_of_one_kind() -> void:
 
 func test_a_slot_that_was_built_before_its_order_was_answered() -> void:
 	await client.sign_in()
+	await until_answered()
 	await client.upgrade("farm")
 	line.lost_answers = 4
 	start(client.upgrade.bind("farm", 1))

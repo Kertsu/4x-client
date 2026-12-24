@@ -30,6 +30,9 @@ static func missing(
 	if unit_id not in pack.units:
 		entries.append(FourXMissing.new("UNKNOWN_UNIT", unit_id))
 		return entries
+	if pack.is_retired(Pack.UNITS, unit_id):
+		entries.append(FourXMissing.new("RETIRED", unit_id))
+		return entries
 
 	var unit := pack.units[unit_id]
 	var running := _running_in(pack, base, unit.trained_in, now_ms)
@@ -41,12 +44,13 @@ static func missing(
 	var capacity := _capacity_of(built)
 	if built.is_empty():
 		entries.append(FourXMissing.new("TRAINING_BUILDING_NOT_BUILT", unit.trained_in, 1))
-	elif capacity != BuildingLevel.NO_LIMIT and count > capacity:
+	elif count > capacity:
 		entries.append(
 			FourXMissing.new("TRAINING_CAPACITY_EXCEEDED", unit.trained_in, count, capacity)
 		)
 
 	entries.append_array(OrderRules.unmet(base, unit.requires, now_ms))
+	OrderRules.leave_out_retired(pack, base, entries, now_ms)
 	entries.append_array(OrderRules.unpaid(base, unit.cost, unit.item_cost, count, now_ms))
 	return entries
 
@@ -84,8 +88,8 @@ static func _built_levels(
 static func _capacity_of(built: Array[BuildingLevel]) -> int:
 	var capacity := 0
 	for level: BuildingLevel in built:
-		if level.train_capacity == BuildingLevel.NO_LIMIT:
-			return BuildingLevel.NO_LIMIT
-		capacity += level.train_capacity
+		if level.gives.train_capacity == FourXBuildingBonus.UNLIMITED:
+			return FourXBuildingBonus.UNLIMITED
+		capacity += level.gives.train_capacity
 
 	return capacity

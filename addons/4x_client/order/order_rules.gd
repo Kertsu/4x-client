@@ -2,6 +2,7 @@ extends RefCounted
 ## What every order checks, in the order the engine checks it.
 
 const BaseState := preload("../base/base_state.gd")
+const Pack := preload("../pack/pack.gd")
 const Requirement := preload("../pack/requirement.gd")
 
 
@@ -17,6 +18,21 @@ static func unmet(
 			missing.append(entry)
 
 	return missing
+
+
+## Leaves in `missing` what the player can still do about it. Of several levels that are each
+## enough, one can be of a building or a research that was taken out, for those who have it already.
+## Nobody else gets there, but for a job that still runs.
+static func leave_out_retired(
+	pack: Pack, base: BaseState, missing: Array[FourXMissing], now_ms: int
+) -> void:
+	for entry: FourXMissing in missing:
+		var possible := entry.any_of.filter(
+			func(option: FourXLevelRequirement) -> bool:
+				return not _is_retired(pack, option) or _is_coming(base, option, now_ms)
+		)
+		if not possible.is_empty():
+			entry.any_of = possible
 
 
 ## What the base can't pay of `count` times the cost.
@@ -44,6 +60,24 @@ static func unpaid(
 			missing.append(FourXMissing.new("INSUFFICIENT_ITEMS", item_id, price, owned))
 
 	return missing
+
+
+static func _is_retired(pack: Pack, option: FourXLevelRequirement) -> bool:
+	var is_building := option.kind == FourXLevelRequirement.BUILDING
+	return pack.is_retired(Pack.BUILDINGS if is_building else Pack.RESEARCH, option.id)
+
+
+static func _is_coming(base: BaseState, option: FourXLevelRequirement, now_ms: int) -> bool:
+	if option.kind == FourXLevelRequirement.BUILDING:
+		return base.builds_at(now_ms).any(
+			func(build: FourXBuild) -> bool:
+				return build.building_id == option.id and build.level >= option.level
+		)
+
+	return base.researches_at(now_ms).any(
+		func(job: FourXResearch) -> bool:
+			return job.research_id == option.id and job.level >= option.level
+	)
 
 
 static func _is_met(base: BaseState, requirement: Requirement, now_ms: int) -> bool:

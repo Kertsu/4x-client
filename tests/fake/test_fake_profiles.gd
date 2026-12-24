@@ -99,7 +99,7 @@ func _play_with(profile: Dictionary) -> void:
 	var pack := Pack.new(source)
 	assert_eq(pack.problems, [])
 	profiles = FakeProfiles.new(pack)
-	base = FakeBase.prepared(pack, FakeEvents.new(source, []))
+	base = FakeBase.prepared(pack, FakeEvents.new())
 	profiles.add(base.id)
 
 

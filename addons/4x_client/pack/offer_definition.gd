@@ -29,6 +29,8 @@ var vip_level: int
 ## It is on sale from `begins_ms` on, and not any more at `ends_ms`.
 var begins_ms: int
 var ends_ms: int
+## Nobody can buy it any more, whatever these say.
+var is_retired: bool
 
 
 func _init(entry: JsonRecord) -> void:
@@ -45,6 +47,7 @@ func _init(entry: JsonRecord) -> void:
 
 	begins_ms = entry.pack_moment_ms("availableFrom", 0)
 	ends_ms = entry.pack_moment_ms("availableUntil", NEVER_MS)
+	is_retired = entry.flag("retired", false)
 
 
 ## Every offer of a pack, in its order. A pack without a store has none.

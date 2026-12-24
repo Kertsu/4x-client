@@ -1,0 +1,4 @@
+[
+    { "id": "barracks", "startingLevel": 1, "levels": [{ "buildSeconds": 0 }] },
+    { "id": "hospital", "levels": [{ "buildSeconds": 1, "hospital": { "capacity": 20, "woundedPercent": 50 } }] }
+]

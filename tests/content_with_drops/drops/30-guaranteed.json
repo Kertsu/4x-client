@@ -1,0 +1,28 @@
+[
+    {
+        "id": "wheel",
+        "entries": [
+            { "id": "star", "weight": 2, "reward": { "resources": { "gems": 100 } } },
+            { "id": "blank", "weight": 90, "reward": {} },
+            { "id": "moon", "weight": 3, "reward": { "resources": { "gems": 10 } } },
+            { "id": "penny", "weight": 5, "reward": { "resources": { "gems": 1 } } }
+        ],
+        "guarantee": { "within": 4, "entries": ["moon", "star"] }
+    },
+    {
+        "id": "chest",
+        "entries": [
+            { "id": "rust", "weight": 9, "reward": {} },
+            { "id": "jewel", "weight": 1, "reward": { "items": { "crown": 1 } } }
+        ],
+        "guarantee": { "within": 3, "entries": ["jewel"], "count": "shared" }
+    },
+    {
+        "id": "vault",
+        "entries": [
+            { "id": "dust", "weight": 9, "reward": {} },
+            { "id": "bar", "weight": 1, "reward": { "resources": { "gems": 50 } } }
+        ],
+        "guarantee": { "within": 3, "entries": ["bar"], "count": "shared" }
+    }
+]

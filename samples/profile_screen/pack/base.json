@@ -1,1 +1,22 @@
-{ "grants": { "rename": 1 } }
+{
+    "grants": { "rename": 1 },
+    "allianceTag": {
+        "minLength": 2,
+        "maxLength": 4,
+        "changeCooldownSeconds": 30,
+        "changeCost": { "resources": { "gems": 5 } }
+    },
+    "allianceSize": 5,
+    "allianceCooldownSeconds": 20,
+    "allianceBuildHelp": { "secondsPerHelp": 15, "maxHelpers": 3 },
+    "allianceRanks": [
+        { "id": "novice" },
+        { "id": "elder", "permissions": ["approveRequests"] },
+        { "id": "officer", "cap": 1, "permissions": ["approveRequests", "kick", "postAnnouncements", "editIdentity"], "reward": { "intervalSeconds": 60, "resources": { "gems": 10 } } }
+    ],
+    "allianceTitles": [
+        { "id": "herald", "seats": 1, "reward": { "intervalSeconds": 30, "resources": { "gems": 5 } } },
+        { "id": "quartermaster", "seats": 1, "minRank": "elder" }
+    ],
+    "allianceRewardExpirySeconds": 300
+}

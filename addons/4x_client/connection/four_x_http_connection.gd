@@ -7,8 +7,12 @@ const JsonText := preload("../shared/json_text.gd")
 const METHODS: Dictionary[String, HTTPClient.Method] = {
 	Request.GET: HTTPClient.METHOD_GET,
 	Request.POST: HTTPClient.METHOD_POST,
+	Request.PUT: HTTPClient.METHOD_PUT,
 	Request.PATCH: HTTPClient.METHOD_PATCH,
+	Request.DELETE: HTTPClient.METHOD_DELETE,
 }
+
+const NOT_STORED := "no-store"
 
 const LOCALHOST := "localhost"
 const LOCALHOST_IPV4 := "127.0.0.1"
@@ -43,9 +47,14 @@ func send(request: Request) -> Answer:
 	if result not in [HTTPRequest.RESULT_SUCCESS, HTTPRequest.RESULT_REDIRECT_LIMIT_REACHED]:
 		return Answer.none()
 
-	return Answer.of(
+	var answer := Answer.of(
 		status, answer_body.get_string_from_utf8(), _find_header(answer_headers, "retry-after")
 	)
+	answer.bytes = answer_body
+	# What a cache may keep can be of an older pack.
+	if _find_header(answer_headers, "cache-control").contains(NOT_STORED):
+		answer.pack_hash = _find_header(answer_headers, "x-pack-hash")
+	return answer
 
 
 ## Sends are the only thing here that needs a node. It hangs at the root, so that changing scenes
@@ -78,6 +87,11 @@ func _headers_of(request: Request) -> PackedStringArray:
 	var headers: PackedStringArray = []
 	if request.token:
 		headers.append("Authorization: Bearer %s" % request.token)
+	if request.app:
+		headers.append("X-Client-Platform: %s" % request.app.platform)
+		# The server takes one that it can't read for none.
+		if request.app.has_readable_version():
+			headers.append("X-Client-Version: %s" % request.app.version)
 	if request.key:
 		headers.append("Idempotency-Key: %s" % request.key)
 	if request.body != null:

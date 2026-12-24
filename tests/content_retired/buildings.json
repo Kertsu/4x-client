@@ -1,0 +1,6 @@
+[
+    { "id": "hall", "startingLevel": 1, "levels": [{ "buildSeconds": 0 }, { "buildSeconds": 20 }] },
+    { "id": "camp", "startingLevel": 1, "levels": [{ "buildSeconds": 0, "trainCapacity": 10 }] },
+    { "id": "shrine", "retired": true, "slots": [{}, {}], "levels": [{ "cost": { "food": 10 }, "buildSeconds": 10 }, { "cost": { "food": 10 }, "buildSeconds": 10 }] },
+    { "id": "tower", "levels": [{ "buildSeconds": 5, "requires": [{ "anyOf": [{ "buildingId": "shrine", "level": 1 }, { "buildingId": "hall", "level": 2 }] }] }, { "buildSeconds": 5, "requires": [{ "anyOf": [{ "researchId": "lore", "level": 2 }, { "buildingId": "hall", "level": 2 }] }] }] }
+]

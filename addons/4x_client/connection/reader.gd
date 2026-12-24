@@ -24,6 +24,9 @@ var is_awaited := false:
 		if _request:
 			_request.is_awaited = value
 
+## Whether the next read has to know what was there before the next order. Then it is false again.
+var goes_first := false
+
 var _courier: Courier
 var _clock: Clock
 var _is_stopped := false
@@ -78,6 +81,8 @@ func _read_until_current() -> void:
 	while not is_current and not _is_stopped:
 		_request = Request.read(path)
 		_request.is_awaited = is_awaited
+		_request.goes_first = goes_first
+		goes_first = false
 		var answer := await _courier.deliver(_request, patience_seconds)
 		is_current = answer.sent_ticks_ms >= _outdated_ticks_ms or not answer.is_final()
 		_is_asked_again = false

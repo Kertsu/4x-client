@@ -9,6 +9,7 @@ var avatar := ""
 ## Empty for none.
 var frame := ""
 var motto := ""
+var alliance_tag := ""
 
 
 static func of(answer: JsonRecord, _at_ms: int) -> ShownProfile:
@@ -17,4 +18,5 @@ static func of(answer: JsonRecord, _at_ms: int) -> ShownProfile:
 	shown.avatar = answer.text("avatar")
 	shown.frame = answer.text("frame", "")
 	shown.motto = answer.text("motto", "")
+	shown.alliance_tag = answer.text("allianceTag", "")
 	return shown

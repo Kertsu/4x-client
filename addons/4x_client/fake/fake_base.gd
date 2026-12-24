@@ -3,18 +3,23 @@ extends RefCounted
 
 const BaseState := preload("../base/base_state.gd")
 const BuildingLevel := preload("../pack/building_level.gd")
-const CombatModifier := preload("../pack/combat_modifier.gd")
 const Economy := preload("economy.gd")
 const Fact := preload("fact.gd")
 const FakeBase := preload("fake_base.gd")
 const FakeEvents := preload("fake_events.gd")
+const FakeFormations := preload("fake_formations.gd")
 const FakeMarch := preload("fake_march.gd")
+const FakeNodes := preload("fake_nodes.gd")
 const FakeQuests := preload("fake_quests.gd")
+const FakeReports := preload("fake_reports.gd")
 const FakeSpawns := preload("fake_spawns.gd")
 const FakeStore := preload("fake_store.gd")
 const FakeStreak := preload("fake_streak.gd")
+const FakeVisit := preload("fake_visit.gd")
 const GamePeriod := preload("../time/game_period.gd")
+const Gathering := preload("../march/gathering.gd")
 const Grants := preload("../pack/grants.gd")
+const Hospital := preload("hospital.gd")
 const IsoTime := preload("../shared/iso_time.gd")
 const JsonRecord := preload("../shared/json_record.gd")
 const Pack := preload("../pack/pack.gd")
@@ -40,25 +45,43 @@ var amounts: Dictionary[String, float] = {}
 ## By building and slot, like in the base view.
 var levels: Dictionary[String, PackedInt32Array] = {}
 var units: Dictionary[String, int] = {}
+## Those in the hospital, without who is being healed.
+var wounded: Dictionary[String, int] = {}
 var items: Dictionary[String, int] = {}
 var research: Dictionary[String, int] = {}
 var builds: Array[FourXBuild] = []
 var trainings: Array[FourXTraining] = []
+## At most one.
+var healings: Array[FourXHealing] = []
 var researches: Array[FourXResearch] = []
 var perks: Array[FourXPerk] = []
 ## Oldest first.
 var marches: Array[FakeMarch] = []
+var formations := FakeFormations.new()
+var vip_points := 0
+## When the daily reward of a VIP level was claimed last. 0 before the first one.
+var vip_claimed_ms := 0
 ## Null before the first daily reward.
 var streak: FakeStreak
 var quests: FakeQuests
 ## By the id of the event, for those in which it has scored.
 var event_points: Dictionary[String, int] = {}
+## When it last scored in each of these.
+var event_reached_ms: Dictionary[String, int] = {}
+## Those that have closed and paid.
+var closed_events: Array[String] = []
+## The tiers it has claimed, by the id of the event.
+var event_claims: Dictionary[String, Array] = {}
 ## By offer, for those that were bought.
 var purchases: Dictionary[String, FakeStore.Purchases] = {}
+var reports := FakeReports.new()
+## The rolls in a row that missed what a drop table guarantees, by what counts them.
+var drop_misses: Dictionary[String, int] = {}
 
 var _pack: Pack
-## The armies on the map it stands on. Null before it is founded.
+## The armies and the places to gather from on the map it stands on. Null before it is founded.
 var _spawns: FakeSpawns
+var _nodes: FakeNodes
 ## The same for every base of the server.
 var _timed_events: FakeEvents
 ## When everything above was like this.
@@ -82,23 +105,36 @@ static func prepared(pack: Pack, events: FakeEvents) -> FakeBase:
 	base._pack = pack
 	base._timed_events = events
 	base.quests = FakeQuests.new(pack)
-	for resource_id: String in pack.resources:
-		base.amounts[resource_id] = pack.resources[resource_id].starting
-	for building_id: String in pack.buildings:
-		for slot: int in pack.buildings[building_id].slots.size():
-			base.set_level(building_id, slot, 0)
-		base.set_level(building_id, 0, pack.buildings[building_id].starting_level)
-
+	base.add_new(false)
 	return base
+
+
+## Has what the pack has and the base doesn't know yet. A founded one only gets empty slots. It
+## doesn't get to know a new resource: on the engine, it makes none of it before it was given some.
+func add_new(is_founded: bool) -> void:
+	for building_id: String in _pack.buildings:
+		var building := _pack.buildings[building_id]
+		var is_known := building_id in levels
+		var built: PackedInt32Array = levels.get(building_id, PackedInt32Array())
+		for slot: int in range(built.size(), building.slots.size()):
+			set_level(building_id, slot, 0)
+		if not is_founded and not is_known:
+			set_level(building_id, 0, building.starting_level)
+	if is_founded:
+		return
+
+	for resource_id: String in _pack.resources:
+		amounts[resource_id] = amounts.get(resource_id, _pack.resources[resource_id].starting)
 
 
 ## This base at its place on the map, with its time starting at `now_ms`. Jobs that were prepared
 ## and are over by then have ended.
 func founded_at(
-	now_ms: int, on_world_id: String, at_tile: Vector2i, spawns: FakeSpawns
+	now_ms: int, on_world_id: String, at_tile: Vector2i, spawns: FakeSpawns, nodes: FakeNodes
 ) -> FakeBase:
 	var base := _copy()
 	base._spawns = spawns
+	base._nodes = nodes
 	base.world_id = on_world_id
 	base.tile = at_tile
 	base._as_of_ms = now_ms
@@ -111,6 +147,7 @@ func settled_to(now_ms: int) -> FakeBase:
 	var settled := _copy()
 	if _spawns:
 		_spawns.settle_to(now_ms)
+		_nodes.settle_to(now_ms)
 
 	for event: Event in settled._events_until(now_ms):
 		settled._go_on_until(event.at_ms)
@@ -121,20 +158,42 @@ func settled_to(now_ms: int) -> FakeBase:
 	return settled
 
 
+## Whether something can have happened to it before this moment that it doesn't know yet, because a
+## job runs or a march is out.
+func has_work_before(moment_ms: int) -> bool:
+	if _as_of_ms >= moment_ms:
+		return false
+
+	return (
+		builds.size() + trainings.size() + healings.size() + researches.size() > 0
+		or marches.any(func(march: FakeMarch) -> bool: return not march.is_home)
+	)
+
+
 ## In the order of their time. Those at the same moment stay in the engine's order.
 func _events_until(now_ms: int) -> Array[Event]:
 	var events: Array[Event] = []
 	var jobs: Array[FourXJob] = []
 	jobs.append_array(builds)
 	jobs.append_array(trainings)
+	jobs.append_array(healings)
 	jobs.append_array(researches)
 	for job: FourXJob in jobs:
 		events.append(Event.new(job.ends_ms, _finish.bind(job)))
 	for march: FakeMarch in marches:
+		if march.is_gathering(now_ms):
+			_nodes.tell(march)
+			for defence: FakeVisit.Defence in _nodes.defences_of(march.id):
+				events.append(Event.new(defence.at_ms, _file_attack.bind(march, defence)))
+			if not march.outcome:
+				continue
 		if not march.outcome:
 			events.append(Event.new(march.arrives_ms, _arrive.bind(march)))
 		if not march.is_home:
 			events.append(Event.new(march.returns_ms, _bring_home.bind(march)))
+	# Last, because what else happens at the same moment comes before it.
+	for run: FakeEvents.Run in _timed_events.closing(self, _as_of_ms, now_ms):
+		events.append(Event.new(run.closes_ms(), _timed_events.close.bind(self, run)))
 
 	events = events.filter(func(event: Event) -> bool: return event.at_ms <= now_ms)
 	var listed := events.duplicate()
@@ -154,7 +213,7 @@ func set_level(building_id: String, slot: int, level: int) -> void:
 
 func pay(cost: Dictionary[String, float], item_cost: Dictionary[String, int], count: int) -> void:
 	for resource_id: String in cost:
-		amounts[resource_id] -= cost[resource_id] * count
+		amounts[resource_id] = amounts.get(resource_id, 0.0) - cost[resource_id] * count
 	for item_id: String in item_cost:
 		items[item_id] -= item_cost[item_id] * count
 
@@ -164,16 +223,25 @@ func credit(gain: Dictionary[String, float], count: int) -> Dictionary[String, f
 	var storages := Economy.storages(_pack, levels)
 	var added: Dictionary[String, float] = {}
 	for resource_id: String in gain:
-		var room := maxf(0.0, storages[resource_id] - amounts[resource_id])
+		var amount: float = amounts.get(resource_id, 0.0)
+		var room := maxf(0.0, storages[resource_id] - amount)
 		added[resource_id] = minf(gain[resource_id] * count, room)
-		amounts[resource_id] += added[resource_id]
+		amounts[resource_id] = amount + added[resource_id]
 
 	return added
 
 
+## Takes wounded units into treatment until `ends_ms`. They keep their places in the hospital.
+func start_healing(unit_id: String, count: int, ends_ms: int) -> void:
+	wounded[unit_id] -= count
+	if wounded[unit_id] == 0:
+		wounded.erase(unit_id)
+	healings.append(FourXHealing.new(Uuid.random(), ends_ms, unit_id, count))
+
+
 ## Lets a running job end sooner, but no earlier than now. If that is now, it has ended.
 func speed_up(job_id: String, seconds: int) -> void:
-	for job: FourXJob in builds + trainings + researches:
+	for job: FourXJob in builds + trainings + healings + researches:
 		if job.id == job_id:
 			job.ends_ms = maxi(_as_of_ms, job.ends_ms - seconds * MS_PER_SECOND)
 			if job.ends_ms == _as_of_ms:
@@ -193,15 +261,24 @@ func send(march: FakeMarch, seconds: int) -> void:
 	for old: FakeMarch in at_home.slice(0, maxi(0, at_home.size() - MOST_HOME + 1)):
 		marches.erase(old)
 	marches.append(march)
-	_spawns.expect(march)
+	if march.node:
+		march.gathering = Gathering.of(_pack, march.node, march.army, _effects())
+		_nodes.expect(march, id)
+	else:
+		_spawns.expect(march)
 
 
-## Lets a march that hasn't arrived turn around.
+## Lets a march turn around that hasn't arrived, or that gathers.
 func recall(march: FakeMarch) -> void:
+	if march.is_gathering(_as_of_ms):
+		_nodes.call_back(march, _as_of_ms)
+		return
+
 	march.outcome = FakeMarch.RECALLED
 	march.arrives_ms = _as_of_ms
 	march.returns_ms = _as_of_ms + (_as_of_ms - march.started_ms)
 	_spawns.forget(march.id)
+	_nodes.forget(march.id)
 	if march.returns_ms == _as_of_ms:
 		_bring_home(march)
 
@@ -218,6 +295,11 @@ func find_march(march_id: String) -> FakeMarch:
 func note(fact: Fact) -> void:
 	_timed_events.count(self, fact)
 	quests.count(self, fact)
+
+
+func set_event_points(event_id: String, points: int, reached_ms: int) -> void:
+	event_points[event_id] = points
+	event_reached_ms[event_id] = reached_ms
 
 
 ## Lets a perk work from `starts_ms` on. It takes the place of the one of its group, also of itself.
@@ -287,7 +369,10 @@ func _to_exact_view() -> Dictionary:
 		"buildings": buildings,
 		"buildQueue": builds.map(_build_to_view),
 		"units": units,
+		"wounded": wounded,
+		"hospitalCapacity": _hospital().capacity,
 		"trainingQueue": trainings.map(_training_to_view),
+		"healQueue": healings.map(_healing_to_view),
 		"items": items,
 		"research": research,
 		"researchQueue": researches.map(_research_to_view),
@@ -295,7 +380,8 @@ func _to_exact_view() -> Dictionary:
 		"queueLimits": _queue_limits(),
 		"marches":
 		marches.map(func(march: FakeMarch) -> Dictionary: return march.to_view(_as_of_ms)),
-		"marchLimit": Grants.total(_grants(), Grants.MARCHES),
+		"formations": formations.to_view(march_limit()),
+		"marchLimit": march_limit(),
 		"marchSize": _most_units_in_a_march(),
 	}
 
@@ -316,6 +402,15 @@ func _training_to_view(training: FourXTraining) -> Dictionary:
 		"unitId": training.unit_id,
 		"count": training.count,
 		"endsAt": IsoTime.from_unix_ms(training.ends_ms),
+	}
+
+
+func _healing_to_view(healing: FourXHealing) -> Dictionary:
+	return {
+		"id": healing.id,
+		"unitId": healing.unit_id,
+		"count": healing.count,
+		"endsAt": IsoTime.from_unix_ms(healing.ends_ms),
 	}
 
 
@@ -340,30 +435,66 @@ func _perk_to_view(perk: FourXPerk) -> Dictionary:
 func _grants() -> Array[Dictionary]:
 	var sources: Array[Dictionary] = [_pack.grants]
 	for level: BuildingLevel in Economy.built(_pack, levels):
-		sources.append(level.grants)
+		sources.append(level.gives.grants)
 	for level: ResearchLevel in _finished_research():
-		sources.append(level.grants)
+		sources.append(level.gives.grants)
 	if role in _pack.roles:
 		sources.append(_pack.roles[role].grants)
 	for perk: FourXPerk in perks:
 		if perk.item_id in _pack.items:
 			sources.append(_pack.items[perk.item_id].grants)
+	sources.append_array(vip_grants())
 
 	return sources
 
 
+## What the VIP level lets it do more of. Empty without VIP.
+func vip_grants() -> Array[Dictionary]:
+	if _pack.vip.levels.is_empty():
+		return []
+	return [_pack.vip.levels[vip_level()].gives.grants]
+
+
+func vip_level() -> int:
+	return _pack.vip.level_at(vip_points)
+
+
 ## What everything that the base has adds to its units in a fight.
-func _modifiers() -> Array[CombatModifier]:
-	var modifiers: Array[CombatModifier] = []
+func _modifiers() -> Array[FourXModifier]:
+	var modifiers: Array[FourXModifier] = []
 	for level: BuildingLevel in Economy.built(_pack, levels):
-		modifiers.append_array(level.modifiers)
+		modifiers.append_array(level.gives.modifiers)
 	for level: ResearchLevel in _finished_research():
-		modifiers.append_array(level.modifiers)
-	modifiers.append_array(_pack.modifiers_of_role(role))
+		modifiers.append_array(level.gives.modifiers)
+	if role in _pack.roles:
+		modifiers.append_array(_pack.roles[role].modifiers)
+	if not _pack.vip.levels.is_empty():
+		modifiers.append_array(_pack.vip.levels[vip_level()].gives.modifiers)
 	for perk: FourXPerk in perks:
-		modifiers.append_array(_pack.modifiers_of_item(perk.item_id))
+		if perk.item_id in _pack.items:
+			modifiers.append_array(_pack.items[perk.item_id].modifiers)
 
 	return modifiers
+
+
+## What everything that the base has changes for it outside of fights. The engine adds up in this
+## order.
+func _effects() -> Array[FourXEffect]:
+	var effects: Array[FourXEffect] = []
+	if role in _pack.roles:
+		effects.append_array(_pack.roles[role].effects)
+	if not _pack.vip.levels.is_empty():
+		effects.append_array(_pack.vip.levels[vip_level()].gives.effects)
+	for level: BuildingLevel in Economy.built(_pack, levels):
+		effects.append_array(level.gives.effects)
+	for level: ResearchLevel in _finished_research():
+		effects.append_array(level.gives.effects)
+
+	return effects
+
+
+func _hospital() -> Hospital:
+	return Hospital.of(_pack, levels, _effects())
 
 
 func _queue_limits() -> Dictionary:
@@ -373,6 +504,11 @@ func _queue_limits() -> Dictionary:
 		"training": Grants.total(sources, Grants.TRAINING_QUEUES),
 		"research": Grants.total(sources, Grants.RESEARCH_QUEUES),
 	}
+
+
+## How many marches may be out at once.
+func march_limit() -> int:
+	return Grants.total(_grants(), Grants.MARCHES)
 
 
 ## Null when nothing sets a limit.
@@ -406,19 +542,30 @@ func _copy() -> FakeBase:
 	copy.amounts = amounts.duplicate()
 	copy.levels = levels.duplicate()
 	copy.units = units.duplicate()
+	copy.wounded = wounded.duplicate()
 	copy.items = items.duplicate()
 	copy.research = research.duplicate()
 	copy.builds = builds.duplicate()
 	copy.trainings = trainings.duplicate()
+	copy.healings = healings.duplicate()
 	copy.researches = researches.duplicate()
 	copy.perks = perks.duplicate()
 	for march: FakeMarch in marches:
 		copy.marches.append(march.copy())
+	copy.formations = formations.copy()
 	copy._spawns = _spawns
+	copy._nodes = _nodes
+	copy.vip_points = vip_points
+	copy.vip_claimed_ms = vip_claimed_ms
 	copy.streak = streak
 	copy.quests = quests.copy()
 	copy.event_points = event_points.duplicate()
+	copy.event_reached_ms = event_reached_ms.duplicate()
+	copy.closed_events = closed_events.duplicate()
+	copy.event_claims = event_claims.duplicate()
 	copy.purchases = purchases.duplicate()
+	copy.reports = reports.copy()
+	copy.drop_misses = drop_misses.duplicate()
 	copy._pack = _pack
 	copy._timed_events = _timed_events
 	copy._as_of_ms = _as_of_ms
@@ -461,6 +608,11 @@ func _finish(job: FourXJob) -> void:
 		trainings.erase(training)
 		var details := {"unitId": training.unit_id, "count": training.count}
 		note(Fact.new("unit.trained", job.ends_ms, details))
+	elif job is FourXHealing:
+		# The base had them before, so nothing counts them and there is no report.
+		var healing: FourXHealing = job
+		units[healing.unit_id] = units.get(healing.unit_id, 0) + healing.count
+		healings.erase(healing)
 	elif job is FourXResearch:
 		var finished: FourXResearch = job
 		research[finished.research_id] = finished.level
@@ -476,14 +628,64 @@ func _arrive(march: FakeMarch) -> void:
 		note(Fact.new("spawn.defeated", march.arrives_ms, {"level": march.spawn.level}))
 
 
+## Somebody came for the node where the march gathers. Every time the base settles this is filed
+## again, as long as the march is there, and the inbox keeps the first one.
+func _file_attack(march: FakeMarch, defence: FakeVisit.Defence) -> void:
+	var lost := {}
+	if defence.dropped > 0:
+		lost[march.node.resource_id] = defence.dropped
+	var report := {
+		"marchId": march.id,
+		"attackerBaseId": defence.attacker_base_id,
+		"nodeId": march.node.id,
+		"result": defence.fight.to_view(),
+		"lost": lost,
+		"profiles": {defence.attacker_base_id: defence.attacker_profile},
+	}
+	reports.file(defence.attacker_march_id, "march.attacked", defence.at_ms, report)
+
+
 func _bring_home(march: FakeMarch) -> void:
 	march.is_home = true
 	var survivors := march.survivors()
 	for unit_id: String in survivors:
 		if survivors[unit_id] > 0:
 			units[unit_id] = units.get(unit_id, 0) + survivors[unit_id]
+
+	# With the hospital of this moment, not of the fight.
+	var admitted := _take_in(march.losses())
+	var added: Dictionary[String, float] = {}
+	var won: Dictionary[String, int] = {}
 	if march.has_won():
 		var hostile := _pack.find_army_at(march.spawn.id)
-		credit(hostile.exact_amounts, 1)
-		for item_id: String in hostile.reward.items:
-			items[item_id] = items.get(item_id, 0) + hostile.reward.items[item_id]
+		added = credit(hostile.exact_amounts, 1)
+		won = hostile.reward.items
+		for item_id: String in won:
+			items[item_id] = items.get(item_id, 0) + won[item_id]
+	elif march.gathered > 0:
+		added = credit(march.haul(), 1)
+
+	var kind := "march.%s" % march.outcome
+	reports.file(march.id, kind, march.returns_ms, march.to_report(added, won, admitted))
+	# All that it brought, also what the stores had no room for.
+	if march.gathered > 0:
+		var details := {
+			"resourceId": march.node.resource_id,
+			"amount": march.gathered,
+			"nodeLevel": march.node.level,
+		}
+		note(Fact.new("resource.gathered", march.returns_ms, details))
+
+
+## Gives those of `losses` who are only wounded.
+func _take_in(losses: Dictionary[String, int]) -> Dictionary[String, int]:
+	var taken := 0
+	for unit_id: String in wounded:
+		taken += wounded[unit_id]
+	for healing: FourXHealing in healings:
+		taken += healing.count
+
+	var admitted := _hospital().admit(losses, taken)
+	for unit_id: String in admitted:
+		wounded[unit_id] = wounded.get(unit_id, 0) + admitted[unit_id]
+	return admitted

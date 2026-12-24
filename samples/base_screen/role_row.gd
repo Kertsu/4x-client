@@ -2,6 +2,8 @@ extends "order_row.gd"
 ## A role, what it gives, and the order to choose it. A game would ask the player to confirm that,
 ## because it is for good.
 
+const BonusWording := preload("bonus_wording.gd")
+
 var _role: FourXRole
 
 
@@ -16,8 +18,7 @@ func redraw() -> void:
 		FourXCost.new({}, {}, 0),
 		_client.missing_for_role(_role.id)
 	)
-	_cost.text = "Gives %s" % Wording.grants(_role.grants)
-	_cost.show()
+	_show_gain("Gives %s" % BonusWording.given(_role))
 
 
 func _give_order() -> FourXResult:

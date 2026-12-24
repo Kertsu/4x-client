@@ -34,7 +34,9 @@ func _init(session: Session, sessions: SessionStore, address: String) -> void:
 ## Neither takes a key. Sent again, both lead to the same player.
 func request_token() -> Request:
 	if _session.refresh_token:
-		return Request.action("/auth/refresh", {"refreshToken": _session.refresh_token}, "")
+		var refresh := Request.action("/auth/refresh", {"refreshToken": _session.refresh_token}, "")
+		refresh.is_for_any_app = true
+		return refresh
 
 	var guest := {"provider": "guest", "credential": _session.guest_secret}
 	return Request.action("/auth/sign-in", guest, "")
@@ -67,9 +69,17 @@ func _take_tokens(answer: Answer) -> Answer:
 		problems.append("a token is empty")
 		return Answer.unreadable(problems[0])
 
+	# Only the answer to the secret has it. Once an account is deleted, its secret starts a new one,
+	# also when the answer that said so got lost.
+	var account_id := tokens.text("accountId", "")
+	if account_id and _session.account_id and account_id != _session.account_id:
+		return Answer.refusal(FourXResult.ACCOUNT_DELETED)
+	if account_id:
+		_session.account_id = account_id
+
 	# Saved before anything else, because the one before it works no more.
 	_session.refresh_token = refresh_token
-	_sessions.save_session(_address, _session)
+	_sessions.update_session(_address, _session)
 
 	token = access_token
 	_has_been_in = true
@@ -78,7 +88,7 @@ func _take_tokens(answer: Answer) -> Answer:
 
 func _forget_refresh_token() -> void:
 	_session.refresh_token = ""
-	_sessions.save_session(_address, _session)
+	_sessions.update_session(_address, _session)
 
 
 ## Whether the secret may start a new session by itself, now that `refusal` ended the one before.

@@ -15,6 +15,8 @@ var id: String
 var duration_seconds: int
 ## How long after its end the rewards can still be claimed.
 var claim_seconds: int
+## How long after its end its ranking is due to be final.
+var settle_seconds: int
 ## Nothing scores before a base has all of this.
 var requires: Array[Requirement]
 var scores: Array[Score] = []
@@ -38,6 +40,7 @@ func _init(entry: JsonRecord) -> void:
 	id = entry.text("id")
 	duration_seconds = entry.whole_number("durationSeconds")
 	claim_seconds = entry.whole_number("claimSeconds", 0)
+	settle_seconds = entry.whole_number("settleSeconds", 0)
 	requires = Requirement.all_of(entry.records("requires", []))
 
 	var usual_weight := _weight_in(entry, FULL_WEIGHT)

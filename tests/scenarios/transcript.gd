@@ -8,25 +8,49 @@ extends FourXConnection
 ## mirror along its diagonal it is the same map. So it is written down as if the first base always
 ## had the place at the top right, by looking in that mirror when it has the other one.
 ##
+## On another map three and more can play. Nobody can say who gets which place there, so those are
+## left out.
+##
 ## It listens to one player. They send one request at a time, so their lines have an order that
 ## every server keeps. Requests of two players can be under way at once, and then nobody can say
 ## whose answer comes first.
 
+const AccountStatus := preload("res://addons/4x_client/account/account_status.gd")
+const AnnouncementPage := preload("res://addons/4x_client/alliance/announcement_page.gd")
 const BaseState := preload("res://addons/4x_client/base/base_state.gd")
 const DailyRewardStatus := preload("res://addons/4x_client/daily_reward/daily_reward_status.gd")
+const DropTable := preload("res://addons/4x_client/drop/drop_table.gd")
 const EventList := preload("res://addons/4x_client/event/event_list.gd")
+const HelpList := preload("res://addons/4x_client/alliance/help_list.gd")
 const JsonRecord := preload("res://addons/4x_client/shared/json_record.gd")
 const MapPiece := preload("res://addons/4x_client/map/map_piece.gd")
+const Membership := preload("res://addons/4x_client/alliance/membership.gd")
 const Pack := preload("res://addons/4x_client/pack/pack.gd")
 const OfferList := preload("res://addons/4x_client/store/offer_list.gd")
 const QuestBoard := preload("res://addons/4x_client/quest/quest_board.gd")
+const RankingPage := preload("res://addons/4x_client/event/ranking_page.gd")
+const ReportList := preload("res://addons/4x_client/report/report_list.gd")
+const RequestList := preload("res://addons/4x_client/alliance/request_list.gd")
+const RewardList := preload("res://addons/4x_client/alliance/reward_list.gd")
+const RollCounts := preload("res://addons/4x_client/drop/roll_counts.gd")
 const ShownProfile := preload("res://addons/4x_client/profile/shown_profile.gd")
 const Transcript := preload("transcript.gd")
 const Unlocks := preload("res://addons/4x_client/profile/unlocks.gd")
+const VipStatus := preload("res://addons/4x_client/vip/vip_status.gd")
+
+## The orders about an alliance that are answered with it.
+const ALLIANCE_ORDERS: Array[String] = [
+	"approve", "description", "identity", "kick", "leader", "rank", "title"
+]
+
+const MANIFEST_PATH := "/content/manifest"
+const PACK_FILES_PATH := "/content/files/"
 
 const UUID_PATTERN := "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
 const WORLD_PATTERN := '(?:"map_world_id":"|worldId=)([^"&]+)'
 const AREA_PATTERN := "x=(\\d+)&y=(\\d+)&width=(\\d+)&height=(\\d+)"
+## Where a base stands, as `_fields_of` writes it down.
+const PLACE_PATTERN := '"place":\\[[\\d,]+\\]'
 ## The name of a base has the start of its id in it.
 const NAME_PATTERN := "Base-([0-9a-f]+)"
 const SECRET_PATTERN := '"(?:credential|refreshToken)":"([^"]+)"'
@@ -50,15 +74,18 @@ func _init(server: FourXConnection) -> void:
 
 
 ## Everything that `players` were answered: first all of one player, then all of the next. The same
-## id has the same number everywhere.
-static func lines_of(players: Array[Transcript]) -> Array[String]:
+## id has the same number everywhere. `has_places` is true on the map with room for two.
+static func lines_of(players: Array[Transcript], has_places: bool = true) -> Array[String]:
 	var lines: Array[String] = []
 	var ids: Array[String] = []
-	var is_mirrored := _is_mirrored(players)
+	var is_mirrored := has_places and _is_mirrored(players)
 	for index: int in players.size():
 		var speaker := "" if index == 0 else "player %d: " % (index + 1)
 		for exchange: Exchange in players[index]._exchanges:
-			lines.append(speaker + _number_ids(_line_of(exchange, is_mirrored), ids))
+			var line := _line_of(exchange, is_mirrored)
+			if not has_places:
+				line = RegEx.create_from_string(PLACE_PATTERN).sub(line, '"place":"any"', true)
+			lines.append(speaker + _number_ids(line, ids))
 	return lines
 
 
@@ -101,6 +128,8 @@ static func _is_mirrored(players: Array[Transcript]) -> bool:
 static func _line_of(exchange: Exchange, is_mirrored: bool) -> String:
 	var request := exchange.request
 	var path := request.path
+	if path.begins_with(PACK_FILES_PATH):
+		path = PACK_FILES_PATH + "any"
 	if is_mirrored:
 		path = RegEx.create_from_string(AREA_PATTERN).sub(path, "x=$2&y=$1&width=$4&height=$3")
 	var line := "%s %s" % [request.method, path]
@@ -121,11 +150,19 @@ static func _describe(request: Request, answer: Answer, is_mirrored: bool) -> St
 		# Only about who the player is.
 		return str(answer.status)
 
+	if request.path.begins_with("/content/"):
+		return "%d %s" % [answer.status, JSON.stringify(_content_of(request, answer))]
+
 	# An answer that `_take` doesn't know, or takes for something else, is written down whole, so that
 	# nothing in it is left out unnoticed.
 	var problems: Array[String] = []
 	var taken := _take(request, JsonRecord.of(answer.body, "", problems))
 	var fields := _fields_of(taken, is_mirrored) if taken and problems.is_empty() else answer.body
+	if request.is_action() and request.path.ends_with("/sign-in"):
+		fields["vip_points"] = answer.body.get("vipPoints")
+	if answer.body.has("opened"):
+		# What came out of an item is beside the base.
+		fields["opened"] = answer.body.opened
 	if request.path.ends_with("/events"):
 		# The client goes by the times. This holds them against the server's own word.
 		var events: Array = answer.body.events
@@ -133,12 +170,33 @@ static func _describe(request: Request, answer: Answer, is_mirrored: bool) -> St
 	return "%d %s" % [answer.status, JSON.stringify(fields)]
 
 
+## A file of the pack as it is, and of the manifest all but the keys and the hash, which are other
+## ones on every server.
+static func _content_of(request: Request, answer: Answer) -> Dictionary:
+	if request.path != MANIFEST_PATH:
+		return answer.body
+
+	var files: Dictionary = answer.body.files
+	var paths := files.keys()
+	paths.sort()
+	return {"id": answer.body.id, "version": answer.body.version, "files": paths}
+
+
 ## What the client makes of the answer, or null.
 static func _take(request: Request, content: JsonRecord) -> Object:
+	if request.path == "/accounts/me":
+		return AccountStatus.of(content, 0)
+
 	if request.path.begins_with("/bases/") and request.path.ends_with("/sign-in"):
 		if request.is_action():
 			return FourXReward.of(content)
 		return DailyRewardStatus.of(content, 0, 0)
+
+	if request.path.get_slice("?", 0).ends_with("/leaderboard"):
+		return RankingPage.of(content, 0)
+
+	if "/events/" in request.path:
+		return FourXReward.of(content)
 
 	if "/quests" in request.path:
 		if request.is_action():
@@ -151,14 +209,59 @@ static func _take(request: Request, content: JsonRecord) -> Object:
 	if request.path.ends_with("/profile/unlocks"):
 		return Unlocks.of(content, 0)
 
+	if (
+		request.path.begins_with("/alliances/")
+		or request.path.get_slice("/alliance/", 1) in ALLIANCE_ORDERS
+		or (request.path.ends_with("/alliance") and request.is_action())
+	):
+		return FourXAlliance.of(content, "")
+
+	if (
+		request.path.ends_with("/alliance")
+		or request.path.ends_with("/alliance/leave")
+		or request.path.ends_with("/alliance/disband")
+	):
+		return Membership.of(content, 0, "")
+
+	if request.path.ends_with("/alliance/requests") or request.path.ends_with("/alliance/reject"):
+		return RequestList.of(content, 0)
+
+	if request.path.get_slice("?", 0).ends_with("/alliance/announcements"):
+		if request.is_action():
+			return FourXAnnouncement.of(content)
+		return AnnouncementPage.of(content, 0)
+
+	if request.path.ends_with("/alliance/rewards"):
+		return RewardList.of(content, 0)
+
+	if request.path.ends_with("/alliance/rewards/claim"):
+		return FourXReward.of(content)
+
+	if request.path.ends_with("/alliance/build-help"):
+		if request.is_action():
+			return FourXHelpRequest.of(content, "")
+		return HelpList.of(content, 0, "")
+
 	if request.path.begins_with("/map?"):
 		return MapPiece.of(content, content.moment_ms("asOf"), _pack, "")
+
+	if request.path.begins_with("/drops/"):
+		return DropTable.of(content, 0)
+
+	if request.path.ends_with("/drops"):
+		return RollCounts.of(content, 0)
 
 	if request.path.ends_with("/store"):
 		return OfferList.of(content, 0)
 
 	if request.path.ends_with("/events"):
 		return EventList.of(content, 0)
+
+	if request.path.ends_with("/reports") or request.path.ends_with("/reports/read"):
+		return ReportList.of(content, 0, func(_after_ms: int) -> int: return ReportList.NEVER_MS)
+
+	if request.path.ends_with("/vip"):
+		return VipStatus.of(content, 0, 0)
 
 	return BaseState.of(content) if content.has("resources") else null
 
@@ -171,6 +274,10 @@ static func _fields_of(object: Object, is_mirrored: bool) -> Dictionary:
 		if usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
 			var name: String = property.name
 			fields[name] = _plain(object.get(name), is_mirrored)
+	if object is Membership:
+		# They are the members once more, in the order of ids that are random.
+		fields.erase("ally_ids")
+		fields.erase("hierarchy")
 	if object is MapPiece:
 		# By their place, like the engine, but the mirror has changed that.
 		var bases: Array = fields["bases"]

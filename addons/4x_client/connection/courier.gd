@@ -3,10 +3,15 @@ extends RefCounted
 ##
 ## One is on its way at a time. The next leaves when the answer before it is in, so every answer is
 ## newer than the one before it, and a late one can't bring old state back. An action goes before a
-## read that still waits, and a read that an order waits for before one in the background.
+## read that still waits, and a read that an order waits for before one in the background. Only a
+## read that has to know what was there before the next action leaves before that. An action that
+## can't be written yet lets everything else go past it.
 ##
 ## A read that the server fails to answer lets the others go first, so it holds up nothing else. It
 ## is tried less and less, however well the others do.
+##
+## Once the server has refused the app because it is too old, nothing is sent any more but what it
+## takes from any app. Everything else ends with that refusal, at once.
 ##
 ## A request whose token has run out waits here for the next token, and its sender doesn't notice.
 
@@ -15,6 +20,13 @@ signal connection_restored
 ## The server doesn't let the player in any more, for the reason in `refusal`. `access` is gone by
 ## now, and whoever listens drops what still waits.
 signal access_lost(refusal: Answer)
+## An answer named the pack that its server plays by, and `is_outdated` when it also said that it
+## was replaced. It comes before whoever asked has the answer.
+signal pack_named(pack_hash: String, is_outdated: bool)
+
+## The server takes no app as old as this one. It comes once, when everything that waited for the
+## server has ended with `refusal`.
+signal update_required(refusal: Answer)
 
 const Access := preload("access.gd")
 const Answer := preload("answer.gd")
@@ -33,6 +45,15 @@ const MS_PER_SECOND := 1000.0
 
 ## Lets the requests in. Null while nobody signs in.
 var access: Access
+## Goes along with every request.
+var app: FourXApp
+## What the server said when it refused the app for its age. Null until then. It is never null
+## again, because the app gets no newer while it runs.
+var update_refusal: Answer
+## Whether the server with this pack was replaced, so `func(pack_hash: String) -> bool`. What it
+## says to a read doesn't count any more. The read is sent again, as if that server had refused
+## already, like every outdated one does within seconds.
+var is_replaced: Callable
 ## Whether the last request was answered.
 var is_online := true
 
@@ -50,6 +71,7 @@ var _is_told_to_wait := false
 var _is_action_new := false
 var _last_answer := Answer.none()
 var _alarm: Clock.Alarm
+var _is_update_untold := false
 
 
 func _init(connection: FourXConnection, clock: Clock) -> void:
@@ -60,6 +82,9 @@ func _init(connection: FourXConnection, clock: Clock) -> void:
 ## Gives the server's decision. What isn't decided in time ends with the last thing the server said,
 ## or with `Answer.none()`, and may have run all the same.
 func deliver(request: Request, patience_seconds: float = PATIENCE_SECONDS) -> Answer:
+	if _is_app_too_old_for(request):
+		return _refuse_for_update()
+
 	var parcel := Parcel.new(request, patience_seconds, _clock)
 	_parcels.append(parcel)
 	if request.is_action():
@@ -95,8 +120,10 @@ func drop_everything(answer: Answer) -> void:
 		parcel.decide()
 
 
-## Forgets everything that is still on its way. Whoever waits for it hears nothing more.
+## Forgets everything that is still on its way. Whoever waits for it hears nothing more. A token
+## that comes late isn't taken any more, because somebody else can have signed in by then.
 func forget_everything() -> void:
+	access = null
 	_parcels.clear()
 
 
@@ -119,9 +146,20 @@ func _work() -> void:
 
 ## Null while every one of them has to wait.
 func _next_parcel() -> Parcel:
+	var first: Parcel = null
+	for parcel: Parcel in _parcels:
+		if parcel.goes_first():
+			first = parcel
+	if first and first.failed_ms == Parcel.NEVER_FAILED:
+		return first
+
+	# Once it has failed, only the actions wait for it. How the other reads do says whether it is the
+	# only one that fails.
 	var next: Parcel = null
 	for parcel: Parcel in _parcels:
 		if parcel.request.is_action():
+			if first or parcel.request.is_held_up():
+				continue
 			return parcel
 		if parcel.wait_left_ms() == 0 and (not next or parcel.goes_before(next)):
 			next = parcel
@@ -132,6 +170,7 @@ func _next_parcel() -> Parcel:
 func _send(parcel: Parcel) -> void:
 	var was_online := is_online
 	parcel.request.token = access.token if access else ""
+	parcel.request.write_body()
 	var answer := await _exchange(parcel.request)
 
 	# While it is still here, nobody has signed out, so `access` is the one it was sent with.
@@ -143,11 +182,14 @@ func _send(parcel: Parcel) -> void:
 			if answer.is_final():
 				parcel.answer = answer
 				_parcels.erase(parcel)
+				for other: Parcel in _parcels:
+					other.note_other_answer()
 				parcel.decide()
 			else:
 				parcel.fail(answer)
 
 	_tell_connection(was_online)
+	await _tell_update()
 
 
 func _is_for_its_token(answer: Answer, parcel: Parcel) -> bool:
@@ -161,13 +203,19 @@ func _is_for_its_token(answer: Answer, parcel: Parcel) -> bool:
 func _renew_access() -> void:
 	var was_online := is_online
 	var asking := access
-	var answer := await _exchange(asking.request_token())
+	var request := asking.request_token()
+	var is_too_old := _is_app_too_old_for(request)
+	var answer := _refuse_for_update() if is_too_old else await _exchange(request)
 
 	# After signing out, a late token must not bring the player back.
-	if asking == access and answer.is_final():
+	if asking == access and answer.is_for_old_app():
+		# That says nothing about the player. But without a token nothing else gets through either.
+		_end_for_update(_parcels)
+	elif asking == access and answer.is_final():
 		_lose_access_for(asking.take(answer))
 
 	_tell_connection(was_online)
+	await _tell_update()
 
 
 ## Does nothing without a refusal.
@@ -180,8 +228,16 @@ func _lose_access_for(refusal: Answer) -> void:
 ## Sends the request once, and plans when the next one may leave.
 func _exchange(request: Request) -> Answer:
 	_is_action_new = false
+	request.app = app
 	var sent_ticks_ms := _clock.ticks_ms()
 	var answer: Answer = await _connection.send(request)
+	if answer.pack_hash and answer.code() != Answer.SERVER_STARTING:
+		pack_named.emit(answer.pack_hash, answer.code() == Answer.PACK_OUTDATED)
+	if answer.is_for_old_app():
+		_is_update_untold = update_refusal == null
+		update_refusal = answer
+	elif _is_from_replaced_server(answer, request):
+		answer = Answer.outdated()
 	answer.sent_ticks_ms = sent_ticks_ms
 	answer.received_ticks_ms = _clock.ticks_ms()
 
@@ -189,6 +245,48 @@ func _exchange(request: Request) -> Answer:
 	_last_answer = answer
 	_plan_next_send(answer)
 	return answer
+
+
+## What an order did there is done, and the pack is asked for by whoever knows about both servers.
+func _is_from_replaced_server(answer: Answer, request: Request) -> bool:
+	if not answer.pack_hash or request.is_action() or request.is_about_pack:
+		return false
+
+	return is_replaced.is_valid() and is_replaced.call(answer.pack_hash)
+
+
+func _is_app_too_old_for(request: Request) -> bool:
+	return update_refusal != null and not request.is_for_any_app
+
+
+## What the server would say again, as an answer of now.
+func _refuse_for_update() -> Answer:
+	var refusal := Answer.of(update_refusal.status, JSON.stringify(update_refusal.body))
+	refusal.sent_ticks_ms = _clock.ticks_ms()
+	refusal.received_ticks_ms = refusal.sent_ticks_ms
+	return refusal
+
+
+func _end_for_update(parcels: Array[Parcel]) -> void:
+	for parcel: Parcel in parcels.duplicate():
+		# Whoever got the result of the one before can have signed out.
+		if parcel in _parcels:
+			_parcels.erase(parcel)
+			parcel.answer = _refuse_for_update()
+			parcel.decide()
+
+
+func _tell_update() -> void:
+	if not _is_update_untold:
+		return
+
+	_is_update_untold = false
+	_end_for_update(
+		_parcels.filter(func(parcel: Parcel) -> bool: return not parcel.request.is_for_any_app)
+	)
+	# A server inside the game can answer at once. The sender gets that answer first.
+	await _sleep(0.0)
+	update_required.emit(update_refusal)
 
 
 func _tell_connection(was_online: bool) -> void:
@@ -223,8 +321,10 @@ func _pause() -> void:
 	var wait_ms := _wait_until_ms - _clock.ticks_ms()
 	var seconds := INF
 	for parcel: Parcel in _parcels:
-		var parcel_seconds := maxi(wait_ms, parcel.wait_left_ms()) / MS_PER_SECOND
-		seconds = minf(seconds, minf(parcel_seconds, parcel.patience_left_seconds()))
+		seconds = minf(seconds, parcel.patience_left_seconds())
+		# What lets an order go on is an answer to something else, and not the time.
+		if not parcel.request.is_held_up():
+			seconds = minf(seconds, maxi(wait_ms, parcel.wait_left_ms()) / MS_PER_SECOND)
 
 	await _sleep(maxf(0.0, seconds))
 
@@ -237,7 +337,8 @@ func _sleep(seconds: float) -> void:
 
 func _return_overdue_parcels() -> void:
 	for parcel: Parcel in _parcels.duplicate():
-		if parcel.patience_left_seconds() <= 0.0:
+		# Whoever got the result of the one before can have freed the client.
+		if parcel in _parcels and parcel.patience_left_seconds() <= 0.0:
 			# What a busy server said holds for everything that waits for it, sent or not.
 			if _is_told_to_wait:
 				parcel.answer = _last_answer

@@ -35,6 +35,7 @@ func test_shows_every_item_of_the_pack() -> void:
 			"laurel-frame",
 			"name-tag",
 			"medal",
+			"lucky-box",
 		]
 	)
 	assert_eq(client.items_of("food-crate"), 5)
@@ -262,16 +263,22 @@ func test_a_job_without_an_id_is_no_target() -> void:
 	assert_eq(body, {"count": 1})
 
 
+## The pack is from a newer engine than this version of the add-on.
 func test_does_not_send_an_item_it_can_not_use() -> void:
-	server.set_items("medal", 2)
-	client.notification(NOTIFICATION_APPLICATION_RESUMED)
+	var wand := {"id": "wand", "effect": {"type": "magic"}}
+	var pack := PackInMemory.new({"resources": [], "buildings": [], "items": [wand]})
+	client.free()
+	client = FourXClient.new(line, pack, sessions, clock)
+	add_child_autofree(client)
+	server.set_items("wand", 2)
+	await client.sign_in()
 	line.sent.clear()
-	var result := await client.use_item("medal")
+	var result := await client.use_item("wand")
 
 	assert_eq(result.reason, FourXResult.ITEM_NOT_SUPPORTED)
 	assert_ne(result.message, "")
-	assert_eq(_missing("medal"), [FourXResult.ITEM_NOT_SUPPORTED])
-	assert_eq(client.items_of("medal"), 2)
+	assert_eq(_missing("wand"), [FourXResult.ITEM_NOT_SUPPORTED])
+	assert_eq(client.items_of("wand"), 2)
 	assert_eq(line.sent.size(), 0)
 
 
@@ -297,7 +304,7 @@ func test_needs_a_player() -> void:
 	assert_eq(client.items_of("food-crate"), 0)
 	assert_eq(_missing("food-crate"), [FourXResult.NOT_SIGNED_IN])
 	assert_eq((await client.use_item("food-crate")).reason, FourXResult.NOT_SIGNED_IN)
-	assert_eq((await client.use_item("medal")).reason, FourXResult.NOT_SIGNED_IN)
+	assert_eq((await client.use_item("lucky-box")).reason, FourXResult.NOT_SIGNED_IN)
 
 
 func test_a_pack_without_items_has_none() -> void:

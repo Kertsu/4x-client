@@ -19,13 +19,17 @@ const EMPTY := {
 	"buildings": {},
 	"buildQueue": [],
 	"trainingQueue": [],
+	"healQueue": [],
 	"researchQueue": [],
 	"units": {},
+	"wounded": {},
+	"hospitalCapacity": 0,
 	"items": {},
 	"research": {},
 	"perks": [],
 	"queueLimits": {"build": 1, "training": 1, "research": 1},
 	"marches": [],
+	"formations": [{"army": {}, "defends": false}],
 	"marchLimit": 1,
 	"marchSize": null,
 }
@@ -107,3 +111,22 @@ static func march(
 		"returnsAt": IsoTime.from_unix_ms(AS_OF_MS + int(returns * 1000)),
 		"result": result,
 	}
+
+
+## Two guards on their way to a node two seconds away. They leave it at `leaves`, and `gathered` is
+## how much food they have then. Until it is known, it is below 0. What the phase is follows from
+## the rest.
+static func node_march(
+	id: String, node_id: String, arrives: float, leaves: float, gathered: int = -1
+) -> Dictionary:
+	var returns := leaves + 2.0
+	var view := march(id, "", arrives, returns)
+	view["nodeId"] = node_id
+	view["encounterId"] = null
+	view["level"] = null
+	view["startedAt"] = IsoTime.from_unix_ms(AS_OF_MS + int((arrives - 2.0) * 1000))
+	if gathered >= 0:
+		view["result"] = {"outcome": "gathered", "gathered": {"food": gathered}, "losses": {}}
+	elif arrives <= 0.0:
+		view["phase"] = "gathering"
+	return view

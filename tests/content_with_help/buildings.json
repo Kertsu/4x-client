@@ -1,0 +1,10 @@
+[
+    { "id": "hall", "levels": [{ "buildSeconds": 600 }, { "buildSeconds": 600 }] },
+    { "id": "hut", "slots": [{}, {}], "levels": [{ "buildSeconds": 100 }, { "buildSeconds": 100 }] },
+    { "id": "shed", "levels": [{ "buildSeconds": 45 }] },
+    {
+        "id": "workshop",
+        "slots": [{}, {}],
+        "levels": [{ "buildSeconds": 1, "buildHelpBonusSeconds": 10 }, { "buildSeconds": 1, "buildHelpBonusSeconds": 15 }]
+    }
+]

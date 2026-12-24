@@ -22,5 +22,20 @@
         "reward": { "resources": { "planks": 40 } },
         "availableFrom": "2026-01-01T00:00:00Z",
         "availableUntil": "2030-01-01T00:00:00Z"
+    },
+    {
+        "id": "egg-deal",
+        "currency": "wood",
+        "price": 40,
+        "reward": { "items": { "lucky-egg": 3 } }
+    },
+    {
+        "id": "patron-deal",
+        "currency": "gems",
+        "price": 1,
+        "reward": { "resources": { "planks": 60 } },
+        "limit": 1,
+        "limitResets": "daily",
+        "requires": { "vipLevel": 1 }
     }
 ]

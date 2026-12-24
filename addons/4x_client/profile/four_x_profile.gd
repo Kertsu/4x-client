@@ -16,6 +16,7 @@ const Pack := preload("../pack/pack.gd")
 const RenameRules := preload("../rename/rename_rules.gd")
 const Request := preload("../connection/request.gd")
 const ShownProfile := preload("shown_profile.gd")
+const VipStanding := preload("../vip/vip_standing.gd")
 const Wardrobe := preload("wardrobe.gd")
 
 const PATH := "profile"
@@ -24,16 +25,19 @@ const MS_PER_SECOND := 1000
 
 var _pack: Pack
 var _wardrobe: Wardrobe
+var _vip: VipStanding
 var _kept: KeptAnswer
 ## When the player can have another name, as far as the client knows.
 var _wait_ends_ms := RenameRules.NO_WAIT_MS
 
 
-func _init(keeper: PartKeeper, pack: Pack, wardrobe: Wardrobe) -> void:
+func _init(keeper: PartKeeper, pack: Pack, wardrobe: Wardrobe, vip: VipStanding) -> void:
 	super(keeper)
 	_pack = pack
 	_wardrobe = wardrobe
+	_vip = vip
 	_kept = keeper.keep(PATH, ShownProfile.of)
+	_kept.follows_pack = false
 	keeper.stopped.connect(_forget_wait)
 
 
@@ -92,14 +96,16 @@ func rename_cost() -> FourXCost:
 ## What only the server knows isn't here, see [method rename]: whether the name is taken or banned,
 ## and how long the next one has to wait after a rename that the client can't be sure of. That is
 ## one from before signing in, one without an answer, and one that was given before the name was
-## known or while the profile was being read again. The same goes for the right to it, when only a
-## VIP level could give that.
+## known or while the profile was being read again. The same goes for the right to it, as long as
+## only a VIP level could give that and [member FourXClient.vip] isn't known.
 func missing_for_rename(new_name: String) -> Array[FourXMissing]:
 	var base := _keeper.find_base()
 	if not base:
 		return [FourXMissing.new(FourXResult.NOT_SIGNED_IN)]
 
-	return RenameRules.missing(_pack, base, new_name, name(), _wait_ends_ms, _keeper.now_ms())
+	return RenameRules.missing(
+		_pack, base, new_name, name(), _wait_ends_ms, _keeper.now_ms(), _vip.grants()
+	)
 
 
 ## Gives the player another name. Spaces at its ends don't count.

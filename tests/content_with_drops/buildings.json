@@ -1,0 +1,1 @@
+[{ "id": "farm", "startingLevel": 1, "levels": [{ "buildSeconds": 1, "productionPerHour": { "food": 900 } }] }]

@@ -1,0 +1,6 @@
+[
+    {
+        "id": "bandages",
+        "levels": [{ "researchSeconds": 5, "effects": [{ "type": "hospitalCapacity", "percent": 25 }] }]
+    }
+]

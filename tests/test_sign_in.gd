@@ -176,6 +176,17 @@ func test_does_not_replace_a_player_the_server_has_forgotten() -> void:
 	assert_true(result.ok)
 
 
+## From here it looks like a deletion, and there is no way back either.
+func test_does_not_replace_a_player_on_a_server_that_lost_everybody() -> void:
+	await client.sign_in()
+	server = FourXFakeServer.new(FourXPackFolder.new(PACK_FOLDER), clock)
+	line.switch_to(server)
+	restart()
+
+	assert_eq((await client.sign_in()).reason, FourXResult.ACCOUNT_DELETED)
+	assert_not_null(sessions.find_session("line"))
+
+
 func test_does_not_replace_a_player_whose_session_is_damaged() -> void:
 	await client.sign_in()
 	var session := sessions.find_session("line")
@@ -427,8 +438,10 @@ func _body_of(request: FourXConnection.Request) -> Dictionary:
 	return request.body
 
 
+## Without the VIP level, which is read as soon as the player is in.
 func _sent() -> Array[String]:
 	var found: Array[String] = []
 	for request: FourXConnection.Request in line.sent:
-		found.append("%s %s" % [request.method, request.path])
+		if not request.path.ends_with("/vip"):
+			found.append("%s %s" % [request.method, request.path])
 	return found

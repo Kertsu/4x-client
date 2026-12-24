@@ -24,8 +24,8 @@ static func storages(
 	for resource_id: String in pack.resources:
 		found[resource_id] = pack.resources[resource_id].default_storage
 	for level: BuildingLevel in built(pack, levels):
-		for resource_id: String in level.storage:
-			found[resource_id] += level.storage[resource_id]
+		for resource_id: String in level.gives.storage:
+			found[resource_id] += level.gives.storage[resource_id]
 
 	return found
 
@@ -45,7 +45,7 @@ static func rates(
 	while has_stopped_one:
 		has_stopped_one = false
 		for level: BuildingLevel in running.duplicate():
-			if level.consumption_per_hour.is_empty():
+			if level.gives.consumption_per_hour.is_empty():
 				continue
 			if _is_starved(level, amounts, net) or _is_full(level, amounts, net, limits):
 				# Two at the same level are the same object here, and it doesn't matter which one goes.
@@ -86,10 +86,20 @@ static func advanced(
 static func built(pack: Pack, levels: Dictionary[String, PackedInt32Array]) -> Array[BuildingLevel]:
 	var found: Array[BuildingLevel] = []
 	for building_id: String in pack.buildings:
-		for current: int in levels.get(building_id, PackedInt32Array()):
-			var level := pack.buildings[building_id].find_level(current)
-			if level:
-				found.append(level)
+		found.append_array(built_of(pack, building_id, levels))
+
+	return found
+
+
+## The same of one kind of building.
+static func built_of(
+	pack: Pack, building_id: String, levels: Dictionary[String, PackedInt32Array]
+) -> Array[BuildingLevel]:
+	var found: Array[BuildingLevel] = []
+	for current: int in levels.get(building_id, PackedInt32Array()):
+		var level := pack.buildings[building_id].find_level(current)
+		if level:
+			found.append(level)
 
 	return found
 
@@ -99,10 +109,10 @@ static func _net_rates(pack: Pack, running: Array[BuildingLevel]) -> Dictionary[
 	for resource_id: String in pack.resources:
 		net[resource_id] = 0.0
 	for level: BuildingLevel in running:
-		for resource_id: String in level.production_per_hour:
-			net[resource_id] += level.production_per_hour[resource_id] / SECONDS_PER_HOUR
-		for resource_id: String in level.consumption_per_hour:
-			net[resource_id] -= level.consumption_per_hour[resource_id] / SECONDS_PER_HOUR
+		for resource_id: String in level.gives.production_per_hour:
+			net[resource_id] += level.gives.production_per_hour[resource_id] / SECONDS_PER_HOUR
+		for resource_id: String in level.gives.consumption_per_hour:
+			net[resource_id] -= level.gives.consumption_per_hour[resource_id] / SECONDS_PER_HOUR
 
 	return net
 
@@ -110,8 +120,8 @@ static func _net_rates(pack: Pack, running: Array[BuildingLevel]) -> Dictionary[
 static func _is_starved(
 	level: BuildingLevel, amounts: Dictionary[String, float], net: Dictionary[String, float]
 ) -> bool:
-	for resource_id: String in level.consumption_per_hour:
-		if amounts[resource_id] <= 0.0 and net[resource_id] < 0.0:
+	for resource_id: String in level.gives.consumption_per_hour:
+		if amounts.get(resource_id, 0.0) <= 0.0 and net[resource_id] < 0.0:
 			return true
 
 	return false
@@ -123,11 +133,11 @@ static func _is_full(
 	net: Dictionary[String, float],
 	limits: Dictionary[String, float]
 ) -> bool:
-	for resource_id: String in level.production_per_hour:
-		if amounts[resource_id] < limits[resource_id] or net[resource_id] <= 0.0:
+	for resource_id: String in level.gives.production_per_hour:
+		if amounts.get(resource_id, 0.0) < limits[resource_id] or net[resource_id] <= 0.0:
 			return false
 
-	return not level.production_per_hour.is_empty()
+	return not level.gives.production_per_hour.is_empty()
 
 
 static func _seconds_to_next_limit(

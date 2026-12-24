@@ -80,7 +80,9 @@ func test_signs_in_once_more_after_a_ban() -> void:
 
 
 func test_leaves_it_to_the_player_when_they_play_elsewhere() -> void:
-	for reason: String in ["signed-in-elsewhere", "session-cap", "sign-out-everywhere", "new"]:
+	for reason: String in [
+		"signed-in-elsewhere", "session-cap", "sign-out-everywhere", "deletion", "new"
+	]:
 		access.take(_tokens(1))
 		var refusal := _revoked(reason)
 		assert_eq(access.drop_token(refusal), refusal, reason)
@@ -122,12 +124,38 @@ func test_ends_with_an_answer_it_can_not_read() -> void:
 		assert_eq(access.token, "")
 
 
+func test_remembers_the_account_the_secret_led_to() -> void:
+	assert_null(access.take(_tokens(1, "account-1")))
+	assert_eq(sessions.find_session(ADDRESS).account_id, "account-1")
+
+	# A refresh doesn't say it.
+	assert_null(access.take(_tokens(2)))
+	assert_eq(sessions.find_session(ADDRESS).account_id, "account-1")
+
+
+## Nothing of the new account is kept, so it says the same the next time.
+func test_does_not_go_on_with_another_account() -> void:
+	access.take(_tokens(1, "account-1"))
+	access.drop_token(_refusal("UNAUTHORIZED"))
+	access.take(_refusal("INVALID_REFRESH_TOKEN"))
+
+	for number: int in 2:
+		assert_eq(access.request_token().path, "/auth/sign-in")
+		var refusal := access.take(_tokens(2, "account-2"))
+		assert_eq(refusal.code(), FourXResult.ACCOUNT_DELETED)
+		assert_eq(access.token, "")
+		assert_eq(sessions.find_session(ADDRESS).account_id, "account-1")
+		assert_eq(sessions.find_session(ADDRESS).refresh_token, "")
+
+
 func _body_of(request: GuestAccess.Request) -> Dictionary:
 	return request.body
 
 
-func _tokens(number: int) -> Answer:
+func _tokens(number: int, account_id: String = "") -> Answer:
 	var tokens := {"accessToken": "access-%d" % number, "refreshToken": "refresh-%d" % number}
+	if account_id:
+		tokens["accountId"] = account_id
 	return Answer.of(200, JSON.stringify(tokens))
 
 

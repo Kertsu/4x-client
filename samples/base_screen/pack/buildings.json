@@ -8,6 +8,7 @@
             {
                 "cost": { "wood": 800, "planks": 200 },
                 "buildSeconds": 120,
+                "grants": { "buildQueues": 2 },
                 "requires": [
                     { "buildingId": "storehouse", "level": 1 },
                     {
@@ -80,6 +81,17 @@
                 "buildSeconds": 40,
                 "trainCapacity": 25,
                 "requires": [{ "buildingId": "farm", "level": 1, "count": 2 }]
+            }
+        ]
+    },
+    {
+        "id": "hospital",
+        "levels": [
+            { "cost": { "wood": 80 }, "buildSeconds": 10, "hospital": { "capacity": 10, "woundedPercent": 40 } },
+            {
+                "cost": { "wood": 160, "planks": 20 },
+                "buildSeconds": 30,
+                "hospital": { "capacity": 25, "woundedPercent": 60 }
             }
         ]
     }

@@ -5,6 +5,7 @@ extends RefCounted
 ## moment you ask about, on the server's clock. Jobs that have ended by then count as done.
 
 const BaseState := preload("base_state.gd")
+const Formation := preload("formation.gd")
 const JsonRecord := preload("../shared/json_record.gd")
 
 const MS_PER_HOUR := 3_600_000.0
@@ -36,22 +37,32 @@ var march_limit: int
 var marches_out: int
 ## The most units that one march may have, or `NO_LIMIT`.
 var march_size: int
+## The most wounded units that the hospital holds. 0 without one.
+var hospital_capacity: int
 
 var _amounts: Dictionary[String, float] = {}
 ## `INF` for a resource without a limit.
 var _storages: Dictionary[String, float] = {}
 var _per_hour: Dictionary[String, float] = {}
+## What the base still has to pay back.
+var _debt: Dictionary[String, float] = {}
 ## A level for every slot of a building, 0 for an empty one.
 var _levels: Dictionary[String, PackedInt32Array] = {}
 var _units: Dictionary[String, int] = {}
+var _wounded: Dictionary[String, int] = {}
 var _items: Dictionary[String, int] = {}
 var _research: Dictionary[String, int] = {}
 ## Oldest first.
 var _builds: Array[FourXBuild] = []
 var _trainings: Array[FourXTraining] = []
+var _healings: Array[FourXHealing] = []
 var _researches: Array[FourXResearch] = []
 var _perks: Array[FourXPerk] = []
 var _marches: Array[FourXMarch] = []
+var _formations: Array[Formation] = []
+## The ids of the units on every march that isn't home, also of kinds that the client can't send. As
+## on the engine, those that help an ally don't count.
+var _units_on_marches: Dictionary[String, bool] = {}
 
 
 ## Reads a base view, the engine's answer to everything about a base.
@@ -76,12 +87,15 @@ static func of(view: JsonRecord) -> BaseState:
 		state._amounts[resource_id] = resource.number("amount")
 		state._storages[resource_id] = resource.number("cap", INF)
 		state._per_hour[resource_id] = resource.number("perHour")
+	state._debt = view.numbers("debt", {})
 
 	var buildings := view.record("buildings")
 	for building_id: String in buildings.names():
 		state._levels[building_id] = PackedInt32Array(buildings.list(building_id))
 
 	state._units = view.whole_numbers("units")
+	state._wounded = view.whole_numbers("wounded")
+	state.hospital_capacity = view.whole_number("hospitalCapacity")
 	state._items = view.whole_numbers("items")
 	state._research = view.whole_numbers("research", {})
 
@@ -98,6 +112,15 @@ static func of(view: JsonRecord) -> BaseState:
 	for job: JsonRecord in view.records("trainingQueue"):
 		state._trainings.append(
 			FourXTraining.new(
+				job.text("id"),
+				job.moment_ms("endsAt"),
+				job.text("unitId"),
+				job.whole_number("count")
+			)
+		)
+	for job: JsonRecord in view.records("healQueue"):
+		state._healings.append(
+			FourXHealing.new(
 				job.text("id"),
 				job.moment_ms("endsAt"),
 				job.text("unitId"),
@@ -127,8 +150,13 @@ static func of(view: JsonRecord) -> BaseState:
 	for march: JsonRecord in view.records("marches"):
 		if march.text("phase") != FourXMarch.HOME:
 			state.marches_out += 1
-		if march.has("spawnId") and not march.has("rallyId"):
+			for unit_id: String in march.record("army").names():
+				state._units_on_marches[unit_id] = true
+		var is_known := march.has("spawnId") or march.has("nodeId")
+		if is_known and not march.has("rallyId"):
 			state._marches.append(FourXMarch.of(march))
+	for formation: JsonRecord in view.records("formations"):
+		state._formations.append(Formation.of(formation))
 
 	return state
 
@@ -138,6 +166,7 @@ func jobs() -> Array[FourXJob]:
 	var all: Array[FourXJob] = []
 	all.append_array(_builds)
 	all.append_array(_trainings)
+	all.append_array(_healings)
 	all.append_array(_researches)
 	return all
 
@@ -179,8 +208,8 @@ func find_current(earlier: FourXTimed) -> FourXTimed:
 	return null
 
 
-## Every march against a hostile army in the answer, oldest first. Those that are home are there for
-## a while.
+## Every march to a hostile army or a node in the answer, oldest first. Those that are home are
+## there for a while.
 func marches() -> Array[FourXMarch]:
 	return _marches
 
@@ -194,6 +223,20 @@ func find_march(march_id: String) -> FourXMarch:
 	return null
 
 
+## Whether a march gathers at `now_ms`, as far as the answer says. Until it leaves its node,
+## somebody can come and drive it off.
+func is_gathering_at(now_ms: int) -> bool:
+	return _marches.any(
+		func(march: FourXMarch) -> bool:
+			return march.phase == FourXMarch.GATHERING and march.leaves_ms > now_ms
+	)
+
+
+## One for every march that might be sent at the moment of the answer. Only to be read.
+func formations() -> Array[Formation]:
+	return _formations
+
+
 func builds_at(now_ms: int) -> Array[FourXBuild]:
 	return _builds.filter(func(build: FourXBuild) -> bool: return build.ends_ms > now_ms)
 
@@ -202,6 +245,11 @@ func trainings_at(now_ms: int) -> Array[FourXTraining]:
 	return _trainings.filter(
 		func(training: FourXTraining) -> bool: return training.ends_ms > now_ms
 	)
+
+
+## The engine never has more than one.
+func healings_at(now_ms: int) -> Array[FourXHealing]:
+	return _healings.filter(func(healing: FourXHealing) -> bool: return healing.ends_ms > now_ms)
 
 
 func researches_at(now_ms: int) -> Array[FourXResearch]:
@@ -267,8 +315,16 @@ func units_at(unit_id: String, now_ms: int) -> int:
 	for training: FourXTraining in _trainings:
 		if training.unit_id == unit_id and training.ends_ms <= now_ms:
 			count += training.count
+	for healing: FourXHealing in _healings:
+		if healing.unit_id == unit_id and healing.ends_ms <= now_ms:
+			count += healing.count
 
 	return count
+
+
+## Without those that are being healed.
+func wounded_of(unit_id: String) -> int:
+	return _wounded.get(unit_id, 0)
 
 
 func items_of(item_id: String) -> int:
@@ -282,6 +338,15 @@ func research_level_at(research_id: String, now_ms: int) -> int:
 			level = job.level
 
 	return level
+
+
+## Whether something was taken back from the base that it didn't have any more.
+func owes(resource_id: String) -> bool:
+	return _debt.get(resource_id, 0.0) > 0.0
+
+
+func is_on_a_march(unit_id: String) -> bool:
+	return unit_id in _units_on_marches
 
 
 ## The first moment after `now_ms` at which a job ends, or `NEVER_MS`.
@@ -304,14 +369,18 @@ func next_end_after(now_ms: int) -> int:
 	return next_ms
 
 
-## The first moment after `now_ms` at which a march arrives or comes home, or `NEVER_MS`. What the
-## answer has already isn't ahead, also when it happened at this very moment.
+## The first moment after `now_ms` at which a march arrives, leaves its node or comes home, or
+## `NEVER_MS`. What the answer has already isn't ahead, also when it happened at this very moment.
+## When one comes home that hasn't left its node yet, isn't known.
 func next_move_after(now_ms: int) -> int:
 	var next_ms := NEVER_MS
 	for march: FourXMarch in _marches:
-		if not march.outcome and march.arrives_ms > now_ms:
+		if march.phase == FourXMarch.OUTBOUND and march.arrives_ms > now_ms:
 			next_ms = mini(next_ms, march.arrives_ms)
-		if march.phase != FourXMarch.HOME and march.returns_ms > now_ms:
+		if march.phase == FourXMarch.GATHERING and march.leaves_ms > now_ms:
+			next_ms = mini(next_ms, march.leaves_ms)
+		var is_return_known := not march.node_id or march.phase == FourXMarch.RETURNING
+		if is_return_known and march.phase != FourXMarch.HOME and march.returns_ms > now_ms:
 			next_ms = mini(next_ms, march.returns_ms)
 
 	return next_ms

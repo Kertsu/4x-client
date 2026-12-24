@@ -69,6 +69,35 @@ func test_gives_the_answer() -> void:
 	assert_eq(given[0].body, {"x": 1.0})
 
 
+## An outdated server that hasn't noticed it yet: a read is asked again after a second, like when it
+## refuses. What an order did there is done.
+func test_asks_again_when_a_replaced_server_answers_a_read() -> void:
+	courier.is_replaced = func(pack_hash: String) -> bool: return pack_hash == "old"
+	_start(Request.read("/a"))
+	_answer_from("old")
+	assert_eq(given, [])
+	assert_signal_emitted_with_parameters(courier, "pack_named", ["old", false])
+	clock.advance(0.9)
+	assert_eq(_sent_paths(), ["/a"])
+	clock.advance(0.1)
+	assert_eq(_sent_paths(), ["/a", "/a"])
+	_answer_from("new")
+	assert_eq(given[0].pack_hash, "new")
+
+	_start(Request.action("/b"))
+	_answer_from("old")
+	assert_eq(given.size(), 2)
+	var about_pack := Request.read("/c")
+	about_pack.is_about_pack = true
+	_start(about_pack)
+	_answer_from("old")
+	assert_eq(given.size(), 3)
+	_start(Request.read("/d"))
+	_answer_from("")
+	assert_eq(given.size(), 4)
+	assert_signal_emit_count(courier, "pack_named", 4)
+
+
 func test_gets_a_token_first_and_sends_it_along() -> void:
 	courier.access = NumberedAccess.new()
 	_start(Request.read("/a"))
@@ -268,6 +297,20 @@ func test_sends_a_read_that_an_order_waits_for_before_one_in_the_background() ->
 		connection.answer(200)
 
 	assert_eq(_sent_paths(), ["/on its way", "/action", "/awaited", "/background"])
+
+
+## It only holds an order up once, whatever becomes of it.
+func test_a_read_can_go_before_an_action_that_waits() -> void:
+	var first := Request.read("/first")
+	first.goes_first = true
+	_start(Request.read("/a"))
+	_start(Request.action("/b"))
+	_start(first)
+	connection.answer(200)
+	assert_eq(_sent_paths(), ["/a", "/first"])
+	connection.answer(500)
+	clock.advance(1)
+	assert_eq(_sent_paths(), ["/a", "/first", "/b"])
 
 
 func test_sends_the_same_request_again_until_it_is_answered() -> void:
@@ -664,10 +707,179 @@ func test_goes_on_after_dropping_everything() -> void:
 	assert_eq(given[1].body, {"for": "b"})
 
 
+## What the order before it brought is known by then. Sent again, it is still the same order.
+func test_writes_the_body_of_an_order_when_it_leaves_first() -> void:
+	var count: Array[int] = [0]
+	var write := func() -> Dictionary:
+		count[0] += 1
+		return {"answers": given.size(), "written": count[0]}
+	_start(Request.action("/a"))
+	_start(Request.action("/b", write))
+	assert_eq(count[0], 0)
+
+	connection.answer(201)
+	connection.answer_nothing()
+	clock.advance(8)
+	assert_eq(_sent_paths(), ["/a", "/b", "/b"])
+	for sent: Request in connection.sent.slice(1):
+		var body: Dictionary = sent.body
+		assert_eq(body, {"answers": 1, "written": 1})
+
+
+func test_every_request_says_which_app_it_is() -> void:
+	courier.app = FourXApp.new(FourXApp.WEB, "1.4")
+	courier.access = NumberedAccess.new()
+	_start(Request.read("/a"))
+	connection.answer(200)
+	connection.answer(200)
+	assert_eq(_sent_paths(), ["/token", "/a"])
+	for request: Request in connection.sent:
+		assert_eq(request.app, courier.app)
+
+
+## Nothing waits, nothing is sent again, and it is told once.
+func test_an_app_that_is_too_old_ends_everything() -> void:
+	courier.update_required.connect(
+		func(_refusal: Answer) -> void: assert_eq(given.size(), 3, "the results come first")
+	)
+	_start(Request.read("/a"))
+	_start(Request.read("/b"))
+	_start(Request.action("/c"))
+	_refuse_app()
+	assert_eq(_codes_given(), ["CLIENT_UPDATE_REQUIRED"] as Array[String], "of three, no other")
+	assert_eq(given.size(), 3)
+
+	clock.advance(1)
+	_start(Request.read("/d"))
+	_start(Request.action("/e"))
+	clock.advance(60)
+	assert_eq(given.size(), 5)
+	assert_eq(_codes_given().size(), 1)
+	assert_eq(_sent_paths(), ["/a"])
+	assert_signal_emit_count(courier, "update_required", 1)
+	assert_signal_not_emitted(courier, "access_lost")
+	assert_true(courier.is_online)
+	assert_eq(given[4].sent_ticks_ms, clock.ticks_ms() - 60_000, "it is an answer of that moment")
+
+
+func test_goes_on_with_what_any_app_may_ask() -> void:
+	var access := NumberedAccess.new()
+	access.token = "token-0"
+	courier.access = access
+	var open := Request.action("/open")
+	open.is_for_any_app = true
+	_start(Request.action("/a"))
+	_start(open)
+	_refuse_app()
+	assert_eq(given.size(), 1)
+	assert_eq(_sent_paths(), ["/a", "/open"])
+	assert_eq(access.token, "token-0")
+	connection.answer(201)
+	assert_eq(given[1].status, 201)
+
+
+## Nobody gets in without a token, so what any app may ask ends as well.
+func test_an_app_that_gets_no_token_ends_everything_too() -> void:
+	courier.access = NumberedAccess.new()
+	var open := Request.action("/open")
+	open.is_for_any_app = true
+	_start(open)
+	_refuse_app()
+	assert_eq(_codes_given().size(), 1)
+	assert_signal_emit_count(courier, "update_required", 1)
+	assert_signal_not_emitted(courier, "access_lost")
+
+	open = Request.action("/open")
+	open.is_for_any_app = true
+	_start(open)
+	clock.advance(60)
+	assert_eq(given.size(), 2)
+	assert_eq(_sent_paths(), ["/token"], "it isn't asked for again")
+
+
+## The server that said it can be one that is replaced. The app is no newer all the same.
+func test_no_other_server_is_asked_after_that() -> void:
+	courier.is_replaced = func(_pack_hash: String) -> bool: return true
+	_start(Request.read("/a"))
+	var open := Request.action("/open")
+	open.is_for_any_app = true
+	_start(open)
+	var answer := Answer.of(426, '{"error": "CLIENT_UPDATE_REQUIRED"}')
+	answer.pack_hash = "old"
+	connection.answer_with(answer)
+	clock.advance(0)
+	assert_eq(given.size(), 1)
+	assert_eq(_sent_paths(), ["/a", "/open"], "and nothing waits for a second")
+	assert_signal_emit_count(courier, "update_required", 1)
+
+
+## The pinned engine never does this. It would still be the same news.
+func test_a_second_refusal_is_no_news() -> void:
+	_start(Request.read("/a"))
+	_refuse_app()
+	var open := Request.action("/open")
+	open.is_for_any_app = true
+	_start(open)
+	_refuse_app()
+	assert_eq(given.size(), 2)
+	assert_signal_emit_count(courier, "update_required", 1)
+
+
+func test_whoever_gets_a_result_can_leave() -> void:
+	_start(Request.read("/a"))
+	_start_and_leave(Request.read("/b"))
+	_start(Request.read("/c"))
+	_refuse_app()
+	assert_eq(given.size(), 2, "the last one hears nothing any more")
+
+
+func test_whoever_hears_that_it_is_too_old_can_leave() -> void:
+	courier.update_required.connect(courier.drop_everything)
+	_start(Request.read("/a"))
+	_refuse_app()
+	assert_eq(given[0].code(), "CLIENT_UPDATE_REQUIRED")
+
+
+## A proxy has other reasons for this status.
+func test_only_the_engine_can_say_that_an_app_is_too_old() -> void:
+	_start(Request.read("/a"), 20)
+	connection.answer_text(426, "<html>Upgrade Required</html>")
+	assert_eq(given, [])
+	clock.advance(1)
+	connection.answer(426, {"error": "Upgrade Required"})
+	assert_eq(given[0].code(), "HTTP_426")
+	assert_null(courier.update_refusal)
+	assert_signal_not_emitted(courier, "update_required")
+
+
+func _refuse_app() -> void:
+	connection.answer(426, {"error": "CLIENT_UPDATE_REQUIRED", "minVersion": "1.4"})
+	clock.advance(0)
+
+
+## Every one that came, once.
+func _codes_given() -> Array[String]:
+	var codes: Array[String] = []
+	for answer: Answer in given:
+		if answer.code() not in codes:
+			codes.append(answer.code())
+	return codes
+
+
 ## Delivers without waiting, so that the test can go on.
 func _start(request: Request, patience_seconds: float = Courier.PATIENCE_SECONDS) -> void:
 	@warning_ignore("missing_await")
 	_deliver(request, patience_seconds)
+
+
+func _start_and_leave(request: Request) -> void:
+	@warning_ignore("missing_await")
+	_deliver_and_leave(request)
+
+
+func _deliver_and_leave(request: Request) -> void:
+	given.append(await courier.deliver(request))
+	courier.forget_everything()
 
 
 func _deliver(request: Request, patience_seconds: float) -> void:
@@ -686,3 +898,9 @@ func _sent_keys() -> Array[String]:
 	for request: Request in connection.sent:
 		keys.append(request.key)
 	return keys
+
+
+func _answer_from(pack_hash: String) -> void:
+	var answer := Answer.of(200, "{}")
+	answer.pack_hash = pack_hash
+	connection.answer_with(answer)

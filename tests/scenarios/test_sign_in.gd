@@ -61,6 +61,7 @@ func test_refuses_a_player_it_does_not_know() -> void:
 
 func test_refuses_a_base_it_does_not_know() -> void:
 	await client.sign_in()
+	await until_answered()
 	var session := sessions.find_session("line")
 	session.base_id = Uuid.random()
 	sessions.save_session("line", session)
@@ -101,6 +102,7 @@ func test_an_order_whose_token_has_run_out() -> void:
 
 func test_a_new_token_that_got_lost() -> void:
 	await client.sign_in()
+	await until_answered()
 	restart()
 	line.lost_answers = 1
 	start(client.sign_in)
@@ -145,6 +147,7 @@ func test_comes_back_after_months() -> void:
 
 func test_stops_when_the_player_continues_on_another_phone() -> void:
 	await client.sign_in()
+	await until_answered()
 	var other := make_other_phone()
 	await other.sign_in()
 	await other.upgrade("barracks")
@@ -158,6 +161,7 @@ func test_stops_when_the_player_continues_on_another_phone() -> void:
 	assert_true(other.is_signed_in())
 
 	result = await client.sign_in()
+	await until_answered()
 	assert_true(result.ok)
 	assert_eq(client.level_of("barracks"), 1)
 	result = await other.upgrade("farm")
@@ -167,6 +171,7 @@ func test_stops_when_the_player_continues_on_another_phone() -> void:
 ## Opening the game is the player's choice to play here.
 func test_opens_on_this_phone_after_playing_on_another() -> void:
 	await client.sign_in()
+	await until_answered()
 	var other := make_other_phone()
 	await other.sign_in()
 	await other.upgrade("barracks")

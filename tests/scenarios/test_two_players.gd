@@ -49,6 +49,7 @@ func test_two_players_find_their_own_bases_after_a_restart() -> void:
 ## As in `test_finds_a_base_that_was_founded_long_ago`, and here another player came after that.
 func test_finds_the_right_one_of_two_bases_founded_long_ago() -> void:
 	await client.sign_in()
+	await until_answered()
 	var session := sessions.find_session("line")
 	var base_id := session.base_id
 	session.base_id = ""
@@ -87,6 +88,7 @@ func test_refuses_the_base_of_another_player() -> void:
 	await client.sign_in()
 	var other := join()
 	await other.client.sign_in()
+	await until_answered()
 	var base_id := sessions.find_session("line").base_id
 	var path := "/bases/%s/builds" % base_id
 	var order := RequestScript.action(path, {"buildingId": "farm", "slot": 0})
@@ -108,6 +110,7 @@ func test_an_order_sent_twice_runs_once_for_each_player() -> void:
 	await client.sign_in()
 	var other := join()
 	await other.client.sign_in()
+	await until_answered()
 	line.lost_answers = 1
 	other.line.lost_answers = 1
 	start(client.upgrade.bind("barracks"))
@@ -174,6 +177,7 @@ func test_one_player_continuing_elsewhere_does_not_stop_another() -> void:
 	await client.sign_in()
 	var other := join()
 	await other.client.sign_in()
+	await until_answered()
 	var other_phone := make_other_phone()
 	await other_phone.sign_in()
 	assert_true((await other.client.upgrade("farm")).ok)

@@ -27,6 +27,11 @@ var _is_inside_open := false
 
 
 func _init(map: MapDefinition) -> void:
+	open(map)
+
+
+## Goes on with the map of another pack. Whoever stands there stays.
+func open(map: MapDefinition) -> void:
 	_map = map
 	_size = map.size / map.base_size
 	for tile: Vector2i in _tiles_of_the_pack():
@@ -34,6 +39,7 @@ func _init(map: MapDefinition) -> void:
 		if _has(block):
 			_taken[block] = true
 	_waiting = _shuffled(_edge())
+	_is_inside_open = false
 
 
 func is_full() -> bool:

@@ -1,6 +1,7 @@
 extends "support/client_test.gd"
 ## The daily reward, as the first part beside the base: asking, claiming and listening.
 
+const ForgetfulServer := preload("res://tests/support/forgetful_server.gd")
 const PackInMemory := preload("res://tests/support/pack_in_memory.gd")
 
 const SECONDS_PER_HOUR := 3600
@@ -65,8 +66,7 @@ func test_reads_wait_for_the_connection_without_piling_up() -> void:
 
 
 func test_a_refused_read_is_tried_again_later_and_later() -> void:
-	server = FourXFakeServer.new(FourXPackFolder.new(PACK_FOLDER), clock)
-	line.switch_to(server)
+	line.switch_to(ForgetfulServer.new(server))
 	_show_for(0.5)
 	line.sent.clear()
 	_show_for(16)
@@ -100,7 +100,8 @@ func test_everything_is_up_to_date_when_the_claim_gives_its_result() -> void:
 	assert_eq(part.streak(), 1)
 	assert_eq(part.next_reward().items, {"permit": 2})
 	assert_eq(client.amount_of("food"), 153)
-	assert_eq(line.sent.size(), 3)
+	# Nobody waits for the VIP level, so it is read after that.
+	assert_eq([line.sent.size(), line.sent_to("/vip")], [4, line.sent.slice(3)])
 
 
 func test_says_what_a_full_store_really_took() -> void:

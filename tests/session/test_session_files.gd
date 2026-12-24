@@ -22,14 +22,30 @@ func after_each() -> void:
 func test_finds_what_was_saved_after_a_restart() -> void:
 	var session := Session.new()
 	session.refresh_token = "refresh-1"
+	session.account_id = "account-1"
 	session.base_id = "base-1"
 	sessions.save_session(ADDRESS, session)
 
 	var found := SessionFiles.new(FOLDER).find_session(ADDRESS)
 	assert_eq(found.guest_secret, session.guest_secret)
 	assert_eq(found.refresh_token, "refresh-1")
+	assert_eq(found.account_id, "account-1")
 	assert_eq(found.base_id, "base-1")
 	assert_eq(found.founding_key, session.founding_key)
+
+
+## It is empty until the server has said it, and wasn't there in the first files.
+func test_reads_a_file_without_an_account() -> void:
+	sessions.save_session(ADDRESS, _session_with("secret"))
+	var path := FOLDER.path_join(DirAccess.get_files_at(FOLDER)[0])
+	var content: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	content.erase("accountId")
+	var older := FileAccess.open(path, FileAccess.WRITE)
+	older.store_string(JSON.stringify(content))
+	older.close()
+
+	assert_eq(sessions.find_session(ADDRESS).refresh_token, "secret")
+	assert_eq(sessions.find_session(ADDRESS).account_id, "")
 
 
 func test_keeps_one_for_every_server() -> void:
@@ -47,6 +63,23 @@ func test_saves_over_the_one_before() -> void:
 
 	assert_eq(sessions.find_session(ADDRESS).refresh_token, "new")
 	assert_eq(DirAccess.get_files_at(FOLDER).size(), 1)
+
+
+## Nothing is there at first, as when the phone was full. Later that says that the player is gone.
+func test_updates_the_one_of_the_same_player_only() -> void:
+	var own := _session_with("first")
+	sessions.update_session(ADDRESS, own)
+	assert_eq(sessions.find_session(ADDRESS).refresh_token, "first")
+	own.refresh_token = "second"
+	sessions.update_session(ADDRESS, own)
+	assert_eq(sessions.find_session(ADDRESS).refresh_token, "second")
+
+	sessions.update_session(ADDRESS, _session_with("of somebody else"))
+	assert_eq(sessions.find_session(ADDRESS).refresh_token, "second")
+
+	sessions.forget_session(ADDRESS)
+	sessions.update_session(ADDRESS, own)
+	assert_false(sessions.has_session(ADDRESS))
 
 
 func test_forgets() -> void:

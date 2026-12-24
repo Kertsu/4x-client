@@ -97,6 +97,33 @@ func test_all_of_it_can_be_made_old_in_one_call() -> void:
 	assert_eq(_sent(), ["one", "other", "one", "other"])
 
 
+func test_is_outdated_until_an_answer_that_left_after_what_happened() -> void:
+	var passing := keeper.keep("passing", _count_for_a_while)
+	var before_it: Array[bool] = []
+	var note := func(_state: Count) -> void: before_it.append(passing.is_outdated())
+	passing.taken.connect(note)
+	keeper.start(base)
+	_ask([passing])
+	connection.answer(200, {"count": 1})
+	clock.advance(20)
+	_ask([passing])
+	assert_false(passing.is_outdated(), "its age alone doesn't count")
+
+	clock.advance(1)
+	keeper.outdate()
+	connection.answer(200, {"count": 2})
+	assert_true(passing.is_outdated(), "this one left before it")
+	connection.answer(200, {"count": 3})
+	assert_false(passing.is_outdated())
+	assert_eq(before_it, [false, true, true])
+
+	keeper.outdate()
+	keeper.stop()
+	assert_false(passing.is_outdated())
+	# It holds what it listens to, so neither would ever go.
+	passing.taken.disconnect(note)
+
+
 func test_an_answer_can_be_added_while_signed_in() -> void:
 	keeper.start(base)
 	var late := keeper.keep("late", _count)
@@ -150,6 +177,42 @@ func test_a_part_can_look_before_it_asks() -> void:
 	assert_not_null(kept.find_state())
 	clock.advance(10)
 	assert_true(kept.is_due())
+
+
+func test_an_order_leaves_out_what_does_not_follow_it() -> void:
+	keeper.keep("one", _count)
+	var other := keeper.keep("other", _count)
+	other.follows_orders = false
+	keeper.start(base)
+	_order()
+	connection.answer(200, {})
+	connection.answer(200, {"count": 1})
+
+	assert_eq(_sent(), ["do", "one", "base-1"])
+
+
+func test_looks_something_up_without_keeping_it() -> void:
+	assert_eq((await keeper.look_up("/list")).code(), FourXResult.NOT_SIGNED_IN)
+	keeper.start(base)
+	@warning_ignore("missing_await")
+	_keep_lookup()
+	assert_eq(connection.sent[0].path, "/list")
+	connection.answer(200, {"count": 1})
+
+	assert_eq(answers[0].body, {"count": 1.0})
+	assert_eq(changes, 0)
+
+
+func test_what_is_looked_up_goes_before_the_background() -> void:
+	var one := keeper.keep("one", _count)
+	var other := keeper.keep("other", _count)
+	keeper.start(base)
+	_ask([one, other])
+	@warning_ignore("missing_await")
+	_keep_lookup()
+	connection.answer(200, {"count": 1})
+
+	assert_eq(_sent(), ["one", "list"])
 
 
 func test_a_read_can_give_up_and_be_tried_again() -> void:
@@ -473,6 +536,24 @@ func test_an_order_can_change_what_is_there() -> void:
 	assert_ne(connection.sent[0].key, "")
 
 
+func test_an_order_can_put_something_in_the_place_of_what_is_there() -> void:
+	keeper.start(base)
+	@warning_ignore("missing_await")
+	keeper.give_order("thing", {"text": "Hi"}, Request.PUT)
+
+	assert_eq([connection.sent[0].method, connection.sent[0].path], ["PUT", "/bases/base-1/thing"])
+	assert_ne(connection.sent[0].key, "")
+
+
+func test_an_order_can_go_somewhere_else_than_under_the_base() -> void:
+	keeper.start(base)
+	@warning_ignore("missing_await")
+	keeper.give_order("/thing", null, Request.DELETE, "")
+
+	assert_eq([connection.sent[0].method, connection.sent[0].path], ["DELETE", "/thing"])
+	assert_eq(connection.sent[0].key, "")
+
+
 func test_says_that_an_order_was_decided_before_its_result() -> void:
 	var told: Array[int] = []
 	keeper.ordered.connect(func() -> void: told.append(answers.size()))
@@ -505,6 +586,51 @@ func test_says_how_long_until_a_moment_on_the_server() -> void:
 	assert_eq(keeper.seconds_until(moment_ms), 0.0)
 
 
+func test_a_refusal_can_say_how_it_is() -> void:
+	var kept := keeper.keep("one", _count)
+	kept.to_refused_state = _count_of_refusal
+	keeper.start(base)
+	_ask([kept])
+	connection.answer(404, {"error": "NONE"})
+	assert_eq(_count_of(kept), -1)
+	assert_eq(changes, 1)
+	clock.advance(9)
+	_ask([kept])
+	assert_eq(_sent().size(), 1, "it holds as long as the state says")
+
+	clock.advance(1)
+	_ask([kept])
+	connection.answer(404, {"error": "OTHER"})
+	assert_eq(_count_of(kept), -1, "this one says nothing")
+	clock.advance(60)
+	_ask([kept])
+	connection.answer(200, {"count": 4})
+	assert_eq(_count_of(kept), 4)
+
+
+func test_waits_for_an_answer_that_is_renewed() -> void:
+	var one := keeper.keep("one", _count)
+	var other := keeper.keep("other", _count)
+	keeper.start(base)
+	_ask([one, other])
+	connection.answer(200, {"count": 1})
+	connection.answer(200, {"count": 1})
+
+	var done: Array[bool] = [false]
+	_renew(one, done)
+	assert_false(done[0])
+	connection.answer(200, {"count": 2})
+	assert_true(done[0])
+	assert_eq(_count_of(one), 2)
+	assert_eq(_sent(), ["one", "other", "one"])
+
+	_renew(one, done)
+	clock.advance(29)
+	assert_false(done[0])
+	clock.advance(2)
+	assert_true(done[0])
+
+
 func _count(answer: JsonRecord, at_ms: int) -> Count:
 	var count := Count.new()
 	count.count = answer.whole_number("count")
@@ -516,6 +642,28 @@ func _count_for_a_while(answer: JsonRecord, at_ms: int) -> Count:
 	var count := _count(answer, at_ms)
 	count.old_from_ms = at_ms + LIFE_MS
 	return count
+
+
+func _count_of_refusal(code: String, at_ms: int) -> Count:
+	if code != "NONE":
+		return null
+
+	var count := Count.new()
+	count.count = -1
+	count.old_from_ms = at_ms + LIFE_MS
+	return count
+
+
+## `done` has whether it is over.
+func _renew(kept: KeptAnswer, done: Array[bool]) -> void:
+	done[0] = false
+	@warning_ignore("missing_await")
+	_wait_for(kept, done)
+
+
+func _wait_for(kept: KeptAnswer, done: Array[bool]) -> void:
+	await keeper.renew(kept)
+	done[0] = true
 
 
 func _ask(kept: Array) -> void:
@@ -540,6 +688,10 @@ func _claim(claims: Array[FourXClaim]) -> void:
 
 func _keep_answer() -> void:
 	answers.append(await keeper.give_order("do"))
+
+
+func _keep_lookup() -> void:
+	answers.append(await keeper.look_up("/list"))
 
 
 ## The last step of every path.

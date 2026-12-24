@@ -33,7 +33,7 @@ func redraw() -> void:
 		return
 
 	var is_waiting := daily_reward.is_waiting()
-	var reward := Wording.reward(daily_reward.next_reward())
+	var reward := Wording.daily_reward(daily_reward)
 	_title.text = "Days in a row: %d" % daily_reward.streak()
 	_next.text = ("Waiting: %s" if is_waiting else "Next: %s") % reward
 
@@ -45,6 +45,6 @@ func _on_pressed() -> void:
 	_button.disabled = false
 
 	if claim.ok:
-		told.emit("You got %s." % Wording.reward(claim.reward))
+		told.emit("You got %s." % Wording.reward(claim.reward, claim.vip_points))
 	else:
 		told.emit("Claim the daily reward: %s" % claim.reason)

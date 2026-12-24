@@ -39,10 +39,23 @@ func skip(seconds: float) -> void:
 	_ahead_of_ticks_ms += roundi(seconds * MS_PER_SECOND)
 
 
-## Opens a new world. Every base that is founded from now on is in it.
-func open_world() -> void:
+## Opens a new world that plays with the pack in this folder. Every base that is founded from now on
+## is in it.
+func open_world(pack_folder: String) -> void:
 	await _set_state()
-	await _control_with("/world", null)
+	await _control_with("/world", {"packFolder": ProjectSettings.globalize_path(pack_folder)})
+
+
+## Starts the engine again with a newer version of the pack that it plays with, for the same world.
+func update_pack(pack_folder: String) -> void:
+	await _set_state()
+	await _control_with("/pack", {"packFolder": ProjectSettings.globalize_path(pack_folder)})
+
+
+## A server runs it every few minutes when it is set to.
+func run_maintenance() -> void:
+	await _set_state()
+	await _control_with("/maintenance", null)
 
 
 ## Lets an event of the pack run from `begins_in` seconds on, until `ends_in` or for as long as the
@@ -53,6 +66,11 @@ func add_event(template_id: String, begins_in: float, ends_in: float) -> void:
 	if not is_inf(ends_in):
 		event["endsAt"] = _moment_in(ends_in)
 	await _control_with("/event", event)
+
+
+## The engine's next random numbers, before it goes on by chance.
+func fix_random(numbers: Array[int]) -> void:
+	await _control_with("/random", {"numbers": numbers})
 
 
 func address() -> String:

@@ -1,0 +1,16 @@
+[
+    {
+        "id": "egg",
+        "entries": [
+            { "id": "treasure", "weight": 1, "reward": { "items": { "crown": 1 }, "resources": { "gems": 7 } } },
+            { "id": "eggs", "weight": 2, "reward": { "items": { "silver-egg": 2, "crown": 1 } } },
+            { "id": "dust", "weight": 6, "reward": { "resources": { "food": 300 } } },
+            { "id": "nothing", "weight": 1, "reward": {} }
+        ]
+    },
+    {
+        "id": "nest",
+        "showOdds": false,
+        "entries": [{ "id": "feather", "weight": 1, "reward": { "resources": { "food": 5 } } }]
+    }
+]

@@ -1,4 +1,4 @@
 [
     { "id": "hall", "startingLevel": 1, "levels": [{ "buildSeconds": 0, "productionPerHour": { "food": 3600 } }] },
-    { "id": "barracks", "startingLevel": 1, "levels": [{ "cost": { "wood": 60 }, "buildSeconds": 15 }] }
+    { "id": "barracks", "startingLevel": 1, "levels": [{ "cost": { "wood": 60 }, "buildSeconds": 15, "hospital": { "capacity": 10, "woundedPercent": 50 } }] }
 ]

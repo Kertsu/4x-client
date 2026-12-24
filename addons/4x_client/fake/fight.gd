@@ -4,7 +4,6 @@ extends RefCounted
 ## Every sum here is worked out in the engine's order. Rounding depends on that order, and one unit
 ## more or less can depend on the rounding.
 
-const CombatModifier := preload("../pack/combat_modifier.gd")
 const Fight := preload("fight.gd")
 const Pack := preload("../pack/pack.gd")
 const UnitDefinition := preload("../pack/unit_definition.gd")
@@ -57,13 +56,13 @@ static func between(
 	pack: Pack,
 	attackers: Dictionary[String, int],
 	defenders: Dictionary[String, int],
-	attacker_modifiers: Array[CombatModifier] = [],
-	defender_modifiers: Array[CombatModifier] = []
+	attacker_modifiers: Array[FourXModifier] = [],
+	defender_modifiers: Array[FourXModifier] = []
 ) -> Fight:
 	var fight := Fight.new()
 	fight._pack = pack
-	var attacking := fight._to_stacks(attackers, attacker_modifiers, CombatModifier.ATTACKING)
-	var defending := fight._to_stacks(defenders, defender_modifiers, CombatModifier.DEFENDING)
+	var attacking := fight._to_stacks(attackers, attacker_modifiers, FourXModifier.ATTACKING)
+	var defending := fight._to_stacks(defenders, defender_modifiers, FourXModifier.DEFENDING)
 
 	while fight.rounds < MOST_ROUNDS and _is_standing(attacking) and _is_standing(defending):
 		fight._play_round(attacking, defending)
@@ -75,12 +74,22 @@ static func between(
 	return fight
 
 
+## The engine's answer about it.
+func to_view() -> Dictionary:
+	return {
+		"outcome": "fought",
+		"winner": winner,
+		"rounds": rounds,
+		"attackerLosses": attacker_losses,
+		"defenderLosses": defender_losses,
+	}
+
+
 func _to_stacks(
-	army: Dictionary[String, int], modifiers: Array[CombatModifier], side: String
+	army: Dictionary[String, int], modifiers: Array[FourXModifier], side: String
 ) -> Array[Stack]:
 	var active := modifiers.filter(
-		func(modifier: CombatModifier) -> bool:
-			return modifier.when in [CombatModifier.ALWAYS, side]
+		func(modifier: FourXModifier) -> bool: return modifier.when in [FourXModifier.ALWAYS, side]
 	)
 
 	var stacks: Array[Stack] = []
@@ -100,10 +109,10 @@ func _to_stacks(
 
 
 static func _strength_of(
-	unit: UnitDefinition, stat: String, modifiers: Array[CombatModifier]
+	unit: UnitDefinition, stat: String, modifiers: Array[FourXModifier]
 ) -> float:
 	var percent := 0.0
-	for modifier: CombatModifier in modifiers:
+	for modifier: FourXModifier in modifiers:
 		if modifier.stat == stat and modifier.unit_class in ["", unit.unit_class]:
 			percent += modifier.percent
 

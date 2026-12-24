@@ -52,6 +52,12 @@ layout_mode = 2
 tooltip_text = "Forget this player and start a new base"
 text = "New player"
 
+[node name="OldPack" type="CheckBox" parent="Margin/Page/ServerPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "The game comes with an older content pack than the server has. A guard costs less in the new one"
+text = "Start with an old pack"
+
 [node name="Engine" type="HBoxContainer" parent="Margin/Page/ServerPanel"]
 unique_name_in_owner = true
 visible = false
@@ -93,10 +99,22 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "5 of every item"
 
+[node name="DecideEgg" type="Button" parent="Margin/Page/ServerPanel/States"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "The next lucky egg gives what is guaranteed only once in 20"
+text = "Rare egg next"
+
 [node name="AddJob" type="Button" parent="Margin/Page/ServerPanel/States"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Job that ends in 5 s"
+
+[node name="AddWounded" type="Button" parent="Margin/Page/ServerPanel/States"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Three guards lie wounded in the best hospital, as after a fight"
+text = "3 wounded"
 
 [node name="ShortOffer" type="Button" parent="Margin/Page/ServerPanel/States"]
 unique_name_in_owner = true
@@ -107,8 +125,26 @@ text = "Offer for 10 s"
 [node name="ShortEvent" type="Button" parent="Margin/Page/ServerPanel/States"]
 unique_name_in_owner = true
 layout_mode = 2
-tooltip_text = "An event begins in 5 seconds and ends 30 seconds later. Builds and training score in it"
+tooltip_text = "An event begins in 5 seconds and ends 30 seconds later. Builds and training score in it, and two neighbours have points already"
 text = "Event for 30 s"
+
+[node name="RaisePrice" type="Button" parent="Margin/Page/ServerPanel/States"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "The server gets a new content pack, in which a guard costs 5 food more"
+text = "Raise a price"
+
+[node name="NeedUpdate" type="Button" parent="Margin/Page/ServerPanel/States"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "The server takes this app from version 2.0.0 on, and it says that it is 1.0.0"
+text = "Need a newer app"
+
+[node name="Season" type="Button" parent="Margin/Page/ServerPanel/States"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "The server gets a new content pack: the hospital and the daily quest are taken out, and another quest starts in 10 seconds"
+text = "New season"
 
 [node name="Sleep" type="Button" parent="Margin/Page/ServerPanel/States"]
 unique_name_in_owner = true
@@ -120,6 +156,12 @@ unique_name_in_owner = true
 layout_mode = 2
 tooltip_text = "The player comes back at the same time tomorrow"
 text = "Sleep 1 day"
+
+[node name="SleepUntilDeleted" type="Button" parent="Margin/Page/ServerPanel/States"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "An account that waits to be deleted is gone after that"
+text = "Sleep 15 days"
 
 [node name="LoseAnswer" type="Button" parent="Margin/Page/ServerPanel/States"]
 unique_name_in_owner = true
@@ -159,6 +201,10 @@ visible = false
 layout_mode = 2
 text = "Try again"
 
+[node name="TooOld" type="VBoxContainer" parent="Margin/Page"]
+unique_name_in_owner = true
+layout_mode = 2
+
 [node name="News" type="Label" parent="Margin/Page"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 126)
@@ -189,6 +235,15 @@ theme_type_variation = &"HeaderSmall"
 text = "Resources"
 
 [node name="Resources" type="VBoxContainer" parent="Margin/Page/Scroll/Inset/Base"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="VipTitle" type="Label" parent="Margin/Page/Scroll/Inset/Base"]
+layout_mode = 2
+theme_type_variation = &"HeaderSmall"
+text = "VIP"
+
+[node name="Vip" type="VBoxContainer" parent="Margin/Page/Scroll/Inset/Base"]
 unique_name_in_owner = true
 layout_mode = 2
 
@@ -238,6 +293,14 @@ unique_name_in_owner = true
 layout_mode = 2
 autowrap_mode = 3
 
+[node name="EventClaims" type="VBoxContainer" parent="Margin/Page/Scroll/Inset/Base"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="EventPlaces" type="VBoxContainer" parent="Margin/Page/Scroll/Inset/Base"]
+unique_name_in_owner = true
+layout_mode = 2
+
 [node name="JobsTitle" type="Label" parent="Margin/Page/Scroll/Inset/Base"]
 layout_mode = 2
 theme_type_variation = &"HeaderSmall"
@@ -270,6 +333,15 @@ layout_mode = 2
 theme_type_variation = &"HeaderSmall"
 text = "Units"
 
+[node name="Hospital" type="Label" parent="Margin/Page/Scroll/Inset/Base"]
+unique_name_in_owner = true
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="Healing" type="VBoxContainer" parent="Margin/Page/Scroll/Inset/Base"]
+unique_name_in_owner = true
+layout_mode = 2
+
 [node name="Units" type="VBoxContainer" parent="Margin/Page/Scroll/Inset/Base"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -280,5 +352,23 @@ theme_type_variation = &"HeaderSmall"
 text = "Research"
 
 [node name="Research" type="VBoxContainer" parent="Margin/Page/Scroll/Inset/Base"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="ReportsTitle" type="Label" parent="Margin/Page/Scroll/Inset/Base"]
+layout_mode = 2
+theme_type_variation = &"HeaderSmall"
+text = "Reports"
+
+[node name="Reports" type="VBoxContainer" parent="Margin/Page/Scroll/Inset/Base"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="AccountTitle" type="Label" parent="Margin/Page/Scroll/Inset/Base"]
+layout_mode = 2
+theme_type_variation = &"HeaderSmall"
+text = "Account"
+
+[node name="Account" type="VBoxContainer" parent="Margin/Page/Scroll/Inset/Base"]
 unique_name_in_owner = true
 layout_mode = 2

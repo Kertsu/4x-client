@@ -1,0 +1,16 @@
+{
+    "quests": [
+        {
+            "id": "opener",
+            "reset": "daily",
+            "steps": [
+                {
+                    "count": { "on": "item.used", "where": { "itemId": "golden-egg" }, "points": { "per": "count", "points": 1 } },
+                    "target": 5,
+                    "reward": { "resources": { "gems": 1 } },
+                    "activity": 1
+                }
+            ]
+        }
+    ]
+}

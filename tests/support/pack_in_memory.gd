@@ -10,3 +10,10 @@ func _init(kinds: Dictionary) -> void:
 
 func read_kind(kind: String, _problems: Array[String]) -> Variant:
 	return _kinds.get(kind)
+
+
+func read_files() -> Dictionary[String, PackedByteArray]:
+	var files: Dictionary[String, PackedByteArray] = {}
+	for kind: String in _kinds:
+		files[kind + ".json"] = JSON.stringify(_kinds[kind]).to_utf8_buffer()
+	return files
