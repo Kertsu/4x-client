@@ -173,6 +173,23 @@ func test_every_member_hears_of_another_tag() -> void:
 	assert_eq(str((await _newest_report(client)).payload.byBaseId), _id_of(ada))
 
 
+## Whoever changes it.
+func test_the_next_tag_takes_the_place_of_the_report() -> void:
+	await _start()
+	await _let_in(ada, "elder")
+	assert_true((await client.alliance.change_identity("", "NEW")).ok)
+	var first := await _newest_report(client)
+	assert_true((await client.reports.mark_read(first.id)).ok)
+	await pass_time(SECONDS_BETWEEN_CHANGES)
+	assert_true((await ada.client.alliance.change_identity("", "TWO")).ok)
+
+	var second := await _newest_report(client)
+	assert_eq([second.payload.oldTag, second.payload.newTag], ["NEW", "TWO"])
+	assert_false(second.is_read)
+	assert_ne(second.id, first.id)
+	assert_null(client.reports.find(first.id))
+
+
 func test_a_quest_counts_another_tag() -> void:
 	await _start()
 	await _let_in(ada, "elder")

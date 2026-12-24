@@ -180,6 +180,35 @@ func test_hears_of_being_let_in_without_an_order() -> void:
 	assert_true(alliance.is_ally(alliance.mine().leader_id))
 
 
+func test_the_inbox_tells_who_was_put_into_the_alliance() -> void:
+	var ada := server.add_player("Ada")
+	var bob := server.add_player("Bob")
+	var hall := server.add_alliance(ada, "The Hall", "HALL")
+	server.set_alliance(bob, hall)
+	server.set_alliance(bob, "")
+	assert_eq(_newcomers(), [], "only whoever is in it by then hears of it")
+
+	server.set_alliance(_own_id(), hall)
+	server.set_alliance(ada, "")
+	server.skip(1)
+	server.set_alliance(bob, hall)
+	assert_eq(_newcomers(), [bob, _own_id()])
+	server.set_alliance(_own_id(), "")
+	server.add_alliance(_own_id(), "Other", "OTH")
+	assert_eq(_newcomers(), [bob, _own_id()], "nobody joins whoever founds one")
+
+
+## The player's own order files a report, so the next question reads it, long before the minute.
+func test_reads_the_report_right_after_letting_somebody_in() -> void:
+	var ids := await _found_with(["Ada"])
+	assert_eq(_newcomers(), [])
+	assert_true((await alliance.approve(ids[0])).ok)
+	assert_eq(client.reports.all(), [])
+	clock.advance(0)
+	assert_eq(client.reports.all().size(), 1)
+	assert_eq(client.reports.unread_count(), 1)
+
+
 func test_hears_of_being_turned_away() -> void:
 	await _ask_ada()
 	server._alliances.take_back(_own_id())
@@ -469,6 +498,17 @@ func _look() -> void:
 
 func _own_id() -> String:
 	return sessions.find_session("line").base_id
+
+
+## Whom the reports in the inbox are about, the newest first.
+func _newcomers() -> Array[String]:
+	client.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	client.reports.all()
+	clock.advance(0)
+	var ids: Array[String] = []
+	for report: FourXReport in client.reports.all():
+		ids.append(str(report.payload.baseId))
+	return ids
 
 
 ## In a function of its own, because a local variable would hold them until the test ends.

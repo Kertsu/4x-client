@@ -111,9 +111,10 @@ func test_the_report_of_a_march_to_a_node_is_a_plain_one() -> void:
 	var kinds: Array[String] = []
 	for report: FourXReport in client.reports.all():
 		assert_false(report is FourXMarchReport)
-		assert_eq([report.payload["spawnId"]], [null])
 		kinds.append(report.kind)
-	assert_eq(kinds, ["march.recalled", "march.occupied"])
+	assert_eq(kinds, ["march.recalled", "march.occupied", "alliance.memberJoined"])
+	for report: FourXReport in client.reports.all().slice(0, 2):
+		assert_eq([report.payload["spawnId"]], [null])
 
 
 ## A game shows what the base gained in the handler of the signal.

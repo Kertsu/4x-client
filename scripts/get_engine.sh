@@ -7,7 +7,7 @@
 # and pnpm.
 set -euo pipefail
 
-commit=3e162cd566e03d2e254a70bb217bb1ac3a6e1d46
+commit=ec6c3050b75118374c258499c6a7f6f317b58dbe
 folder=${1:?the new folder is missing}
 
 if [[ -e "$folder" ]]; then

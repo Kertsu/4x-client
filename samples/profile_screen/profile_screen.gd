@@ -61,7 +61,7 @@ func _add_player() -> void:
 		_fake.set_items(item_id, 1)
 
 
-## The server has no list of alliances. In a game, somebody who is in one shares its id, for example
+## The client can't list alliances yet. In a game, somebody who is in one shares its id, for example
 ## in a chat.
 func _tell_the_others_every_id() -> void:
 	for card: PlayerCard in _cards:
