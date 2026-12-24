@@ -36,6 +36,7 @@ Set it up before signing in, or change it while playing, with calls such as `Cli
 | An event that begins or ends soon              | `add_event("building-spree", 5, 60)`: from in 5 seconds to in a minute        |
 | An event that is over and still pays           | `add_event("building-spree", -60, -1)`, and points in it to have a reward     |
 | Points in an event, and rewards to claim       | `set_event_points(id, 20)`, with the id from `add_event()`                    |
+| Others in the ranking of an event              | the same with a base from `add_player()`: `set_event_points(id, 30, base_id)` |
 | A new report of any kind                       | `add_report("base.attacked", payload)`, with what the engine writes about it  |
 | A job about to end                             | `add_build("hall", 5)`, `add_training("guard", 10, 5)`: they end in 5 seconds |
 | A perk about to end                            | `add_perk("second-builder", 5)`                                               |
@@ -104,6 +105,8 @@ Random rewards roll by the tables in `drops.json`, or in a folder `drops/`, of t
 `decide_next_roll()` says what the player's next roll with an item gives, by the ids of the item and of the entry. Called several times, it decides as many rolls, one after the other, also within one order. Everything after those is chance again. It goes before a guarantee: if one is due, the decided entry comes up all the same. The roll counts like any other, so a guarantee that was passed over is due again right after it.
 
 An event only runs when you say so with `add_event()`. There are no schedules. When the time to claim is over, the base gets every reward that was reached and not claimed, with the report about it. To see that, call `add_event(id, 0, 10)` with the event's id in the pack, give points with `set_event_points()`, and `skip()` its time to claim and 10 seconds more. It pays nothing for what an alliance reached, and that report never names one.
+
+Every event has a ranking of all players, by the engine's rules: it counts what was saved, and is final 35 seconds after the end and what `settleSeconds` of the event adds to that. `set_event_points()` with a base from `add_player()` puts a neighbour into it, and with 0 points takes them out. With as many points, whoever got them first comes first, so call `skip()` in between to decide that. To see a final ranking, `skip()` the event and 35 seconds more. After that `set_event_points()` doesn't change it. After 30 days more it is `UNKNOWN_EVENT`. It has no rankings of alliances or worlds, and no place pays anything.
 
 The inbox has a report for everything that the fake server can do and the engine writes one for: marches that came home, purchases, daily rewards, VIP levels that were reached, rewards claimed for one, what was paid for quests and events, and another tag of the alliance. Of what other players do, it has the fights for a node, a tag that another member changed, and what you put in with `add_report()`. Each is new until the player marks it as read.
 

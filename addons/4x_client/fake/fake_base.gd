@@ -66,6 +66,10 @@ var streak: FakeStreak
 var quests: FakeQuests
 ## By the id of the event, for those in which it has scored.
 var event_points: Dictionary[String, int] = {}
+## When it last scored in each of these.
+var event_reached_ms: Dictionary[String, int] = {}
+## Those that have closed and paid.
+var closed_events: Array[String] = []
 ## The tiers it has claimed, by the id of the event.
 var event_claims: Dictionary[String, Array] = {}
 ## By offer, for those that were bought.
@@ -152,6 +156,18 @@ func settled_to(now_ms: int) -> FakeBase:
 	settled._go_on_until(now_ms)
 	settled.perks = perks.filter(func(perk: FourXPerk) -> bool: return perk.ends_ms > now_ms)
 	return settled
+
+
+## Whether something can have happened to it before this moment that it doesn't know yet, because a
+## job runs or a march is out.
+func has_work_before(moment_ms: int) -> bool:
+	if _as_of_ms >= moment_ms:
+		return false
+
+	return (
+		builds.size() + trainings.size() + healings.size() + researches.size() > 0
+		or marches.any(func(march: FakeMarch) -> bool: return not march.is_home)
+	)
 
 
 ## In the order of their time. Those at the same moment stay in the engine's order.
@@ -279,6 +295,11 @@ func find_march(march_id: String) -> FakeMarch:
 func note(fact: Fact) -> void:
 	_timed_events.count(self, fact)
 	quests.count(self, fact)
+
+
+func set_event_points(event_id: String, points: int, reached_ms: int) -> void:
+	event_points[event_id] = points
+	event_reached_ms[event_id] = reached_ms
 
 
 ## Lets a perk work from `starts_ms` on. It takes the place of the one of its group, also of itself.
@@ -539,6 +560,8 @@ func _copy() -> FakeBase:
 	copy.streak = streak
 	copy.quests = quests.copy()
 	copy.event_points = event_points.duplicate()
+	copy.event_reached_ms = event_reached_ms.duplicate()
+	copy.closed_events = closed_events.duplicate()
 	copy.event_claims = event_claims.duplicate()
 	copy.purchases = purchases.duplicate()
 	copy.reports = reports.copy()

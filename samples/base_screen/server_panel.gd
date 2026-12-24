@@ -30,6 +30,8 @@ const SECONDS_UNTIL_OFFER_BEGINS := 5
 const SECONDS_UNTIL_OFFER_ENDS := 15
 const SECONDS_UNTIL_EVENT_BEGINS := 5
 const SECONDS_UNTIL_EVENT_ENDS := 35
+## Neighbours who have points in it, by their names.
+const RIVALS: Dictionary[String, int] = {"Ada": 12, "Bob": 3}
 const SLEEP_SECONDS := 3600
 const DAY_SECONDS := 24 * 3600
 ## After that, an account that was to be deleted is gone.
@@ -39,6 +41,8 @@ const NEW_CODE := "A_CODE_FROM_A_NEWER_ENGINE"
 var _fake: FourXFakeServer
 ## How much more a guard costs on the fake server than in the pack of the sample.
 var _more_food := 0
+## The ids of the rivals, by their names.
+var _rival_ids: Dictionary[String, String] = {}
 
 @onready var _server: OptionButton = %Server
 @onready var _new_player: Button = %NewPlayer
@@ -112,6 +116,7 @@ func _choose(server: int) -> void:
 	_fake = FourXFakeServer.new(FourXPackFolder.new(PACK_FOLDER))
 	_fake.answer_delay_seconds = SIGN_IN_DELAY_SECONDS
 	_more_food = 0
+	_rival_ids.clear()
 	_no_connection.set_pressed_no_signal(false)
 	_busy.set_pressed_no_signal(false)
 	server_chosen.emit(_fake, _choose_pack(), _old_pack.button_pressed)
@@ -140,7 +145,13 @@ func _change_pack() -> void:
 
 
 func _start_event() -> void:
-	_fake.add_event("building-spree", SECONDS_UNTIL_EVENT_BEGINS, SECONDS_UNTIL_EVENT_ENDS)
+	var event_id := _fake.add_event(
+		"building-spree", SECONDS_UNTIL_EVENT_BEGINS, SECONDS_UNTIL_EVENT_ENDS
+	)
+	for rival: String in RIVALS:
+		if rival not in _rival_ids:
+			_rival_ids[rival] = _fake.add_player(rival)
+		_fake.set_event_points(event_id, RIVALS[rival], _rival_ids[rival])
 
 
 func _choose_engine() -> void:

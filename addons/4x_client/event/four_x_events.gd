@@ -12,16 +12,25 @@ extends FourXPart
 ## A reward can be claimed as soon as its tier is reached, and for a while after the event has
 ## ended. What nobody claimed, the server pays by itself when the event is gone, and files a report
 ## of the kind [constant FourXReport.EVENT].
+##
+## An event also has a ranking of all players. That is read only while somebody asks for it, and not
+## any more once it is final. It can still be asked for when the event is gone from [method all], so
+## keep the [FourXEvent] for that. Only its [member FourXEvent.id] is needed, so after a restart of
+## the game a new [FourXEvent] with that id does, too.
 
 const EventList := preload("event_list.gd")
+const EventRankings := preload("event_rankings.gd")
 const EventStanding := preload("event_standing.gd")
 
 var _standing: EventStanding
+var _rankings: EventRankings
 
 
-func _init(keeper: PartKeeper, standing: EventStanding) -> void:
+func _init(keeper: PartKeeper, standing: EventStanding, rankings: EventRankings) -> void:
 	super(keeper)
 	_standing = standing
+	_rankings = rankings
+	rankings.changed.connect(changed.emit)
 
 
 ## Every event, the one that begins first at the front. Those of a schedule are here from a day
@@ -71,3 +80,65 @@ func claim(event_id: String, tier: int) -> FourXClaim:
 	return await _keeper.claim(
 		"%s/%s/claim" % [EventStanding.PATH, event_id.uri_encode()], {"tier": tier}
 	)
+
+
+## The players with the most points in [param event], the best first. With as many points, whoever
+## had them first comes first. A player without points isn't in it. The first 50 come by themselves,
+## and the next ones with [method more_places]. Empty until [method is_ranking_known], and while
+## nobody has points.
+##
+## It counts what the server has saved. So a player who was away can be missing for a while, or have
+## fewer points than they will have. While somebody asks here, it is read again every half minute,
+## also after the end of the event, until [method is_ranking_final]. The names of the players come
+## one after the other, ten in a second at most for all rankings together, and can be up to five
+## minutes old.
+##
+## [param event] can be one that isn't in [method all] any more. The server tells of its ranking for
+## some weeks. After that this is empty too, unless the client has the final one already.
+func ranking(event: FourXEvent) -> Array[FourXRankingEntry]:
+	return _rankings.places_of(event.id)
+
+
+## The player's own place in the ranking of [param event], wherever that is, also when
+## [method ranking] doesn't have it yet. Null for a player without points, and until
+## [method is_ranking_known]. Asking only for this reads no names of others.
+##
+## [member FourXEvent.points] can be ahead of it: that counts a job from the moment it ends, and the
+## server saves it for the ranking with the player's next order, or before the ranking is final.
+func own_place(event: FourXEvent) -> FourXRankingEntry:
+	return _rankings.own_place_in(event.id)
+
+
+## Whether the server has told of the ranking of [param event]. While it is false, an empty
+## [method ranking] doesn't mean that nobody has points. Asking this also makes the client read it.
+func is_ranking_known(event: FourXEvent) -> bool:
+	return _rankings.is_known(event.id)
+
+
+## Whether nothing in the ranking of [param event] can change any more. That is some time after its
+## end, and the server decides when: about a minute, or days when the content pack says so. Until
+## then, and until [method is_ranking_known], it is false.
+func is_ranking_final(event: FourXEvent) -> bool:
+	return _rankings.is_final(event.id)
+
+
+## Whether there are more places than those in [method ranking]. Show the button for
+## [method more_places] while it is true.
+func has_more_places(event: FourXEvent) -> bool:
+	return _rankings.has_more(event.id)
+
+
+## Adds the next places to [method ranking] of [param event], up to 50. They are there when the
+## result comes. Before [method is_ranking_known], these are the first. When there are no more, it
+## is ok and nothing is sent. A second call in the meantime waits for the same ones.
+##
+## They stay in the list until the player signs out, and are read again with the rest of it, each 50
+## with a request of their own. So let the player ask for them, and don't read all of a long
+## ranking.
+##
+## Refusals, besides [constant FourXResult.NO_ANSWER], [constant FourXResult.NOT_SIGNED_IN],
+## [constant FourXResult.ANSWER_UNREADABLE], [code]RATE_LIMITED[/code] and
+## [code]SERVER_BUSY[/code]. The list stays as it was after these, so call it again:
+## [br]- [code]UNKNOWN_EVENT[/code]: the server doesn't tell of this ranking any more.
+func more_places(event: FourXEvent) -> FourXResult:
+	return await _rankings.read_more(event.id)

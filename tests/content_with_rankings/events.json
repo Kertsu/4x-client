@@ -1,0 +1,18 @@
+[
+    {
+        "id": "race",
+        "durationSeconds": 100,
+        "claimSeconds": 50,
+        "rules": [
+            { "on": "signIn.claimed", "points": 10 },
+            { "on": "building.upgraded", "points": 5 }
+        ],
+        "tiers": [{ "points": 5, "reward": { "resources": { "food": 1 } } }]
+    },
+    {
+        "id": "slow-count",
+        "durationSeconds": 100,
+        "settleSeconds": 200,
+        "rules": [{ "on": "signIn.claimed", "points": 10 }]
+    }
+]

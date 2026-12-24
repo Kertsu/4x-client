@@ -265,6 +265,35 @@ static func event_claim(content: FourXEvent, tier: FourXEventTier, time_left: fl
 	return "Claim %s of %s, %s left" % [reward(tier.reward), content.template_id, time(time_left)]
 
 
+static func ranking_title(client: FourXClient, content: FourXEvent) -> String:
+	var is_final := client.events.is_ranking_final(content)
+	return "Ranking of %s%s" % [content.template_id, ", final" if is_final else ""]
+
+
+static func ranking(client: FourXClient, content: FourXEvent) -> String:
+	if not client.events.is_ranking_known(content):
+		return "Asking the server…"
+
+	var lines: PackedStringArray = []
+	var is_player_in_it := false
+	for entry: FourXRankingEntry in client.events.ranking(content):
+		lines.append(place(entry))
+		is_player_in_it = is_player_in_it or entry.is_own
+	var own := client.events.own_place(content)
+	if own and not is_player_in_it:
+		lines.append("…\n%s" % place(own))
+
+	return "Nobody has points" if lines.is_empty() else "\n".join(lines)
+
+
+## The name comes a moment after the place.
+static func place(entry: FourXRankingEntry) -> String:
+	var tag := "[%s] " % entry.alliance_tag if entry.alliance_tag else ""
+	var player := tag + entry.name if entry.name else "…"
+	var you := " (you)" if entry.is_own else ""
+	return "%d. %s%s: %d points" % [entry.rank, player, you, entry.points]
+
+
 ## The payload has what a report is about, by the engine's names. The date is in UTC.
 static func report(content: FourXReport) -> String:
 	var date := Time.get_datetime_string_from_unix_time(content.happened_ms / 1000, true)

@@ -30,6 +30,7 @@ The first version. Played through against 4x-engine at commit `3e162cd`.
 - Ask how many units of each kind lie wounded in the hospital and how many it holds. The report of a march says who of the fallen was only wounded.
 - Heal the wounded, for a share of what training costs: ask what it costs and what is missing for it, who is being healed and for how long, and hear when they are well. Speed-ups end it sooner.
 - Ask for the timed events with `client.events`: which ones come, run or are over and still pay, for how long, the player's points, what they have to reach first, and the tiers with their rewards.
+- Ask for the ranking of an event with `client.events.ranking()`: who has the most points, with their names, pictures and tags, the player's own place wherever it is, more places when the player wants them, and whether it is final. It can be asked for some weeks after the event. On the fake server, give others points with `set_event_points()`.
 - Claim the rewards of an event, while it runs and for a while after it, and ask how many wait and for how long. What nobody claimed, the server pays by itself, and the base has it soon after, when the game has asked for the events since signing in.
 - Ask for the player's name, picture, frame and motto with `client.profile`, what of it is unlocked and what a new name still needs, and change them. Items unlock more pictures and frames.
 - Ask for the player's alliance and its members with `client.alliance`, who on the map is an ally, and what founding one still needs. Found one and leave it.

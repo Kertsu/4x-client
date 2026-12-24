@@ -11,7 +11,7 @@ const Answer := preload("../connection/answer.gd")
 const Clock := preload("../time/clock.gd")
 const KeptAnswer := preload("../part/kept_answer.gd")
 const PartKeeper := preload("../part/part_keeper.gd")
-const ProfileReader := preload("profile_reader.gd")
+const ProfileReader := preload("../profile/profile_reader.gd")
 const RequestList := preload("request_list.gd")
 
 const PATH := "alliance/requests"

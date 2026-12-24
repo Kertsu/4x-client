@@ -9,7 +9,7 @@ const Clock := preload("../time/clock.gd")
 const JsonRecord := preload("../shared/json_record.gd")
 const KeptAnswer := preload("../part/kept_answer.gd")
 const PartKeeper := preload("../part/part_keeper.gd")
-const ShownProfile := preload("../profile/shown_profile.gd")
+const ShownProfile := preload("shown_profile.gd")
 
 const PATH := "/bases/%s/profile"
 
@@ -75,6 +75,12 @@ func keep_only(kept_ids: Array[String]) -> void:
 	for base_id: String in _profiles.keys():
 		if base_id not in kept_ids:
 			_let_go(base_id)
+
+
+## Says that what is known of them may be old now. It is read again when somebody asks.
+func outdate() -> void:
+	for kept: KeptAnswer in _profiles.values():
+		kept.outdate()
 
 
 func forget() -> void:

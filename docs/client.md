@@ -705,6 +705,34 @@ if claim.ok:
 - **What nobody claimed, the server pays** when the event is gone: all of it at once, and as much as the stores have room for at that moment. The base has it a moment later, within 5 seconds, and `base_changed` comes. A [report](#reports) says what it was. The client knows that something was left to pay from the last time a screen asked for the events since signing in. So ask `waiting()` on the main screen. For an event that nobody has asked about, and for what the player's alliance has reached, the base has the payment with its next read.
 - **A refused claim is no error to keep on the screen.** The server counts, so it can know more or less than the last answer. When the result comes, the part has been read again, so draw what it says now. A claim in the last moment can come too late and give `EVENT_CLOSED`. Then the server has paid the reward by itself, and the base has it already.
 
+### The ranking of an event
+
+Who has the most points, with the names to show and the player among them:
+
+```gdscript
+if not Client.events.is_ranking_known(event):
+	show_loading()
+for place in Client.events.ranking(event):   # the best first
+	add_row(place.rank, place.name, place.avatar, place.alliance_tag, place.points, place.is_own)
+
+var own := Client.events.own_place(event)    # null without points
+if own:
+	show_own_row(own.rank, own.points)
+
+more_button.visible = Client.events.has_more_places(event)
+var result := await Client.events.more_places(event)   # up to 50 more
+
+show_as_final(Client.events.is_ranking_final(event))
+```
+
+- **Ask while the player looks at it.** Then it is read again every half minute, and right after what the player does. `Client.events.changed` tells of a newer list and of every name. Nothing is read while nobody asks.
+- **Names come after the places.** The server's list has only ids, so the client reads the profile of everybody in it, ten in a second at most, for all rankings together. `name` and what goes with it are empty until then, so draw such a row without them. A name can be up to five minutes old, but the player's own is up to date after every order that changes it. A screen that only asks `own_place()` reads no names of others.
+- **It counts what the server has saved,** and that happens with a player's orders. A build that ends counts for `event.points` at once, but for the ranking only with the next order of its player, or when the ranking becomes final. So `event.points` can be ahead of `own_place()`, and somebody who is away can be missing for a while.
+- **After the end it goes on.** Until the server has counted everybody, the ranking can still change. That takes about a minute, or as long as the content pack says. `is_ranking_final()` becomes true within half a minute after it, while somebody asks. Say "final" only then. A final ranking is never read again. Before that, a new pack of the server can move the moment.
+- **It outlives its event.** Keep the `FourXEvent` to show the result when it is gone from `all()`. Only its `id` is needed. So to show it after a restart of the game, too, store the id, and set it on a `FourXEvent.new()`. The server tells of a ranking for 30 days, unless its operator chose another time. After that it is empty and final, and `more_places()` gives nothing more.
+- **With as many points, whoever had them first comes first.** So the server gives no two players the same `rank`.
+- **More places are for the player to ask for.** They stay in the list until the player signs out, and all of it is read again together, 50 with each request. The new list takes the place of the old one in one step, and nobody is in it twice. Somebody who scores between two of these requests can be missing until the next time, and then a `rank` is left out. When somebody loses points in between, after a refund, one can be there twice for as long.
+
 ## Reports
 
 Things happen to a base while its player is away. The server writes each one down, and `reports` is the part for that inbox:
@@ -1076,7 +1104,7 @@ Besides:
 - Tell what a rally gets for beating an army. The content pack has `rallyReward` for that.
 - Tell how a march went that the server forgot before the client could read it. The server keeps the last five that came home, and drops the oldest when a new one leaves. `arrived` and `returned` still come, with an empty `outcome`. `gathered` only comes when the client has seen the march at its node, and with an empty `reward`. Its [report](#reports) has it.
 - Say what the base has in all from its buildings, research, role, perks and VIP level, such as how strong its units are or how fast they gather. The server counts it. Queues, marches, what they can carry and the room in the hospital are the exceptions. The client only says [what each of them gives](#what-a-level-gives).
-- Show or claim what an alliance reaches in a timed event, or show a ranking.
+- Show or claim what an alliance reaches in a timed event, show the ranking of alliances or worlds, or say what a place in a ranking pays.
 - Sign out on every phone without deleting anything, or tell Apple that an account made with Sign in with Apple is gone. There are only guests so far.
 - Buy with real money.
 - Keep the player's secret safe enough for a released game, or take the player along to a new phone. See [installing](installing.md#in-the-game).

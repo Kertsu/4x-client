@@ -28,6 +28,7 @@ const Membership := preload("res://addons/4x_client/alliance/membership.gd")
 const Pack := preload("res://addons/4x_client/pack/pack.gd")
 const OfferList := preload("res://addons/4x_client/store/offer_list.gd")
 const QuestBoard := preload("res://addons/4x_client/quest/quest_board.gd")
+const RankingPage := preload("res://addons/4x_client/event/ranking_page.gd")
 const ReportList := preload("res://addons/4x_client/report/report_list.gd")
 const RequestList := preload("res://addons/4x_client/alliance/request_list.gd")
 const RewardList := preload("res://addons/4x_client/alliance/reward_list.gd")
@@ -190,6 +191,9 @@ static func _take(request: Request, content: JsonRecord) -> Object:
 		if request.is_action():
 			return FourXReward.of(content)
 		return DailyRewardStatus.of(content, 0, 0)
+
+	if request.path.get_slice("?", 0).ends_with("/leaderboard"):
+		return RankingPage.of(content, 0)
 
 	if "/events/" in request.path:
 		return FourXReward.of(content)
