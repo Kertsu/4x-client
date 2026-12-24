@@ -256,6 +256,31 @@ func test_claims_what_a_title_pays() -> void:
 	await _until(func() -> bool: return not box._claim.visible)
 
 
+func test_one_player_helps_the_other_to_build() -> void:
+	await _let_the_other_one_in()
+	_press(cards[0], "Build a tower")
+	await _until(_shows.bind(cards[0], "Your tower 1 is done in"))
+	assert_eq(_tooltip_of(cards[0], "Ask for help with it"), "")
+	_press(cards[0], "Ask for help with it")
+	await _until(_shows.bind(cards[0], "You: tower 1"))
+	assert_eq(_tooltip_of(cards[0], "Help"), "Missing: somebody else")
+	assert_eq(_tooltip_of(cards[0], "Ask for help with it"), "Missing: nothing, you have asked")
+
+	_skip_until_heard()
+	await _until(func() -> bool: return cards[1]._help._rows.size() == 1)
+	assert_string_contains(_request_of(cards[1]), ": tower 1, ")
+	assert_string_contains(_request_of(cards[1]), "0 of 3 helped")
+	assert_lte(screen._players.get_combined_minimum_size().x, ROOM_ON_A_PHONE)
+	_press(cards[1], "Help")
+	await _until(func() -> bool: return _request_of(cards[1]).contains("1 of 3 helped"))
+	assert_eq(_tooltip_of(cards[1], "Help"), "Missing: another member, you have helped")
+
+	# It takes 90 seconds, and 75 with the help. The buttons above have skipped 40 of them.
+	_skip_until_heard()
+	await _until(func() -> bool: return not cards[0]._help._ask.visible)
+	assert_eq(cards[0]._help._rows.size(), 0)
+
+
 func test_says_what_a_member_lacks() -> void:
 	await _let_the_other_one_in()
 	assert_true(_shows(cards[1], "Rank novice\nRank elder, may approveRequests\nRank officer, at"))
@@ -382,6 +407,11 @@ func _type_name(card: PlayerCard, text: String) -> void:
 func _type(field: LineEdit, text: String) -> void:
 	field.text = text
 	field.text_changed.emit(text)
+
+
+func _request_of(card: PlayerCard) -> String:
+	var row: Node = card._help._requests.get_child(0)
+	return str(row.get_child(0).get("text"))
 
 
 func _write(box: AnnouncementBox, text: String) -> void:

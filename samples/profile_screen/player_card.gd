@@ -3,6 +3,7 @@ extends VBoxContainer
 ## who they see on the map.
 
 const AllianceBox := preload("alliance_box.gd")
+const HelpBox := preload("help_box.gd")
 
 const NO_FRAME := "no frame"
 
@@ -19,6 +20,7 @@ var _frames: Dictionary[String, Button] = {}
 ## A button for each item, by its id.
 var _items: Dictionary[String, Button] = {}
 var _alliance: AllianceBox
+var _help: HelpBox
 var _others := _new_label()
 var _news := _new_label()
 
@@ -52,6 +54,8 @@ func _init(client: FourXClient) -> void:
 	add_child(_line_of([_motto, set_motto]))
 	_alliance = AllianceBox.new(client.alliance, _order)
 	add_child(_alliance)
+	_help = HelpBox.new(client, _order)
+	add_child(_help)
 	add_child(_others)
 	add_child(_news)
 	add_child(HSeparator.new())
@@ -80,6 +84,7 @@ func redraw() -> void:
 		_items[item_id].tooltip_text = _describe(_client.missing_for_item(item_id))
 
 	_alliance.redraw()
+	_help.redraw()
 	var everywhere := Rect2i(Vector2i.ZERO, _client.map.size())
 	var names: PackedStringArray = []
 	for base: FourXMapBase in _client.map.bases_in(everywhere):

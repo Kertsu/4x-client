@@ -7,6 +7,7 @@ const Fact := preload("fact.gd")
 const FakeAlliance := preload("fake_alliance.gd")
 const FakeAlliances := preload("fake_alliances.gd")
 const FakeBase := preload("fake_base.gd")
+const FakeBuildHelp := preload("fake_build_help.gd")
 const FakePlayer := preload("fake_player.gd")
 const FoundingRules := preload("../alliance/founding_rules.gd")
 const IdentityRules := preload("../alliance/identity_rules.gd")
@@ -21,9 +22,14 @@ const TOO_MANY_REQUESTS := 429
 
 ## What the engine calls it, for quests and events and in the inbox.
 const TAG_CHANGED := "alliance.tagChanged"
+## What stands in `_orders` for the id of a request for help.
+const ANY_ID := "*"
+## Where that id is in the path.
+const ID_STEP := 2
 
 var _pack: Pack
 var _alliances: FakeAlliances
+var _build_help: FakeBuildHelp
 ## Everybody who has signed in, by their secret.
 var _players: Dictionary[String, FakePlayer]
 ## By method and path under the base. An order that runs keeps its answer for its key. Otherwise it
@@ -45,12 +51,20 @@ var _orders: Dictionary[String, Callable] = {
 	"POST alliance/disband": _disband,
 	"POST alliance/announcements": _announce,
 	"POST alliance/rewards/claim": _claim,
+	"POST alliance/build-help": _ask_for_help,
+	"POST alliance/build-help/*/help": _help,
 }
 
 
-func _init(pack: Pack, alliances: FakeAlliances, players: Dictionary[String, FakePlayer]) -> void:
+func _init(
+	pack: Pack,
+	alliances: FakeAlliances,
+	build_help: FakeBuildHelp,
+	players: Dictionary[String, FakePlayer]
+) -> void:
 	_pack = pack
 	_alliances = alliances
+	_build_help = build_help
 	_players = players
 
 
@@ -68,7 +82,16 @@ func take(player: FakePlayer, request: Request, steps: PackedStringArray, now_ms
 ## Says no with the code `problem`.
 static func refuse(problem: String) -> Answer:
 	var status := BAD_REQUEST
-	if problem in ["UNKNOWN_ALLIANCE", "UNKNOWN_REQUEST"]:
+	if (
+		problem
+		in [
+			"UNKNOWN_ALLIANCE",
+			"UNKNOWN_REQUEST",
+			"ALLIANCE_BUILD_HELP_DISABLED",
+			"UNKNOWN_ACTIVE_UPGRADE",
+			"UNKNOWN_BUILD_HELP_REQUEST",
+		]
+	):
 		status = NOT_FOUND
 	elif (
 		problem
@@ -86,6 +109,10 @@ static func refuse(problem: String) -> Answer:
 			"IDENTITY_COOLDOWN",
 			"INSUFFICIENT_RESOURCES",
 			"INSUFFICIENT_ITEMS",
+			"BUILD_HELP_ALREADY_REQUESTED",
+			"BUILD_HELP_SELF",
+			"BUILD_HELP_ALREADY_GIVEN",
+			"BUILD_HELP_LIMIT_REACHED",
 		]
 	):
 		status = CONFLICT
@@ -97,7 +124,10 @@ static func refuse(problem: String) -> Answer:
 
 
 func _name_of(request: Request, steps: PackedStringArray) -> String:
-	return "%s %s" % [request.method, "/".join(steps)]
+	var path := steps.duplicate()
+	if path.size() > ID_STEP and path[1] == "build-help":
+		path[ID_STEP] = ANY_ID
+	return "%s %s" % [request.method, "/".join(path)]
 
 
 func _found(player: FakePlayer, request: Request, now_ms: int) -> String:
@@ -289,3 +319,21 @@ func _claim(player: FakePlayer, request: Request, now_ms: int) -> String:
 		credited = player.base.give(reward)
 	player.results[request.key] = credited
 	return ""
+
+
+func _ask_for_help(player: FakePlayer, request: Request, now_ms: int) -> String:
+	var body: Dictionary = request.body
+	var view := {}
+	var problem := _build_help.ask(player, body, now_ms, view)
+	if not problem:
+		player.results[request.key] = view
+	return problem
+
+
+## The engine has nothing to say about a help that worked.
+func _help(player: FakePlayer, request: Request, now_ms: int) -> String:
+	var wish_id := request.path.split("/", false)[ID_STEP + 2]
+	var problem := _build_help.help(player.base.id, wish_id, now_ms)
+	if not problem:
+		player.results[request.key] = {}
+	return problem

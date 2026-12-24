@@ -1,6 +1,9 @@
 extends RefCounted
 ## The alliances on the fake server, by the engine's rules.
 
+## A base has left its alliance, in whatever way.
+signal left(base_id: String)
+
 const AnnouncingRules := preload("../alliance/announcing_rules.gd")
 const FakeAlliance := preload("fake_alliance.gd")
 const FakeBase := preload("fake_base.gd")
@@ -194,6 +197,7 @@ func leave(base_id: String, now_ms: int) -> void:
 		alliance.leader_id = _next_leader_of(alliance)
 		alliance.set_seat(alliance.leader_id, "")
 	_stints.follow(alliance, now_ms)
+	left.emit(base_id)
 
 
 ## The code that the base is refused with when it describes its alliance like this, or empty.

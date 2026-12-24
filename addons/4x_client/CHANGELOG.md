@@ -37,6 +37,7 @@ The first version. Played through against 4x-engine at commit `3e162cd`.
 - Give an alliance another name, another tag or both, as its leader or with a rank that may: ask what it costs and what is missing for it.
 - Give the members of an alliance ranks and titles, when the content pack has them, and ask what is missing for one. Ask what the player may do there with `can()`, and whom they may send away.
 - Ask what a rank or a title of the alliance pays and how often, what of it waits and for how long, and claim it all. It stays after leaving.
+- Help each other to build in the alliance: ask for help with an upgrade, see who wants some and for how long still, and help. An upgrade that others helped with shows its new end by itself.
 - Write to everybody in the alliance, when the player's rank allows it, and read what others wrote, with who and when. Ask first whether the text is fine and when the alliance can write again.
 - Ask for the reports of what happened to the base, also while the player was away, with `client.reports`: how a march went and what it really brought, purchases, daily rewards and what the server paid by itself.
 - Ask how many of these reports are new, hear once of each that arrives, and mark one or all of them as read.

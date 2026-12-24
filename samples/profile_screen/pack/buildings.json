@@ -1,1 +1,4 @@
-[{ "id": "hall", "startingLevel": 1, "levels": [{ "buildSeconds": 0 }] }]
+[
+    { "id": "hall", "startingLevel": 1, "levels": [{ "buildSeconds": 0 }] },
+    { "id": "tower", "levels": [{ "buildSeconds": 90 }, { "buildSeconds": 120 }, { "buildSeconds": 180 }] }
+]

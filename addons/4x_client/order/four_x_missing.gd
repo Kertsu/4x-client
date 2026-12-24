@@ -77,6 +77,15 @@ extends RefCounted
 ## [member available] the most it can have. Most emojis count as one here.
 ## [br]- [code]ANNOUNCEMENT_RATE_LIMITED[/code]: [member needed] is how many seconds the alliance
 ## still has to wait until somebody can write to all its members again.
+## [br]- [code]ALLIANCE_BUILD_HELP_DISABLED[/code]: the game has no build help.
+## [br]- [code]UNKNOWN_ACTIVE_UPGRADE[/code], [code]BUILD_HELP_ALREADY_REQUESTED[/code]:
+## [member id] is the building. Its upgrade has ended, or the player has asked for help with it.
+## [br]- [code]UNKNOWN_BUILD_HELP_REQUEST[/code]: the upgrade has ended, or its owner has left the
+## alliance.
+## [br]- [code]BUILD_HELP_SELF[/code]: the upgrade is the player's own.
+## [br]- [code]BUILD_HELP_ALREADY_GIVEN[/code]: the player has helped with it.
+## [br]- [code]BUILD_HELP_LIMIT_REACHED[/code]: [member needed] is how many have helped and
+## [member available] how many can.
 ## [br]- [code]INVALID_TAG[/code]: [member id] is the tag. The numbers are like those of
 ## [code]INVALID_NAME[/code]. In a game without tags, [member available] is 0 and
 ## [member needed] isn't.
