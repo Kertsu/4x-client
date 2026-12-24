@@ -3,16 +3,29 @@ extends RefCounted
 ## answers and refuses, and the rules are in `fake_alliances.gd`.
 
 const Answer := preload("../connection/answer.gd")
+const Fact := preload("fact.gd")
+const FakeAlliance := preload("fake_alliance.gd")
 const FakeAlliances := preload("fake_alliances.gd")
+const FakeBase := preload("fake_base.gd")
 const FakePlayer := preload("fake_player.gd")
+const FoundingRules := preload("../alliance/founding_rules.gd")
+const IdentityRules := preload("../alliance/identity_rules.gd")
+const Pack := preload("../pack/pack.gd")
 const Request := preload("../connection/request.gd")
+const Uuid := preload("../shared/uuid.gd")
 
 const BAD_REQUEST := 400
 const NOT_FOUND := 404
 const CONFLICT := 409
 const TOO_MANY_REQUESTS := 429
 
+## What the engine calls it, for quests and events and in the inbox.
+const TAG_CHANGED := "alliance.tagChanged"
+
+var _pack: Pack
 var _alliances: FakeAlliances
+## Everybody who has signed in, by their secret.
+var _players: Dictionary[String, FakePlayer]
 ## By method and path under the base. An order that runs keeps its answer for its key. Otherwise it
 ## gives the code it is refused with:
 ## `func(player: FakePlayer, request: Request, now_ms: int) -> String`.
@@ -24,6 +37,7 @@ var _orders: Dictionary[String, Callable] = {
 	"POST alliance/approve": _decide.bind(true),
 	"POST alliance/reject": _decide.bind(false),
 	"PUT alliance/description": _describe,
+	"PATCH alliance/identity": _change_identity,
 	"POST alliance/kick": _kick,
 	"POST alliance/leader": _hand_over,
 	"POST alliance/rank": _set_rank,
@@ -34,8 +48,10 @@ var _orders: Dictionary[String, Callable] = {
 }
 
 
-func _init(alliances: FakeAlliances) -> void:
+func _init(pack: Pack, alliances: FakeAlliances, players: Dictionary[String, FakePlayer]) -> void:
+	_pack = pack
 	_alliances = alliances
+	_players = players
 
 
 ## Whether `request` is one of these orders. `steps` is its path under the base.
@@ -67,6 +83,9 @@ static func refuse(problem: String) -> Answer:
 			"NOT_PERMITTED",
 			"NAME_TAKEN",
 			"TAG_TAKEN",
+			"IDENTITY_COOLDOWN",
+			"INSUFFICIENT_RESOURCES",
+			"INSUFFICIENT_ITEMS",
 		]
 	):
 		status = CONFLICT
@@ -141,6 +160,52 @@ func _describe(player: FakePlayer, request: Request, _now_ms: int) -> String:
 	alliance.description = description
 	player.results[request.key] = _alliances.alliance_to_view(alliance)
 	return ""
+
+
+## Whoever changes it pays, once for both. The base is only saved when something is new.
+func _change_identity(player: FakePlayer, request: Request, now_ms: int) -> String:
+	var body: Dictionary = request.body
+	var name: String = body.get(IdentityRules.NAME, "")
+	var tag: String = body.get(IdentityRules.TAG, "")
+	if not FoundingRules.too_long([name, tag]).is_empty():
+		return "BAD_REQUEST"
+	var alliance := _alliances.find_of(player.base.id)
+	if not alliance:
+		return "NOT_IN_ALLIANCE"
+
+	var settled := player.base.settled_to(now_ms)
+	var new := IdentityRules.changes(name, tag, alliance.name, alliance.tag)
+	var problem := _alliances.problem_with_identity(settled, new, now_ms)
+	if problem:
+		return problem
+
+	if not new.is_empty():
+		var old_tag := alliance.tag
+		_alliances.set_identity(alliance, new, now_ms)
+		settled.pay(_pack.alliance.identity_cost, _pack.alliance.identity_item_cost, 1)
+		player.base = settled
+		if alliance.tag != old_tag:
+			_tell_of_tag(alliance, old_tag, settled, now_ms)
+	player.results[request.key] = _alliances.alliance_to_view(alliance)
+	return ""
+
+
+## It counts for the one who did it, and every member who plays gets a report.
+func _tell_of_tag(alliance: FakeAlliance, old_tag: String, by: FakeBase, now_ms: int) -> void:
+	by.note(Fact.new(TAG_CHANGED, now_ms, {"oldTag": old_tag, "newTag": alliance.tag}))
+	var payload := {
+		"allianceId": alliance.id,
+		# The engine has null for what isn't there.
+		"oldTag": null,
+		"newTag": alliance.tag,
+		"byBaseId": by.id,
+	}
+	if old_tag:
+		payload["oldTag"] = old_tag
+	var report_id := Uuid.random()
+	for member: FakePlayer in _players.values():
+		if member.base.id in alliance.joined_ms:
+			member.base.reports.file(report_id, TAG_CHANGED, now_ms, payload)
 
 
 func _kick(player: FakePlayer, request: Request, now_ms: int) -> String:

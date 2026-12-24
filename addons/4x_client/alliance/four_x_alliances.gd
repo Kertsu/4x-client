@@ -1,7 +1,7 @@
 class_name FourXAlliances
 extends FourXPart
 ## The alliance the player is in, founding, joining and leaving one, letting others in, leading it,
-## its ranks and titles and what they pay, and writing to everybody in it. It is
+## its name and tag, its ranks and titles and what they pay, and writing to everybody in it. It is
 ## [member FourXClient.alliance].
 ##
 ## The members of an alliance don't fight each other. Every player is in one at most.
@@ -21,6 +21,8 @@ const Answer := preload("../connection/answer.gd")
 const Clock := preload("../time/clock.gd")
 const FoundingRules := preload("founding_rules.gd")
 const Hierarchy := preload("hierarchy.gd")
+const Identity := preload("identity.gd")
+const IdentityRules := preload("identity_rules.gd")
 const JoiningRules := preload("joining_rules.gd")
 const JoinRequests := preload("join_requests.gd")
 const JsonRecord := preload("../shared/json_record.gd")
@@ -46,9 +48,10 @@ var _kept: KeptAnswer
 var _requests: JoinRequests
 var _announcements: Announcements
 var _rewards: Rewards
+var _identity: Identity
 ## What the server said before the last time. Null until then.
 var _before: Membership
-## To call when somebody has come or gone, because the map shows who is in which alliance.
+## To call when somebody has come or gone or the tag is another one, because the map shows both.
 var _outdate_map: Callable
 ## When the player can be in another alliance, as far as the client knows.
 var _wait_ends_ms := FoundingRules.NO_WAIT_MS
@@ -66,6 +69,7 @@ func _init(keeper: PartKeeper, pack: Pack, clock: Clock, outdate_map: Callable) 
 	_announcements.found_elsewhere.connect(_kept.outdate)
 	_announcements.changed.connect(changed.emit)
 	_rewards = Rewards.new(keeper)
+	_identity = Identity.new(keeper, pack, _kept)
 	keeper.stopped.connect(_forget_player)
 
 
@@ -304,6 +308,62 @@ func set_description(description: String) -> FourXResult:
 	return _result_of(await _keeper.give_order(PATH + "/description", body, Request.PUT))
 
 
+## The price of [method change_identity]. The player who makes the change pays it, once for a name
+## and a tag together. Without tags in the content pack it is free.
+func identity_cost() -> FourXCost:
+	return IdentityRules.cost(_pack)
+
+
+## Everything the player still needs to give their alliance this name and this tag. Empty when the
+## client sees nothing in the way. The first entry has the reason the server would give. Until
+## [method FourXPart.is_known], that is [code]NOT_IN_ALLIANCE[/code]. One that is empty or the same
+## as now stays as it is, needs no wait and costs nothing.
+##
+## What only the server knows isn't here, see [method change_identity]: whether the name or the tag
+## is taken or banned, and how long the alliance has to wait after a change that the client can't be
+## sure of. That is one of another member, one from before signing in, one without an answer, and
+## one that was made while the client knew the alliance only from more than half a minute ago or was
+## reading it. When another member has made the same change within that half minute, the client can
+## count up to that much too long.
+func missing_for_identity(new_name: String, tag: String = "") -> Array[FourXMissing]:
+	var missing := _missing_alliance()
+	if not missing.is_empty():
+		return missing
+
+	return _identity.missing(can(RankRules.EDIT_IDENTITY), new_name, tag)
+
+
+## Gives the player's alliance another name, another tag or both. Leave one empty to keep it. An
+## alliance can't lose its tag. Spaces at the ends of the name don't count, but those of the tag do.
+## Other capital letters are a change. The player needs [code]can("editIdentity")[/code] for it, see
+## [method can].
+##
+## With tags in the content pack, a change can cost something, see [method identity_cost], and the
+## whole alliance can have to wait before the next one. What the client knows as the name or the
+## tag of now isn't sent. So keep a field that the player doesn't touch up to date with
+## [method mine], or leave it empty here. An older name in it is a change, and takes back what
+## another member did.
+##
+## The other members see it within half a minute, and everybody sees the tag on the map within ten
+## seconds, while they look. Every member gets a report of the kind
+## [code]alliance.tagChanged[/code] about another tag, see [FourXReport]. Nobody is told of another
+## name.
+##
+## Refusals, besides those of every order (see [method FourXClient.upgrade]). Nothing is spent for
+## these:
+## [br]- [code]BAD_REQUEST[/code]: one of the two is longer than 64 characters.
+## [br]- [code]NOT_IN_ALLIANCE[/code]: the player is in none any more.
+## [br]- [code]NOT_PERMITTED[/code]: the player may not do this.
+## [br]- [code]INVALID_NAME[/code], [code]NAME_NOT_ALLOWED[/code], [code]INVALID_TAG[/code],
+## [code]TAG_NOT_ALLOWED[/code]: as in [method found].
+## [br]- [code]IDENTITY_COOLDOWN[/code]: a member has changed one of them too short a time ago.
+## [br]- [code]NAME_TAKEN[/code], [code]TAG_TAKEN[/code]: another alliance of this world has it.
+## Capital letters make no difference.
+## [br]- [code]INSUFFICIENT_RESOURCES[/code], [code]INSUFFICIENT_ITEMS[/code]: the base can't pay.
+func change_identity(new_name: String, tag: String = "") -> FourXResult:
+	return _result_of(await _identity.change(new_name, tag))
+
+
 ## Everything that keeps the player from sending this member away with [method kick], by
 ## [member FourXAllianceMember.base_id]. Empty when the client sees nothing. The first entry has the
 ## reason the server would give. Until [method FourXPart.is_known], that is
@@ -380,8 +440,8 @@ func find_title(title_id: String) -> FourXAllianceTitle:
 ## [method missing_for_kicking].
 ## [br]- [code]postAnnouncements[/code]: writing to all members with [method announce]. There is
 ## [method missing_for_announcing] to ask about the text and the wait, too.
-## [br]- [code]editIdentity[/code]: changing the name or the tag. The client has no order for it
-## yet.
+## [br]- [code]editIdentity[/code]: changing the name or the tag with [method change_identity].
+## There is [method missing_for_identity] to ask about the rest, too.
 ##
 ## The leader can do everything, and a member what the pack says of their rank. In a game without
 ## ranks, only the leader can do any of it. It is false for a player in no alliance, and until
@@ -609,7 +669,7 @@ func _on_taken(membership: Membership) -> void:
 	if _before and _before.alliance_id() != membership.alliance_id():
 		_requests.forget()
 		_announcements.forget()
-	if _before and not _before.has_same_people_as(membership):
+	if _before and not _before.is_same_on_map(membership):
 		_outdate_map.call()
 	_before = membership
 

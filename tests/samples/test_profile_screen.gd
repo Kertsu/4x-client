@@ -170,6 +170,41 @@ func test_a_leader_describes_hands_over_sends_away_and_ends_it() -> void:
 	assert_eq(second._description.text, "")
 
 
+func test_a_leader_changes_the_name_and_the_tag() -> void:
+	await _let_the_other_one_in()
+	var first := cards[0]._alliance._identity
+	var second := cards[1]._alliance._identity
+	await _until(
+		func() -> bool: return first._name.text == "The Hall" and first._tag.text == "HALL"
+	)
+	assert_false(first._missing.visible)
+	assert_eq(second._missing.text, "Missing: a higher rank")
+
+	_type(first._tag, "TOOLONG")
+	assert_eq(first._missing.text, "Missing: a tag of 2 to 4 characters")
+	_type(first._name, "New Hall")
+	_type(first._tag, "NEW")
+	# Only a client that isn't just reading the alliance knows the wait after a change.
+	await _until(func() -> bool: return not first._alliance._kept.reader.is_reading())
+	_press(cards[0], "Change it for 5 gems")
+	await _until(_shows.bind(cards[0], "[NEW] New Hall\nBase-"))
+	await _until(func() -> bool: return cards[0]._others.text.contains("[NEW] Base-"))
+	assert_eq(cards[0]._client.amount_of("gems"), 45)
+	assert_lte(screen._players.get_combined_minimum_size().x, ROOM_ON_A_PHONE)
+	_type(first._tag, "OLD")
+	await _until(func() -> bool: return first._missing.text.ends_with("seconds of patience"))
+
+	# The other member hears of it later, and what they are writing stays.
+	_type(second._name, "Mine")
+	for skip: int in 2:
+		screen._skip.pressed.emit()
+	await _until(_shows.bind(cards[1], "[NEW] New Hall\nBase-"))
+	assert_eq([second._name.text, second._tag.text], ["Mine", "NEW"])
+	_press(cards[1], "Leave the alliance")
+	await _until(_shows.bind(cards[1], "In no alliance"))
+	assert_eq([second._name.text, second._tag.text], ["", ""], "it isn't for the next one")
+
+
 func test_a_leader_gives_a_rank_and_a_title() -> void:
 	await _let_the_other_one_in()
 	assert_string_contains(cards[1]._alliance._shown.text, "(you), recruit, is a member, novice")

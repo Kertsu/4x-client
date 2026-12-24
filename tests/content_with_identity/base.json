@@ -1,0 +1,11 @@
+{
+    "allianceTag": {
+        "minLength": 2,
+        "maxLength": 4,
+        "changeCooldownSeconds": 60,
+        "changeCost": { "resources": { "food": 30 }, "items": { "seal": 1 } }
+    },
+    "allianceSize": 3,
+    "allianceCooldownSeconds": 20,
+    "allianceRanks": [{ "id": "novice" }, { "id": "elder", "permissions": ["editIdentity"] }]
+}

@@ -719,7 +719,7 @@ await Client.reports.mark_read(report.id)
 await Client.reports.mark_all_read()
 ```
 
-- **What is reported.** Every march that is home, every purchase and daily reward, every VIP level that was reached and every reward claimed for one, and what the server paid by itself for quests and events. A quest that the player claimed has no report. What came of an order is there a moment after it, for a screen that keeps asking.
+- **What is reported.** Every march that is home, every purchase and daily reward, every VIP level that was reached and every reward claimed for one, what the server paid by itself for quests and events, and [another tag](#another-name-or-tag) of the player's alliance. A quest that the player claimed has no report. What came of an order is there a moment after it, for a screen that keeps asking.
 - **When.** `happened_ms` is the moment it happened, also when nobody looked for days. A march is reported when it is home, and not when it fights. Its report has the id of the march, so `find(march.id)` gives it a moment after `returned`.
 - **`reward` is what the base really got,** for a march against a hostile army, a purchase, a quest, an event and the reward of a VIP level alike. What a full store has turned away isn't in it, so a resource can have 0. The report of a daily reward doesn't say what it gave.
 - **`players` has everybody else who was in it,** with their name and picture of that moment. A march against a hostile army has nobody.
@@ -873,6 +873,28 @@ await alliance.disband()                             # for everybody, at once an
 - **Who was sent away** sees it when the client looks again, within 30 seconds while a screen asks for the alliance, or with their next order in it. `changed` comes, `mine()` is null, and the allies and the requests are gone. The map is read again, so the tag goes a moment later. It is the same for all others when the leader ends the alliance. The server says neither who did it nor why.
 - **They wait like somebody who left,** and so does every member of an alliance that has ended, see above. After that, whoever was sent away can ask to join the same one again.
 
+### Another name or tag
+
+The leader, and members whose rank lets them, give the alliance another name, another tag or both:
+
+```gdscript
+var cost := alliance.identity_cost()                 # empty when it is free
+rename_button.visible = alliance.can("editIdentity")
+
+for missing in alliance.missing_for_identity(name_field.text, tag_field.text):
+	show_missing(missing)
+await alliance.change_identity(name_field.text, tag_field.text)
+await alliance.change_identity("", "NEW")            # an empty one stays as it is
+```
+
+- **What stays the same is free** and needs no wait. The client only sends what is new, so a game can give both fields, also when the player has changed only one. Other capital letters are a change.
+- **Keep the other field up to date.** Another member can change the name while this player writes a tag. So whenever `changed` comes, put what `mine()` has into a field that the player hasn't touched, or give `""` for it. An old name in it would be a change like any other, and take the new one back.
+- **One price for both.** Whoever makes the change pays it, not the alliance. A pack without tags has neither a price nor a wait.
+- **The rules for names and tags** are those for founding one, see above, with the same reasons. An alliance can't lose its tag. One from before the pack had tags has none until it gets its first here.
+- **The wait for the next change** is `IDENTITY_COOLDOWN`, with the seconds in `needed`. It is for the whole alliance, whoever made the last change. The server doesn't say when that was, so the client only knows it after a change that the player made since signing in, with the alliance on the screen. Otherwise, such as after a change of another member, the server refuses with it. When two members make the same change within half a minute, the second one can see up to half a minute too much.
+- **When the result comes,** the alliance and the base have it, and the map is read again when somebody asks for it. The other members see it within 30 seconds, and everybody sees the tag on the map within 10, while they look.
+- **Every member gets a [report](#reports) about another tag,** the one who changed it too. Its kind is `alliance.tagChanged`, and `payload` has `oldTag`, which is null for the first one, `newTag` and `byBaseId`. Nobody is told of another name.
+
 ### Ranks and titles
 
 A content pack can give an alliance ranks and titles. A rank lets a member do some of what otherwise only the leader can. A title is a post with few seats. Only the leader gives them:
@@ -900,7 +922,7 @@ await alliance.set_title(base_id, "quartermaster")   # "" takes it away
 - **What they are called** is the game's own text. The client only has their ids. After an update, the server can have one that the game has no name for yet, so have words for that case.
 - **New members get the lowest rank** and no title, also those who come back.
 - **An empty `rank_id`** is the leader's, who is above all ranks, so go by `mine().leader_id` to find them. It is also everybody's in a pack without ranks. And when an update adds ranks, the members from before have none until the leader gives them one. They count as the lowest rank and may do nothing. `find_rank("")` is null.
-- **`can()`** takes `approveRequests`, `kick`, `postAnnouncements` and `editIdentity`. The leader can do everything, and a member what `find_rank()` has in `permissions`. Without ranks, only the leader can do any of it. It is false until the alliance is known. [Writing to everybody](#announcements) needs the third, and the client has no order for the last one yet.
+- **`can()`** takes `approveRequests`, `kick`, `postAnnouncements` and `editIdentity`. The leader can do everything, and a member what `find_rank()` has in `permissions`. Without ranks, only the leader can do any of it. It is false until the alliance is known. [Writing to everybody](#announcements) needs the third, and [another name or tag](#another-name-or-tag) the last one.
 - **`RANK_FULL` and `TITLE_FULL`** have in `needed` how many members have it, and in `available` the most that can. A rank whose `cap` is `NO_CAP` has room for any number. Nothing is missing for what a member has already.
 - **`RANK_TOO_LOW`** has in `id` the lowest rank that the title needs, its `min_rank_id`. Whoever gets a lower rank than that loses the title.
 - **Another leader** has neither a rank nor a title. After `hand_over_to()`, the old one gets the rank that the new one had, without a title.
@@ -1002,7 +1024,7 @@ Besides:
 ## What it doesn't do yet
 
 - Find an alliance without its id, or invite somebody.
-- Change an alliance's name or tag, or chat with its members.
+- Chat with the members of an alliance.
 - Claim a single payout of a rank or a title, or say when the next one comes.
 - Tell of a new announcement without a question. The engine sends no news of them.
 - Count the troops of allies in the garrison, or tell of an attack on the base.

@@ -3,6 +3,7 @@ extends RefCounted
 
 const FakeFeed := preload("fake_feed.gd")
 const Hierarchy := preload("../alliance/hierarchy.gd")
+const IdentityRules := preload("../alliance/identity_rules.gd")
 const IsoTime := preload("../shared/iso_time.gd")
 const Uuid := preload("../shared/uuid.gd")
 
@@ -19,6 +20,8 @@ var leader_id: String:
 ## Who leads it, and everybody's rank and title.
 var hierarchy := Hierarchy.new()
 var founded_ms: int
+## When its name or tag changed last.
+var changed_ms := IdentityRules.NEVER_MS
 ## When each member came in, by the id of their base. Whoever has been in longest comes first.
 var joined_ms: Dictionary[String, int] = {}
 ## What was written to all members. It is gone with the alliance.
