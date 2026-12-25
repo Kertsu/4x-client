@@ -225,6 +225,8 @@ func missing_for_asking() -> Array[FourXMissing]:
 ## [br]- [code]ALLIANCE_CLOSED[/code]: the alliance takes no requests. This client can't close one,
 ## but the server can have some that are.
 ## [br]- [code]ALLIANCE_COOLDOWN[/code]: the player was in one too short a time ago.
+## [br]- [code]REQUIREMENTS_NOT_MET[/code]: the alliance wants more power than the base has. This
+## client shows neither.
 func ask_to_join(alliance_id: String) -> FourXResult:
 	return _result_of(await _keeper.give_order(PATH + "/request", {"allianceId": alliance_id}))
 

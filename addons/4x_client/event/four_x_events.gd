@@ -13,10 +13,10 @@ extends FourXPart
 ## ended. What nobody claimed, the server pays by itself when the event is gone, and files a report
 ## of the kind [constant FourXReport.EVENT].
 ##
-## An event also has a ranking of all players. That is read only while somebody asks for it, and not
-## any more once it is final. It can still be asked for when the event is gone from [method all], so
-## keep the [FourXEvent] for that. Only its [member FourXEvent.id] is needed, so after a restart of
-## the game a new [FourXEvent] with that id does, too.
+## An event also has a ranking of the players of one world. That is read only while somebody asks
+## for it, and not any more once it is final. It can still be asked for when the event is gone from
+## [method all], so keep the [FourXEvent] for that. Only its [member FourXEvent.id] is needed, so
+## after a restart of the game a new [FourXEvent] with that id does, too.
 
 const EventList := preload("event_list.gd")
 const EventRankings := preload("event_rankings.gd")
@@ -92,10 +92,11 @@ func claim(event_id: String, tier: int) -> FourXClaim:
 	)
 
 
-## The players with the most points in [param event], the best first. With as many points, whoever
-## had them first comes first. A player without points isn't in it. The first 50 come by themselves,
-## and the next ones with [method more_places]. Empty until [method is_ranking_known], and while
-## nobody has points.
+## The players with the most points in [param event], the best first, of the world that the player's
+## base belongs to. Every world has a ranking and a first place of its own. With as many points,
+## whoever had them first comes first. A player without points isn't in it. The first 50 come by
+## themselves, and the next ones with [method more_places]. Empty until [method is_ranking_known],
+## and while nobody has points.
 ##
 ## It counts what the server has saved. So a player who was away can be missing for a while, or have
 ## fewer points than they will have. While somebody asks here, it is read again every half minute,

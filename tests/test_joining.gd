@@ -368,6 +368,17 @@ func test_asking_is_not_possible_for_a_while_after_leaving() -> void:
 	assert_eq(alliance.missing_for_asking(), [])
 
 
+func test_a_refusal_for_too_little_power_reaches_the_game() -> void:
+	await _ask_ada()
+	var asked := alliance.asked()
+	var other := server.add_alliance(server.add_player("Bob"), "The Strong", "STR")
+	server.refuse_next_order("REQUIREMENTS_NOT_MET")
+	assert_eq((await alliance.ask_to_join(other)).reason, "REQUIREMENTS_NOT_MET")
+	_look()
+
+	assert_eq(alliance.asked(), asked, "the first request still waits")
+
+
 func test_taking_back_is_a_delete_with_a_key() -> void:
 	await _ask_ada()
 	assert_true((await alliance.cancel_request()).ok)

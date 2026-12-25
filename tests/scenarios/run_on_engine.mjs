@@ -11,8 +11,8 @@
 //     `isBusy`, its database is locked, so that it runs into its own limit and answers that it is
 //     busy.
 //   - POST /world { packFolder }: opens a new world that plays with the content pack in this folder.
-//     Every base that is founded from then on is in it. No event from before is left, because events
-//     are the same in every world.
+//     Every base that is founded from then on is in it. No event from before is left, because all
+//     of them are for every world.
 //   - POST /pack { packFolder }: starts the engine again with the pack in this folder, on the same
 //     database. It has to be a newer version of the one that is played.
 //   - POST /maintenance: runs the maintenance of the engine, which deletes the accounts whose day has
@@ -66,6 +66,8 @@ async function startEngine(port) {
     }
     const url = databases.get(packFolder);
     await setDatabaseClock(url);
+    // Nothing here asks the engine to compare its clock with its database's, which has another time,
+    // or to look by itself for what has arrived. So neither happens.
     const app = await createApp({
         databaseUrl: url,
         contentPackDir: packFolder,

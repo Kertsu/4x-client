@@ -55,6 +55,14 @@ func test_gives_ranks_and_titles() -> void:
 	assert_eq(lookup.alliance.members[2].title_id, "herald")
 
 
+func test_takes_the_id_of_a_member_in_capital_letters() -> void:
+	await _start_together()
+	assert_true((await client.alliance.set_rank(_id_of(bob).to_upper(), "elder")).ok)
+	assert_true((await client.alliance.set_title(_id_of(bob).to_upper(), "herald")).ok)
+
+	assert_eq(_seats(client)[2], ["elder", "herald"])
+
+
 func test_a_full_rank_takes_nobody_else() -> void:
 	await _start_together()
 	await client.alliance.set_rank(_id_of(ada), "officer")

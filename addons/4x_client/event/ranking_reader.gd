@@ -14,13 +14,14 @@ signal replaced
 signal _finished(result: FourXResult)
 
 const Answer := preload("../connection/answer.gd")
+const BaseState := preload("../base/base_state.gd")
 const JsonRecord := preload("../shared/json_record.gd")
 const KeptAnswer := preload("../part/kept_answer.gd")
 const PartKeeper := preload("../part/part_keeper.gd")
 const RankingList := preload("ranking_list.gd")
 const RankingPage := preload("ranking_page.gd")
 
-const PATH := "/events/%s/leaderboard?scope=personal&baseId=%s"
+const PATH := "/events/%s/leaderboard?scope=personal&worldId=%s&baseId=%s"
 const AFTER := "&after=%s"
 
 var _keeper: PartKeeper
@@ -37,10 +38,11 @@ var _wanted_pages := 1
 var _is_awaited := false
 
 
-## `own_id` is the player's base.
-func _init(keeper: PartKeeper, event_id: String, own_id: String) -> void:
+## `own_base` is the player's. Every world has a ranking of its own, and this reads the one of the
+## world that the base belongs to.
+func _init(keeper: PartKeeper, event_id: String, own_base: BaseState) -> void:
 	_keeper = keeper
-	_path = PATH % [event_id.uri_encode(), own_id]
+	_path = PATH % [event_id.uri_encode(), own_base.home_world_id, own_base.id]
 	_first_page = keeper.keep(_path, RankingPage.of)
 	_first_page.to_refused_state = RankingPage.of_refusal
 	# With another pack it can be final at another moment, but nothing in it changes.

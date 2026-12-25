@@ -40,6 +40,10 @@ func test_the_id_of_an_event_goes_into_the_address_as_it_is() -> void:
 	var sent := line.sent_to("/claim")[0]
 	assert_true(sent.path.ends_with("/events/%s/claim" % event_id.uri_encode()))
 	assert_eq([sent.body], [{"tier": 0}])
+	var id := event_id.get_slice(":", 0)
+	var in_capitals := event_id.replace(id, id.to_upper())
+	assert_eq((await events.claim(in_capitals, 0)).reason, "ALREADY_CLAIMED")
+	assert_eq((await events.claim(event_id.to_lower(), 0)).reason, "UNKNOWN_EVENT")
 
 
 func test_nothing_is_claimed_without_a_player() -> void:

@@ -4,6 +4,7 @@ extends RefCounted
 
 const Answer := preload("../connection/answer.gd")
 const FakeEvents := preload("fake_events.gd")
+const FakeJoinRequests := preload("fake_join_requests.gd")
 const FakePlayer := preload("fake_player.gd")
 const FakePrizes := preload("fake_prizes.gd")
 const FakeRanking := preload("fake_ranking.gd")
@@ -45,7 +46,7 @@ func set_points(event_id: String, base_id: String, points: int, now_ms: int) -> 
 
 	for player: FakePlayer in _players.values():
 		if player.base.id == base_id:
-			player.base.set_event_points(event_id, points, now_ms)
+			player.base.set_event_points(run.id, points, now_ms)
 			_events.save(player.base)
 			return true
 
@@ -80,19 +81,44 @@ func answer(player: FakePlayer, request: Request, now_ms: int) -> Answer:
 
 	var event_id := path.trim_prefix(PATH_START).trim_suffix(PATH_END).uri_decode()
 	var query := _read_query(request.path.get_slice("?", 1))
+	var problem := _problem(player, event_id, query, now_ms)
+	if problem:
+		return _refuse(BAD_REQUEST if problem == "BAD_REQUEST" else NOT_FOUND, problem)
+
+	var run := _events.find(event_id)
+	var cursor: String = query.get("after", "")
+	var view := run.ranking.to_view(cursor, _id_in(query, "baseId"))
+	view["eventId"] = run.id
+	return Answer.of(FOUND, JsonText.of(view, true))
+
+
+## The engine's code for why a ranking can't be read, or an empty text.
+func _problem(
+	player: FakePlayer, event_id: String, query: Dictionary[String, String], now_ms: int
+) -> String:
 	var cursor: String = query.get("after", "")
 	if not FakeEvents.is_id(event_id) or ("after" in query and not FakeRanking.is_cursor(cursor)):
-		return _refuse(BAD_REQUEST, "BAD_REQUEST")
+		return "BAD_REQUEST"
+	var world_id := _id_in(query, "worldId")
+	var base_id := _id_in(query, "baseId")
+	var is_base_id := "baseId" not in query or FakeJoinRequests.is_id(base_id)
+	if not FakeJoinRequests.is_id(world_id) or not is_base_id:
+		return "BAD_REQUEST"
 	var run := _events.find(event_id)
 	if not run or now_ms >= _due_ms(run) + HISTORY_MS:
-		return _refuse(NOT_FOUND, "UNKNOWN_EVENT")
-	var base_id: String = query.get("baseId", "")
+		return "UNKNOWN_EVENT"
+	# There is one world, and every base is in it.
+	if world_id != player.base.world_id:
+		return "UNKNOWN_WORLD"
 	if base_id and (base_id != player.base.id or not player.is_founded):
-		return _refuse(NOT_FOUND, "NOT_FOUND")
+		return "NOT_FOUND"
+	return ""
 
-	var view := run.ranking.to_view(cursor, base_id)
-	view["eventId"] = event_id
-	return Answer.of(FOUND, JsonText.of(view, true))
+
+## Capital letters make no difference in an id. Empty for one that isn't there.
+func _id_in(query: Dictionary[String, String], field: String) -> String:
+	var id: String = query.get(field, "")
+	return id.to_lower()
 
 
 func _due_ms(run: FakeEvents.Run) -> int:

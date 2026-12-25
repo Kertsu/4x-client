@@ -47,8 +47,8 @@ const ALLIANCE_ORDERS: Array[String] = [
 const MANIFEST_PATH := "/content/manifest"
 const PACK_FILES_PATH := "/content/files/"
 
-const UUID_PATTERN := "([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
-const WORLD_PATTERN := '(?:"map_world_id":"|worldId=)([^"&]+)'
+const UUID_PATTERN := "(?i)([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
+const WORLD_PATTERN := '(?:"map_world_id":"|worldId=)([^"& ]+)'
 const AREA_PATTERN := "x=(\\d+)&y=(\\d+)&width=(\\d+)&height=(\\d+)"
 ## Where a base stands, as `_fields_of` writes it down.
 const PLACE_PATTERN := '"place":\\[[\\d,]+\\]'
@@ -328,9 +328,12 @@ static func _number_ids(line: String, ids: Array[String]) -> String:
 	for pattern: String in [SECRET_PATTERN, UUID_PATTERN]:
 		for found: RegExMatch in RegEx.create_from_string(pattern).search_all(line):
 			var id := found.get_string(1)
+			if pattern == UUID_PATTERN:
+				# It is the same one in capital letters.
+				id = id.to_lower()
 			if id not in ids:
 				ids.append(id)
-			line = line.replace(id, "#%d" % (ids.find(id) + 1))
+			line = line.replace(found.get_string(1), "#%d" % (ids.find(id) + 1))
 	for found: RegExMatch in RegEx.create_from_string(NAME_PATTERN).search_all(line):
 		for id: String in ids:
 			if id.begins_with(found.get_string(1)):

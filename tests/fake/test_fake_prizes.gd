@@ -94,6 +94,13 @@ func test_a_prize_is_won_when_its_ranking_was_due() -> void:
 	assert_eq(client.prizes.waiting(), 1, "only the one without an end is left")
 
 
+func test_capital_letters_make_no_difference_in_an_id() -> void:
+	server.add_prize({"food": 5})
+	_look()
+
+	assert_true((await client.prizes.claim(client.prizes.all()[0].id.to_upper())).ok)
+
+
 func test_a_place_in_an_event_has_all_that_the_engine_writes() -> void:
 	server.add_prize({"food": 5})
 	_look()

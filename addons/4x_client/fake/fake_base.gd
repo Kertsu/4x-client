@@ -361,6 +361,8 @@ func _to_exact_view() -> Dictionary:
 	return {
 		"id": id,
 		"asOf": IsoTime.from_unix_ms(_as_of_ms),
+		# There is one world, so every base is at home.
+		"homeWorldId": world_id,
 		"mapWorldId": world_id,
 		"position": {"x": tile.x, "y": tile.y},
 		"size": _pack.map.base_size,

@@ -31,6 +31,24 @@ class Garbler:
 		return Answer.of(200, JSON.stringify({"entries": "many"}))
 
 
+## The server while the player's base stands on the map of another world.
+class Away:
+	extends FourXConnection
+	var _server: FourXConnection
+
+	func _init(server: FourXConnection) -> void:
+		_server = server
+
+	func address() -> String:
+		return _server.address()
+
+	func send(request: Request) -> Answer:
+		var answer := await _server.send(request)
+		if "mapWorldId" in answer.body:
+			answer.body.mapWorldId = "another-world"
+		return answer
+
+
 ## With room for many players. A daily reward is worth 10 points, and a build 5.
 func pack_folder() -> String:
 	return "res://tests/content_with_rankings"
@@ -73,6 +91,23 @@ func test_says_who_is_where() -> void:
 	assert_eq([places[2].base_id, places[2].avatar, places[2].alliance_tag], [ada, "default", "EB"])
 	assert_eq([events.own_place(event).rank, events.own_place(event).is_own], [2, true])
 	assert_false(events.is_ranking_final(event))
+
+
+func test_a_base_on_the_map_of_another_world_is_ranked_at_home() -> void:
+	server.set_event_points(event.id, 5, ada)
+	server.set_event_points(event.id, 6)
+	line.switch_to(Away.new(server))
+	client.sign_out()
+	await client.sign_in()
+	server.set_event_points(event.id, 7)
+	client.map.is_known()
+	_look()
+
+	assert_true(
+		line.sent.any(func(sent: RequestScript) -> bool: return "another-world" in sent.path)
+	)
+	assert_eq(_places().map(func(place: Array) -> int: return place[2]), [7, 6, 5])
+	assert_eq(events.own_place(event).rank, 1)
 
 
 func test_nobody_has_points() -> void:

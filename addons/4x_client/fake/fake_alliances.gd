@@ -131,7 +131,7 @@ func problem_with_deciding(base_id: String, asking_id: String, is_approved: bool
 		return "NOT_IN_ALLIANCE"
 	if not RankRules.can(_pack, alliance.hierarchy, base_id, RankRules.APPROVE_REQUESTS):
 		return "NOT_PERMITTED"
-	if not _requests.has(asking_id.to_lower(), alliance.id):
+	if not _requests.has(asking_id, alliance.id):
 		return "UNKNOWN_REQUEST"
 	return problem_with_newcomer(alliance) if is_approved else ""
 
@@ -140,10 +140,10 @@ func problem_with_deciding(base_id: String, asking_id: String, is_approved: bool
 func decide(base_id: String, asking_id: String, is_approved: bool, now_ms: int) -> Dictionary:
 	var alliance := find_of(base_id)
 	if is_approved:
-		join(alliance, asking_id.to_lower(), now_ms)
+		join(alliance, asking_id, now_ms)
 		return alliance_to_view(alliance)
 
-	_requests.remove(asking_id.to_lower())
+	_requests.remove(asking_id)
 	return requests_to_view(alliance)
 
 
@@ -237,8 +237,7 @@ func problem_with_ending(base_id: String) -> String:
 	return "" if alliance.leader_id == base_id else "NOT_PERMITTED"
 
 
-## The same when it makes `member_id` the leader. Here capital letters do make a difference in an
-## id, like on the engine.
+## The same when it makes `member_id` the leader.
 func problem_with_heir(base_id: String, member_id: String) -> String:
 	var refusal := _problem_with_ids(base_id, member_id)
 	if not refusal:

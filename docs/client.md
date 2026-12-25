@@ -773,6 +773,7 @@ show_as_final(Client.events.is_ranking_final(event))
 - **It counts what the server has saved,** and that happens with a player's orders. A build that ends counts for `event.points` at once, but for the ranking only with the next order of its player, or when the ranking becomes final. So `event.points` can be ahead of `own_place()`, and somebody who is away can be missing for a while.
 - **After the end it goes on.** Until the server has counted everybody, the ranking can still change. That takes about a minute, or as long as the content pack says. `is_ranking_final()` becomes true within half a minute after it, while somebody asks. Say "final" only then. A final ranking is never read again. Before that, a new pack of the server can move the moment.
 - **It outlives its event.** Keep the `FourXEvent` to show the result when it is gone from `all()`. Only its `id` is needed. So to show it after a restart of the game, too, store the id, and set it on a `FourXEvent.new()`. The server tells of a ranking for 30 days, unless its operator chose another time. After that it is empty and final, and `more_places()` gives nothing more.
+- **It has the players of one world,** the one that the player's base belongs to. Every world has a ranking, a first place and prizes of its own.
 - **With as many points, whoever had them first comes first.** So the server gives no two players the same `rank`.
 - **More places are for the player to ask for.** They stay in the list until the player signs out, and all of it is read again together, 50 with each request. The new list takes the place of the old one in one step, and nobody is in it twice. Somebody who scores between two of these requests can be missing until the next time, and then a `rank` is left out. When somebody loses points in between, after a refund, one can be there twice for as long.
 
@@ -973,7 +974,7 @@ await alliance.reject(base_id)
 - **`requests()` is read only while you ask for it,** and then every 10 seconds. So ask while the player looks at the list. It is empty for a player in no alliance, and until the first answer: `are_requests_known()` tells that apart from nobody asking. Every member can see it.
 - **The names come a moment after the list,** one by one, because the server's list has only ids. Until then `name` and `avatar` are empty, and `changed` tells of each. The client keeps them for 5 minutes, so a new name of somebody who still waits can take that long to show. After the phone slept it reads them again.
 - **Who may decide.** The leader, and members whose rank lets them. `can("approveRequests")` tells it for both buttons, and `missing_for_approving()` also whether there is room: `ALLIANCE_FULL`, and `RANK_FULL` when the lowest rank, which new members get, has no seat left.
-- **What only the server knows.** Asking: `UNKNOWN_ALLIANCE`, `WRONG_WORLD`, `ALLIANCE_CLOSED` for one that takes no requests, `BAD_REQUEST` for something that is no id, and the wait of a player who didn't leave with this client. Deciding: `UNKNOWN_REQUEST` when it is gone. A refusal ends no request.
+- **What only the server knows.** Asking: `UNKNOWN_ALLIANCE`, `WRONG_WORLD`, `ALLIANCE_CLOSED` for one that takes no requests, `REQUIREMENTS_NOT_MET` for one that wants more power than the base has, `BAD_REQUEST` for something that is no id, and the wait of a player who didn't leave with this client. Deciding: `UNKNOWN_REQUEST` when it is gone. A refusal ends no request.
 
 ### Leading one
 
@@ -1175,6 +1176,7 @@ Besides:
 
 - Say that an app will soon be too old, before the server refuses it.
 - Find an alliance without its id, or invite somebody.
+- Show the power of a base or an alliance, or say how much an alliance wants from those who join.
 - Chat with the members of an alliance.
 - Claim a single payout of a rank or a title, or say when the next one comes.
 - Tell of a new announcement or a new member without a question. The engine can send news of them, but the client doesn't listen yet.
@@ -1185,7 +1187,7 @@ Besides:
 - Tell what a rally gets for beating an army. The content pack has `rallyReward` for that.
 - Tell how a march went that the server forgot before the client could read it. The server keeps the last five that came home, and drops the oldest when a new one leaves. `arrived` and `returned` still come, with an empty `outcome`. `gathered` only comes when the client has seen the march at its node, and with an empty `reward`. Its [report](#reports) has it.
 - Say what the base has in all from its buildings, research, role, perks and VIP level, such as how strong its units are or how fast they gather. The server counts it. Queues, marches, what they can carry and the room in the hospital are the exceptions. The client only says [what each of them gives](#what-a-level-gives).
-- Show or claim what an alliance reaches in a timed event, show the ranking of alliances or worlds, or say what a place in a ranking wins before the prize is there.
+- Show or claim what an alliance reaches in a timed event, show the ranking of alliances, of worlds or of the players of another world, or say what a place in a ranking wins before the prize is there.
 - Claim all prizes at once.
 - Sign out on every phone without deleting anything, or tell Apple that an account made with Sign in with Apple is gone. There are only guests so far.
 - Buy with real money.

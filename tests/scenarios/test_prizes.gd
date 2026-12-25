@@ -2,8 +2,7 @@ extends "scenario_test.gd"
 ## What a place in a final ranking wins, and collecting it. They play with a pack of their own, in
 ## which a daily reward is worth 10 points in every event.
 ##
-## On the engine, a ranking is only final after every job that began before the end is counted. So
-## no scenario here leaves one that isn't saved.
+## On the engine, a ranking is only final after every job that began before the end is counted.
 
 const Uuid := preload("res://addons/4x_client/shared/uuid.gd")
 

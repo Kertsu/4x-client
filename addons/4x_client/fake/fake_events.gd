@@ -71,10 +71,13 @@ func runs() -> Array[Run]:
 	return _runs
 
 
-## Null for one that never ran.
+## Null for one that never ran. Capital letters make no difference, but for the moment in the id of
+## an event of a schedule, like on the engine.
 func find(event_id: String) -> Run:
+	var id := event_id.get_slice(":", 0)
+	var known_id := id.to_lower() + event_id.trim_prefix(id)
 	for run: Run in _runs:
-		if run.id == event_id:
+		if run.id == known_id:
 			return run
 
 	return null
@@ -180,8 +183,9 @@ func problem(base: FakeBase, event_id: String, tier: int, now_ms: int) -> String
 
 ## Gives `base` the reward of a tier, and the engine's answer about what it got.
 func claim(base: FakeBase, event_id: String, tier: int) -> Dictionary:
-	base.event_claims[event_id] = _claimed_in(base, event_id) + [tier]
-	return base.give(find(event_id).template.tiers[tier].reward)
+	var run := find(event_id)
+	base.event_claims[run.id] = _claimed_in(base, run.id) + [tier]
+	return base.give(run.template.tiers[tier].reward)
 
 
 ## The engine's answer about the events for `base`, with the fields this client reads, and the state
