@@ -38,12 +38,12 @@ const FakePlayer := preload("fake_player.gd")
 const FakePrizes := preload("fake_prizes.gd")
 const FakeProfiles := preload("fake_profiles.gd")
 const FakeRankings := preload("fake_rankings.gd")
+const FakeReader := preload("fake_reader.gd")
 const FakeRetirement := preload("fake_retirement.gd")
 const FakeSessions := preload("fake_sessions.gd")
 const FakeSpawns := preload("fake_spawns.gd")
 const FakeStore := preload("fake_store.gd")
 const FakeStreak := preload("fake_streak.gd")
-const FakeVip := preload("fake_vip.gd")
 const Formation := preload("../base/formation.gd")
 const FormationRules := preload("../formation/formation_rules.gd")
 const GameDay := preload("../time/game_day.gd")
@@ -125,6 +125,8 @@ var _last_player: FakePlayer:
 		_accounts.last_player = value
 var _prizes := FakePrizes.new()
 var _rankings := FakeRankings.new(_events, _players, _prizes)
+## A new one for every pack.
+var _reader: FakeReader
 
 var _is_next_answer_lost := false
 
@@ -148,6 +150,7 @@ func _init(pack: PackSource, clock: Clock = null) -> void:
 	_map_view = FakeMapView.new(_pack, _map, _spawns, _nodes, _profiles)
 	_accounts = FakeAccounts.new(_pack, _events, _players, _sessions, _alliances, _profiles, _nodes)
 	_live = FakeLive.new(_clock, _alliances, _sessions, _now_ms, _refuses_line)
+	_reader = _new_reader()
 
 
 ## It forgets everybody when the game is closed.
@@ -578,6 +581,7 @@ func update_pack(pack: PackSource) -> void:
 	FakeRetirement.note(newer, _pack, _now_ms())
 	_pack.replace_with(newer)
 	_read(pack)
+	_reader = _new_reader()
 	_map.open(_pack.map)
 	for player: FakePlayer in [_last_player] + _players.values():
 		player.base.add_new(player.is_founded)
@@ -641,6 +645,12 @@ func _read(pack: PackSource) -> void:
 		push_error("The fake server can't read the pack: %s" % problem)
 
 
+func _new_reader() -> FakeReader:
+	return FakeReader.new(
+		_pack, _profiles, _alliance_views, _map_view, _events, _prizes, _store, _drops
+	)
+
+
 func _now_ms() -> int:
 	return _clock.ticks_ms() + _ahead_of_ticks_ms
 
@@ -678,26 +688,11 @@ func _handle(request: Request) -> Answer:
 	if refusal:
 		return refusal
 	var player := _sessions.get_player(request.token)
-	var shown := _show_to_everybody(request)
+	var shown := _reader.show_to_everybody(request, _now_ms())
 	if not shown:
 		shown = _rankings.answer(player, request, _now_ms())
 
 	return shown if shown else _handle_player(player, request)
-
-
-## What every player gets the same answer about. Null when the request is for something else.
-func _show_to_everybody(request: Request) -> Answer:
-	if request.method != Request.GET:
-		return null
-	if request.path.begins_with("/map?"):
-		return _map_view.answer(request.path.get_slice("?", 1), _now_ms())
-	if request.path.begins_with("/drops/"):
-		return _drops.answer(request.path.trim_prefix("/drops/").uri_decode())
-	if request.path.begins_with("/alliances/"):
-		return _alliance_views.look_up(request.path.trim_prefix("/alliances/").uri_decode())
-	if request.path.begins_with("/bases/") and request.path.ends_with("/profile"):
-		return _show_profile(request.path.get_slice("/", 2))
-	return null
 
 
 func _handle_player(player: FakePlayer, request: Request) -> Answer:
@@ -717,7 +712,8 @@ func _handle_player(player: FakePlayer, request: Request) -> Answer:
 	):
 		return _refuse(NOT_FOUND, "NOT_FOUND", "base not found")
 	if request.method == Request.GET:
-		return _show_part(player, steps.slice(2))
+		var part := _reader.show_part(player, steps.slice(2), _now_ms())
+		return part if part else _show_base(FOUND, player.base)
 
 	return _take_order(player, request, steps.slice(2))
 
@@ -731,50 +727,6 @@ func _refuses_line(request: Request) -> bool:
 
 	var player := _sessions.get_player(request.token)
 	return not player.is_founded or FakeLive.base_id_in(request) != player.base.id
-
-
-func _show_profile(base_id: String) -> Answer:
-	if not _profiles.has(base_id):
-		return _refuse(NOT_FOUND, "NOT_FOUND", "base not found")
-
-	return _give(_profiles.to_view(base_id))
-
-
-## `steps` is the path under the base, empty for the base itself.
-func _show_part(player: FakePlayer, steps: PackedStringArray) -> Answer:
-	var base := player.base.settled_to(_now_ms())
-	var where := "/".join(steps)
-	var about_alliance := _alliance_views.answer(base.id, where, _now_ms())
-	if about_alliance:
-		return about_alliance
-
-	var part: Dictionary
-	match where:
-		"sign-in":
-			part = FakeStreak.to_view(_pack, base, _now_ms())
-		"profile/unlocks":
-			part = _profiles.unlocks_to_view(base.id)
-		"vip":
-			part = FakeVip.to_view(_pack, base, _now_ms())
-		"quests":
-			# After this question the engine saves the base. Amounts are added up in other pieces
-			# from there on, which can show in the last digit.
-			player.base = base
-			part = base.quests.to_view(base, _now_ms())
-		"reports":
-			part = player.open_inbox(base)
-		"events":
-			part = _events.to_view(base, _now_ms())
-		"prizes":
-			part = _prizes.to_view(base, _now_ms())
-		"store":
-			part = _store.to_view(base, _now_ms())
-		"drops":
-			return _give(_drops.counts_to_view(base))
-		_:
-			return _show(FOUND, base)
-
-	return _give(part)
 
 
 func _found_base(player: FakePlayer, request: Request) -> Answer:
