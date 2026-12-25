@@ -55,6 +55,12 @@ func ask() -> Array[FourXJoinRequest]:
 	return seen
 
 
+## Says that somebody on the list may have been let in.
+func outdate() -> void:
+	if _list:
+		_list.outdate()
+
+
 ## Forgets everything, because the player is in another alliance, in none, or gone.
 func forget() -> void:
 	if _list:

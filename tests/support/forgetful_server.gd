@@ -12,6 +12,10 @@ func address() -> String:
 	return _server.address()
 
 
+func listen(request: Request) -> LiveLine:
+	return _server.listen(request)
+
+
 func send(request: Request) -> Answer:
 	if request.path.begins_with("/bases/"):
 		return Answer.of(404, JSON.stringify({"error": "NOT_FOUND"}))

@@ -125,6 +125,12 @@ func read_older(alliance: FourXAlliance) -> FourXResult:
 	return result
 
 
+## Says that there may be a newer one.
+func outdate() -> void:
+	if _newest:
+		_newest.outdate()
+
+
 ## Forgets everything, because the player is in another alliance, in none, or gone.
 func forget() -> void:
 	if _newest:

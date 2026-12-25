@@ -83,6 +83,9 @@ async function startEngine(port) {
         authNewAccountsPerHourPerIp: 0,
         rateLimitWritesPerSecond: 0,
         rateLimitReadsPerSecond: 0,
+        // The sockets of players who listen, see test_live.gd. Their timers and what goes from
+        // one player to the other run in real time, whatever the clock above says.
+        live: {},
     });
     await app.listen({ host: LOCALHOST, port });
     const locker = new Client({ connectionString: url });

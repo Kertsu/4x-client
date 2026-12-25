@@ -33,14 +33,14 @@ Tick "Start with an old pack" to see [the server's pack](client.md#the-servers-p
 
 The map has a content pack of its own, so its engine is `scripts/run_engine.sh ../pinned-engine samples/map_screen/pack`. Press "New player" a few times to see others on it: those from before still stand there. Tap an army to send guards against it, or a place to gather from to let them fetch something. "Call back" brings them home early. "Let somebody fight for it" sends a neighbour there, with as many guards as the box says: more than yours drive them off, and fewer are beaten. "Save guards" keeps how many go as a formation, and "Send formation" sends it with one tap. Tick "Guards the base" to see who would defend it.
 
-The profiles are only on the fake server, because both players are on it at once. Give one of them the name of the other to see it refused. Once one has an alliance, "Tell the other player the alliance's id" fills it in for the other one, who can look it up and ask to join. "Let somebody ask to join" makes a neighbour do that. The buttons of a leader are there for both, so you can see the server refuse them. Hold the mouse over one to read what is missing. Make the other player an officer, and they can let somebody in, write to everybody, and change the name and the tag, too. Make them the herald and press "Skip 20 seconds" twice, and they have something to claim, also after they have left. Let one of them build a tower and ask for help with it, and the other one can help.
+The profiles are only on the fake server, because both players are on it at once. Give one of them the name of the other to see it refused. Once one has an alliance, "Tell the other player the alliance's id" fills it in for the other one, who can look it up and ask to join. "Let somebody ask to join" makes a neighbour do that. The buttons of a leader are there for both, so you can see the server refuse them. Hold the mouse over one to read what is missing. Make the other player an officer, and they can let somebody in, write to everybody, and change the name and the tag, too. Who joins or leaves and what is written shows at the other one at once, like with the [live updates](client.md#live-updates) of the real server. Make them the herald and press "Skip 20 seconds" twice, and they have something to claim, also after they have left. Let one of them build a tower and ask for help with it, and the other one can help.
 
 ## The tests
 
 `tests/` has the same folders as the add-on. What a game sees is tested through `FourXClient`, right in `tests/`.
 
 - A test owns the time. `hand_clock.gd` moves only when the test says so, and can also put the phone to sleep or change its clock.
-- A test owns the line. `line.gd` sits between the client and its server, writes down every request, and can cut the connection, lose answers or bring them late.
+- A test owns the line. `line.gd` sits between the client and its server, writes down every request, and can cut the connection, lose answers or bring them late. The server only gets to tell something by itself when the test turns on `has_doorbell` or `has_live_updates` there.
 
 `tests/architecture/` checks what GDScript can't: which folder may use which, and that rules and state stay free of nodes, HTTP and files. See [architecture](architecture.md#the-check).
 
@@ -57,6 +57,8 @@ Every world has a ranking of its own, so one on the engine has only the players 
 `tests/content_with_prizes/` is for what the places of such a ranking win, and `tests/content_with_prizes_next/` is its next version, with other prizes. Two that are won at the same moment come in any order, so only prizes that look the same may be.
 
 Luck is the same on both when a scenario says so: `fix_rolls()` gives the numbers for the next rolls of [random rewards](client.md#random-rewards), such as `[0, 9]`. Without it, or after the last of them, both roll by chance. Items that roll are in the pack `tests/content_with_drops/`, and so is a table with weights as great as the engine takes.
+
+[Live updates](client.md#live-updates) are off in the scenarios, because nobody can say whether they come before or after the next answer. `test_live.gd` turns them on with `line.has_live_updates` and waits for every message before time goes on. The engine's sockets, their timers and its messages between players live in real time. What a token has left when a socket is opened is by the clock of the test, so a scenario can let one run out in two seconds.
 
 `join()` brings a second player. The recorded answers have everything of the first player and then everything of the second, because two servers can answer two players in a different order. So a scenario in which one player waits for what the other did has to await that first.
 

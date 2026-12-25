@@ -34,6 +34,18 @@ Don't change the copy in a game, because the next update replaces it. Change it 
 
 Then go on with [using the client](client.md).
 
+## Live updates on your server
+
+The engine tells players at once what is new in their alliance, over a WebSocket at `/live`. The [engine's doc](https://github.com/Kertsu/4x-engine/blob/main/docs/live-updates.md) has all of it. If you put a proxy or a load balancer in front of the engine, it has to:
+
+- **let the WebSocket through:** pass on `GET /live` over HTTP/1.1 with its headers `Upgrade` and `Connection`. Many proxies drop those until you tell them not to.
+- **pass on `Authorization`, `X-Client-Platform` and `X-Client-Version`,** like for every other request. The player's token is never in the address, so it is in no log of addresses.
+- **leave a quiet connection open for more than a minute.** The engine and the client each send a sign of life every 30 seconds.
+
+An `https://` address leads to a `wss://` one, with the same certificate.
+
+Nothing else depends on it. When it doesn't get through, players have the same game, and see the news of their alliance up to half a minute later. A game can also [turn it off](client.md#live-updates).
+
 ## Release a version
 
 1. Put the new version and what changed for a game at the top of `addons/4x_client/CHANGELOG.md`. While the version starts with `0.`, the second number goes up when a game has to change something, and the third when it doesn't.

@@ -106,6 +106,10 @@ func address() -> String:
 	return _server.address()
 
 
+func listen(request: Request) -> LiveLine:
+	return _server.listen(request)
+
+
 func send(request: Request) -> Answer:
 	var exchange := Exchange.new()
 	exchange.request = request

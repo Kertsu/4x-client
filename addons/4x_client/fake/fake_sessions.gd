@@ -91,7 +91,11 @@ func find_refusal(access_token: String, now_ms: int) -> Answer:
 
 ## Whose access token it is.
 func get_player(access_token: String) -> FakePlayer:
-	return _find_by_access_token(access_token).player
+	return get_session(access_token).player
+
+
+func get_session(access_token: String) -> FakeSession:
+	return _find_by_access_token(access_token)
 
 
 ## Ends the session of `player` that goes on, if there is one.

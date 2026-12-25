@@ -148,7 +148,6 @@ func test_a_leader_describes_hands_over_sends_away_and_ends_it() -> void:
 	assert_eq(second._description.text, "We meet at eight.\nBring wood.")
 	_press(cards[1], "Send away")
 	await _until(func() -> bool: return second._shown_members.is_empty())
-	_skip_until_heard()
 	await _until(_shows.bind(cards[0], "In no alliance"))
 	assert_false(leading.visible)
 
@@ -294,7 +293,6 @@ func test_says_what_a_member_lacks() -> void:
 	)
 	_press(cards[0], "Let in")
 	await _until(func() -> bool: return cards[0]._alliance._shown.text.count("is a member") == 2)
-	_skip_until_heard()
 	var second := cards[1]._alliance._leading
 	await _until(func() -> bool: return second._members.get_child_count() == 2)
 	assert_eq(_tooltip_of(cards[1], "Send away", 1), "Missing: a higher rank")
@@ -325,7 +323,6 @@ func test_tells_everybody_in_the_alliance() -> void:
 	assert_string_contains(first._shown[0], "(you)")
 	await _until(func() -> bool: return first._text.text == "")
 	assert_string_contains(first._missing.text, "seconds of patience")
-	_skip_until_heard()
 	await _until(func() -> bool: return second._shown[0].ends_with(text))
 	assert_false(second._shown[0].contains("(you)"))
 	await wait_process_frames(2)
@@ -381,7 +378,6 @@ func _let_the_other_one_in() -> void:
 	await _until(func() -> bool: return cards[0]._alliance._shown_requests.size() == 1)
 	_press(cards[0], "Let in")
 	await _until(func() -> bool: return cards[0]._alliance._shown.text.contains("is a member"))
-	screen._skip.pressed.emit()
 	await _until(_shows.bind(cards[1], "[HALL] The Hall\nBase-"))
 
 

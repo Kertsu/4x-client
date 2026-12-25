@@ -3,6 +3,7 @@ extends FourXConnection
 ## The way to a real 4x-engine server.
 
 const JsonText := preload("../shared/json_text.gd")
+const WebSocketLine := preload("web_socket_line.gd")
 
 const METHODS: Dictionary[String, HTTPClient.Method] = {
 	Request.GET: HTTPClient.METHOD_GET,
@@ -20,6 +21,13 @@ const LOCALHOST_IPV4 := "127.0.0.1"
 ## How long to wait for an answer. Enough for a slow phone network, and short enough to notice a
 ## dead one.
 var timeout_seconds := 10.0
+
+## Whether the client keeps a WebSocket open, on which the server tells at once what is new in the
+## player's alliance. Without it, everything still comes, but only when the client asks again, up to
+## half a minute later. Turn it off before [method FourXClient.sign_in] for a server that has no
+## live updates. The client gets by with such a server, too, but Godot logs an error every time that
+## it is refused. Browsers can't have them, so turn it off for a game on the web, too.
+var has_live_updates := true
 
 var _url: String
 
@@ -55,6 +63,16 @@ func send(request: Request) -> Answer:
 	if _find_header(answer_headers, "cache-control").contains(NOT_STORED):
 		answer.pack_hash = _find_header(answer_headers, "x-pack-hash")
 	return answer
+
+
+func listen(request: Request) -> LiveLine:
+	if not has_live_updates:
+		return null
+
+	# The same address with another scheme: `ws` for `http`, and `wss` for `https`.
+	var scheme := "wss" if _url.to_lower().begins_with("https:") else "ws"
+	var url := scheme + _url.substr(_url.find("://")) + request.path
+	return WebSocketLine.new(url, _headers_of(request))
 
 
 ## Sends are the only thing here that needs a node. It hangs at the root, so that changing scenes

@@ -105,6 +105,7 @@ const EventStanding := preload("event/event_standing.gd")
 const Guarantees := preload("drop/guarantees.gd")
 const HealingRules := preload("healing/healing_rules.gd")
 const ItemRules := preload("item/item_rules.gd")
+const LiveUpdates := preload("live/live_updates.gd")
 const Pack := preload("pack/pack.gd")
 const PackFollower := preload("content/pack_follower.gd")
 const PackKeeper := preload("content/pack_keeper.gd")
@@ -184,6 +185,8 @@ var _event_standing: EventStanding
 ## How far the player is from what random rewards guarantee, for the items that are opened.
 var _guarantees: Guarantees
 var _deletion: Deletion
+## Hears at once what is new in the alliance.
+var _live: LiveUpdates
 
 ## Null until signed in.
 var _keeper: BaseKeeper
@@ -226,6 +229,9 @@ func _init(
 	_courier.pack_named.connect(_pack_follower.notice)
 	_courier.is_replaced = _pack_follower.is_replaced
 
+	_live = LiveUpdates.new(connection, _courier, _clock)
+	_live.missed.connect(_read_base)
+
 	var vip_keeper := _new_part_keeper()
 	_vip_standing = VipStanding.new(vip_keeper, _pack)
 	vip = FourXVip.new(vip_keeper, _pack, _vip_standing)
@@ -252,12 +258,16 @@ func _init(
 	events = FourXEvents.new(events_keeper, _pack, _event_standing, rankings)
 	profile_keeper.ordered.connect(rankings.outdate_own_profile)
 	prizes = FourXPrizes.new(_new_part_keeper())
-	reports = FourXReports.new(_new_part_keeper(), _next_payment_ms)
+	var reports_keeper := _new_part_keeper()
+	reports = FourXReports.new(reports_keeper, _next_payment_ms)
+	_live.missed.connect(reports_keeper.outdate)
 	var alliance_keeper := _new_part_keeper()
-	alliance = FourXAlliances.new(alliance_keeper, _pack, _clock, map_keeper.outdate)
+	alliance = FourXAlliances.new(alliance_keeper, _pack, _clock, map_keeper.outdate, _live)
 	# The map shows its tag, and the alliance shows the name and the picture of every member.
 	alliance_keeper.ordered.connect(map_keeper.outdate)
 	profile_keeper.ordered.connect(alliance_keeper.outdate_for_order)
+	_live.missed.connect(alliance_keeper.outdate)
+	_live.alliance_changed.connect(alliance_keeper.outdate)
 	alliance_keeper.ordered.connect(rankings.outdate_own_profile)
 	var drops_keeper := _new_part_keeper()
 	_guarantees = Guarantees.new(drops_keeper)
@@ -270,9 +280,13 @@ func _init(
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_RESUMED:
 		_bring_up_to_date()
+		_live.wake()
+	elif what == NOTIFICATION_APPLICATION_PAUSED:
+		_live.sleep()
 	elif what == NOTIFICATION_PREDELETE:
 		# A game can still hold a part, and an order that waits holds all it needs. Those would go on.
 		_stop_keeping(_keeper)
+		_live.stop()
 		_courier.forget_everything()
 		_clock.stop()
 
@@ -801,9 +815,11 @@ func _enter_base() -> FourXResult:
 	keeper.changed.connect(base_changed.emit)
 	keeper.job_finished.connect(_tell_finished)
 	keeper.perk_ended.connect(perk_ended.emit)
+	keeper.slept.connect(_live.notice_sleep)
 	for part_keeper: PartKeeper in _part_keepers:
 		part_keeper.start(keeper)
 	_vip_standing.read_first()
+	_live.start(keeper.state.id)
 	keeper.tell_first()
 	return result
 
@@ -814,6 +830,7 @@ func _leave_base(answer: Answer) -> void:
 	var keeper := _keeper
 	_keeper = null
 	_stop_keeping(keeper)
+	_live.stop()
 	_pack_follower.stop()
 	_courier.access = null
 	_courier.drop_everything(answer)
@@ -859,6 +876,7 @@ func _end_session(refusal: Answer) -> void:
 
 
 func _on_update_required(refusal: Answer) -> void:
+	_live.stop()
 	update_required.emit(str(refusal.body.get("minVersion", "")))
 
 

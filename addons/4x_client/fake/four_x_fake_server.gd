@@ -30,6 +30,7 @@ const FakeFloor := preload("fake_floor.gd")
 const FakeHealing := preload("fake_healing.gd")
 const FakeItems := preload("fake_items.gd")
 const FakeJobs := preload("fake_jobs.gd")
+const FakeLive := preload("fake_live.gd")
 const FakeMap := preload("fake_map.gd")
 const FakeMapView := preload("fake_map_view.gd")
 const FakeNodes := preload("fake_nodes.gd")
@@ -73,6 +74,8 @@ const BUSY_RETRY_AFTER := "2"
 var is_reachable := true:
 	set(value):
 		is_reachable = value
+		if not value:
+			_live.drop_all()
 		doorbell_rang.emit()
 
 ## While true, every request is sent back with the question to try again later.
@@ -80,6 +83,10 @@ var is_busy := false:
 	set(value):
 		is_busy = value
 		doorbell_rang.emit()
+
+## Whether clients hear at once what is new in their alliance. Set it to false before they sign in,
+## to see a game on a server without live updates.
+var has_live_updates := true
 
 ## How long every answer takes.
 var answer_delay_seconds := 0.0
@@ -109,6 +116,7 @@ var _sessions := FakeSessions.new()
 ## Everybody who has signed in, by their secret.
 var _players: Dictionary[String, FakePlayer] = {}
 var _accounts: FakeAccounts
+var _live: FakeLive
 ## Whom the calls act on, see `fake_accounts.gd`.
 var _last_player: FakePlayer:
 	get:
@@ -139,6 +147,7 @@ func _init(pack: PackSource, clock: Clock = null) -> void:
 	_alliance_views = FakeAllianceViews.new(_alliances, build_help)
 	_map_view = FakeMapView.new(_pack, _map, _spawns, _nodes, _profiles)
 	_accounts = FakeAccounts.new(_pack, _events, _players, _sessions, _alliances, _profiles, _nodes)
+	_live = FakeLive.new(_clock, _alliances, _sessions, _now_ms, _refuses_line)
 
 
 ## It forgets everybody when the game is closed.
@@ -160,10 +169,15 @@ func send(request: Request) -> Answer:
 		return _content.sign(_refuse(Answer.BUSY, "SERVER_BUSY", words, BUSY_RETRY_AFTER))
 
 	var answer := _content.sign(_handle(request))
+	_live.settle()
 	if _is_next_answer_lost:
 		_is_next_answer_lost = false
 		return Answer.none()
 	return answer
+
+
+func listen(request: Request) -> LiveLine:
+	return _live.open(request, answer_delay_seconds) if has_live_updates else null
 
 
 func set_amount(resource_id: String, amount: float) -> void:
@@ -549,6 +563,7 @@ func skip(seconds: float) -> void:
 	_ahead_of_ticks_ms += int(seconds * MS_PER_SECOND)
 	_rankings.finish_due(_now_ms(), since_ms)
 	_accounts.delete_due(_now_ms())
+	_live.settle()
 	doorbell_rang.emit()
 
 
@@ -566,6 +581,7 @@ func update_pack(pack: PackSource) -> void:
 	_map.open(_pack.map)
 	for player: FakePlayer in [_last_player] + _players.values():
 		player.base.add_new(player.is_founded)
+	_live.drop_all()
 	doorbell_rang.emit()
 
 
@@ -608,6 +624,7 @@ func decide_next_roll(item_id: String, entry_id: String) -> void:
 ## phone.
 func end_session(reason: String = "signed-in-elsewhere") -> void:
 	_sessions.end(_last_player, reason)
+	_live.settle()
 	doorbell_rang.emit()
 
 
@@ -703,6 +720,17 @@ func _handle_player(player: FakePlayer, request: Request) -> Answer:
 		return _show_part(player, steps.slice(2))
 
 	return _take_order(player, request, steps.slice(2))
+
+
+## For any reason. Like the real server's, the client hears none of them.
+func _refuses_line(request: Request) -> bool:
+	if not is_reachable or is_busy or _floor.find_refusal(request):
+		return true
+	if _sessions.find_refusal(request.token, _now_ms()):
+		return true
+
+	var player := _sessions.get_player(request.token)
+	return not player.is_founded or FakeLive.base_id_in(request) != player.base.id
 
 
 func _show_profile(base_id: String) -> Answer:

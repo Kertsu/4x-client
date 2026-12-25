@@ -26,6 +26,8 @@ signal perk_ended(perk: FourXPerk)
 signal march_arrived(march: FourXMarch)
 signal march_gathered(march: FourXMarch)
 signal march_returned(march: FourXMarch)
+## The phone has slept, or its clock was changed. It comes before the base is read for that.
+signal slept
 
 const Answer := preload("../connection/answer.gd")
 const Backoff := preload("../time/backoff.gd")
@@ -460,6 +462,7 @@ func _on_alarm() -> void:
 		_looked_ms = now
 	if has_slept:
 		_awake = Stopwatch.new(_clock)
+		slept.emit()
 
 	if has_job_ended or has_march_moved:
 		moved_on.emit()

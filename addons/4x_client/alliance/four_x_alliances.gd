@@ -6,10 +6,12 @@ extends FourXPart
 ##
 ## The members of an alliance don't fight each other. Every player is in one at most.
 ##
-## Other players come, go and change how they look, and nobody tells the client. So while somebody
-## asks, it reads the alliance again every half a minute, and [signal FourXPart.changed] tells when
-## it has. So a player who was sent away sees it within that time. While the player waits to be let
-## in, it is every ten seconds, and so it is for [method requests] and [method announcements].
+## Other players come and go, and the server tells of that at once, see
+## [member FourXHttpConnection.has_live_updates]. It doesn't tell when they change how they look,
+## and not everybody can have live updates. So while somebody asks, the client also reads the
+## alliance again every half a minute, and [signal FourXPart.changed] tells when it has. While the
+## player waits to be let in, it is every ten seconds, and so it is for [method requests] and
+## [method announcements].
 ##
 ## After every order here, this part and the base are up to date when the result comes, and the map
 ## is read again as soon as somebody asks for it. Only if the connection fails right after the order
@@ -30,6 +32,7 @@ const JoinRequests := preload("join_requests.gd")
 const JsonRecord := preload("../shared/json_record.gd")
 const KeptAnswer := preload("../part/kept_answer.gd")
 const LeadingRules := preload("leading_rules.gd")
+const LiveUpdates := preload("../live/live_updates.gd")
 const Membership := preload("membership.gd")
 const Pack := preload("../pack/pack.gd")
 const RankRules := preload("rank_rules.gd")
@@ -61,7 +64,9 @@ var _outdate_map: Callable
 var _wait_ends_ms := FoundingRules.NO_WAIT_MS
 
 
-func _init(keeper: PartKeeper, pack: Pack, clock: Clock, outdate_map: Callable) -> void:
+func _init(
+	keeper: PartKeeper, pack: Pack, clock: Clock, outdate_map: Callable, live: LiveUpdates
+) -> void:
 	super(keeper)
 	_pack = pack
 	_outdate_map = outdate_map
@@ -80,6 +85,9 @@ func _init(keeper: PartKeeper, pack: Pack, clock: Clock, outdate_map: Callable) 
 	_build_help = BuildHelp.new(keeper, pack, _help_watch)
 	_build_help.found_stranger.connect(_kept.outdate)
 	keeper.stopped.connect(_forget_player)
+	live.members_changed.connect(_kept.outdate)
+	live.members_changed.connect(_requests.outdate)
+	live.announced.connect(_announcements.outdate)
 
 
 ## False until the server has answered once since [method FourXClient.sign_in]. It isn't about
@@ -567,7 +575,8 @@ func claim_rewards() -> FourXClaim:
 ## alliance, and until [method are_announcements_known].
 ##
 ## They are read only while somebody asks for them here, so ask while the player looks at them. New
-## ones are there within ten seconds then.
+## ones are there at once then, or within ten seconds without
+## [member FourXHttpConnection.has_live_updates].
 func announcements() -> Array[FourXAnnouncement]:
 	var alliance := mine()
 	return _announcements.ask(alliance) if alliance else ([] as Array[FourXAnnouncement])
