@@ -94,7 +94,7 @@ func claim(player: FakePlayer, settled: FakeBase, request: Request, now_ms: int)
 	var prize_id := request.path.get_slice("/", 4).uri_decode()
 	if not FakeJoinRequests.is_id(prize_id):
 		return _refuse(BAD_REQUEST, "BAD_REQUEST")
-	var prize := _find(settled.id, prize_id)
+	var prize := _find(settled.id, prize_id.to_lower())
 	if prize and prize.is_claimed:
 		return _refuse(CONFLICT, "PRIZE_ALREADY_CLAIMED")
 	if not prize or not prize.can_be_claimed(now_ms):

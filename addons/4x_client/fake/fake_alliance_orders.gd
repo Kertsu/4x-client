@@ -175,7 +175,7 @@ func _take_back(player: FakePlayer, request: Request, _now_ms: int) -> String:
 
 
 func _decide(player: FakePlayer, request: Request, now_ms: int, is_approved: bool) -> String:
-	var asking_id: String = request.body.baseId
+	var asking_id := _base_id_in(request)
 	var problem := _alliances.problem_with_deciding(player.base.id, asking_id, is_approved)
 	if problem:
 		return problem
@@ -256,7 +256,7 @@ func _tell_members(
 
 
 func _kick(player: FakePlayer, request: Request, now_ms: int) -> String:
-	var member_id: String = request.body.baseId
+	var member_id := _base_id_in(request)
 	var problem := _alliances.problem_with_kicking(player.base.id, member_id)
 	if problem:
 		return problem
@@ -268,7 +268,7 @@ func _kick(player: FakePlayer, request: Request, now_ms: int) -> String:
 
 
 func _hand_over(player: FakePlayer, request: Request, now_ms: int) -> String:
-	var member_id: String = request.body.baseId
+	var member_id := _base_id_in(request)
 	var problem := _alliances.problem_with_heir(player.base.id, member_id)
 	if problem:
 		return problem
@@ -280,7 +280,7 @@ func _hand_over(player: FakePlayer, request: Request, now_ms: int) -> String:
 
 
 func _set_rank(player: FakePlayer, request: Request, now_ms: int) -> String:
-	var member_id: String = request.body.baseId
+	var member_id := _base_id_in(request)
 	var rank_id: String = request.body.rankId
 	var problem := _alliances.problem_with_rank(player.base.id, member_id, rank_id)
 	if problem:
@@ -293,7 +293,7 @@ func _set_rank(player: FakePlayer, request: Request, now_ms: int) -> String:
 
 
 func _set_title(player: FakePlayer, request: Request, now_ms: int) -> String:
-	var member_id: String = request.body.baseId
+	var member_id := _base_id_in(request)
 	# Null takes it away.
 	var title: Variant = request.body.titleId
 	var title_id: String = title if title else ""
@@ -325,6 +325,12 @@ func _announce(player: FakePlayer, request: Request, now_ms: int) -> String:
 
 	player.results[request.key] = _alliances.announce(player.base.id, text, now_ms)
 	return ""
+
+
+## The base that an order is about. Capital letters make no difference.
+func _base_id_in(request: Request) -> String:
+	var base_id: String = request.body.baseId
+	return base_id.to_lower()
 
 
 ## The base only changes, and is only saved, when it gets something.

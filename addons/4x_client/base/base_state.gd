@@ -22,6 +22,8 @@ const NO_LIMIT := -1
 var id: String
 ## When it was like this.
 var as_of_ms: int
+## The world it belongs to, for good. That one ranks it in events, wherever it stands.
+var home_world_id: String
 ## The world whose map it stands on, and the tiles it stands on there.
 var map_world_id: String
 var place: Rect2i
@@ -72,6 +74,7 @@ static func of(view: JsonRecord) -> BaseState:
 	var state := BaseState.new()
 	state.id = view.text("id")
 	state.as_of_ms = view.moment_ms("asOf")
+	state.home_world_id = view.text("homeWorldId")
 	state.map_world_id = view.text("mapWorldId")
 	var position := view.record("position")
 	var size := view.whole_number("size")

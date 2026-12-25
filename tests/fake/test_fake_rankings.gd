@@ -139,13 +139,34 @@ func test_a_deletion_counts_what_was_not_saved_yet() -> void:
 
 
 func test_refuses_like_the_engine() -> void:
-	var unknown := "/events/%s/leaderboard" % Uuid.random()
-	assert_eq(await _code(unknown), "UNKNOWN_EVENT")
-	assert_eq(await _code("/events/race/leaderboard"), "BAD_REQUEST")
-	var known := "/events/%s/leaderboard" % event_id
-	assert_eq(await _code(known + "?after=5"), "BAD_REQUEST")
-	assert_eq(await _code(known + "?baseId=" + ada), "NOT_FOUND")
+	var here := "/leaderboard?worldId=" + server._map.world_id
+	assert_eq(await _code("/events/%s%s" % [Uuid.random(), here]), "UNKNOWN_EVENT")
+	assert_eq(await _code("/events/race" + here), "BAD_REQUEST")
+	var known := "/events/%s%s" % [event_id, here]
+	assert_eq(await _code(known + "&after=5"), "BAD_REQUEST")
+	assert_eq(await _code(known + "&baseId=" + ada), "NOT_FOUND")
 	assert_true((await _ask(known)).is_ok(), "nobody has to say who asks")
+
+
+func test_capital_letters_make_no_difference_in_an_id() -> void:
+	server.set_event_points(event_id, 5)
+	var own_id := sessions.find_session("line").base_id
+	var ids := [event_id, server._map.world_id, own_id]
+	var path := "/events/%s/leaderboard?worldId=%s&baseId=%s"
+	var view := (await _ask(path % ids)).body
+	assert_eq([view.eventId, view.me.id], [event_id, own_id])
+	var in_capitals := ids.map(func(id: String) -> String: return id.to_upper())
+
+	assert_eq((await _ask(path % in_capitals)).body, view)
+
+
+func test_points_can_be_given_with_an_id_in_capital_letters() -> void:
+	var other := add_player(server)
+	await other.client.sign_in()
+	var own_id := sessions.find_session("line").base_id
+	server.set_event_points(event_id.to_upper(), 9, own_id)
+
+	assert_eq(await _ranked(), [own_id])
 
 
 func test_says_when_nobody_can_have_the_points() -> void:
@@ -165,7 +186,10 @@ func _ranked() -> Array:
 
 func _read(more: String = "") -> Dictionary:
 	var own_id := sessions.find_session("line").base_id
-	var path := "/events/%s/leaderboard?scope=personal&baseId=%s%s" % [event_id, own_id, more]
+	var path := (
+		"/events/%s/leaderboard?scope=personal&worldId=%s&baseId=%s%s"
+		% [event_id, server._map.world_id, own_id, more]
+	)
 	return (await _ask(path)).body
 
 

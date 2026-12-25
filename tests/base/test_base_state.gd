@@ -162,7 +162,7 @@ func test_reads_a_base_without_research() -> void:
 func test_knows_where_it_stands() -> void:
 	var base := BaseViews.state({"mapWorldId": "world-7", "position": {"x": 8, "y": 3}, "size": 3})
 
-	assert_eq(base.map_world_id, "world-7")
+	assert_eq([base.map_world_id, base.home_world_id], ["world-7", "world-1"])
 	assert_eq(base.place, Rect2i(8, 3, 3, 3))
 
 

@@ -4,7 +4,7 @@ The top entry is the version in this folder.
 
 ## 0.1.0
 
-The first version. Played through against 4x-engine at commit `ec6c305`.
+The first version. Played through against 4x-engine at commit `c9319c3`.
 
 - Sign in as a guest, continue the same base after a restart, and hear when the player continues on another phone. The secret that signs the player in is stored as plain text, so this version is for development only.
 - Play by the server's content pack with `FourXServerPack`, also when it is newer than the game's: `sign_in()` reads what has changed and keeps it on the phone. `FourXPackFolder` takes the game's own as it is. On the fake server, `update_pack()` puts a newer one there.
@@ -31,7 +31,7 @@ The first version. Played through against 4x-engine at commit `ec6c305`.
 - Ask how many units of each kind lie wounded in the hospital and how many it holds. The report of a march says who of the fallen was only wounded.
 - Heal the wounded, for a share of what training costs: ask what it costs and what is missing for it, who is being healed and for how long, and hear when they are well. Speed-ups end it sooner.
 - Ask for the timed events with `client.events`: which ones come, run or are over and still pay, for how long, the player's points, what they have to reach first, and the tiers with their rewards.
-- Ask for the ranking of an event with `client.events.ranking()`: who has the most points, with their names, pictures and tags, the player's own place wherever it is, more places when the player wants them, and whether it is final. It can be asked for some weeks after the event. On the fake server, give others points with `set_event_points()`.
+- Ask for the ranking of an event with `client.events.ranking()`: who has the most points in the player's world, with their names, pictures and tags, the player's own place wherever it is, more places when the player wants them, and whether it is final. It can be asked for some weeks after the event. On the fake server, give others points with `set_event_points()`.
 - Claim the rewards of an event, while it runs and for a while after it, and ask how many wait and for how long. What nobody claimed, the server pays by itself, and the base has it soon after, when the game has asked for the events since signing in.
 - Collect what a place in the ranking of an event has won, with `client.prizes`: ask how many prizes wait, what they hold, until when, and what of it the stores have no room for right now, and claim them one by one. On the fake server, a final ranking gives them, and so does `add_prize()`.
 - Ask for the player's name, picture, frame and motto with `client.profile`, what of it is unlocked and what a new name still needs, and change them. Items unlock more pictures and frames.

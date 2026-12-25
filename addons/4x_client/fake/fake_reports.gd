@@ -1,6 +1,7 @@
 extends RefCounted
 ## The inbox of a base on the fake server, by the engine's rules.
 
+const FakeJoinRequests := preload("fake_join_requests.gd")
 const FakeReports := preload("fake_reports.gd")
 const IsoTime := preload("../shared/iso_time.gd")
 
@@ -84,9 +85,11 @@ static func can_mark(ids: Array) -> bool:
 	return ids.size() <= MOST_MARKED and "" not in ids
 
 
-## Ignores ids that no report has.
+## Ignores ids that no report has. Capital letters only make a difference in one with words in it,
+## such as `purchase:gift:1`.
 func mark_read(ids: Array) -> void:
-	for id: String in ids:
+	for given: String in ids:
+		var id := given.to_lower() if FakeJoinRequests.is_id(given) else given
 		if id in _filed and id not in _read_ids:
 			_read_ids.append(id)
 

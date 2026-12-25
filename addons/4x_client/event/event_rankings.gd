@@ -103,7 +103,7 @@ func _find_reader(event_id: String) -> RankingReader:
 		return null
 
 	if event_id not in _readers:
-		var reader := RankingReader.new(_keeper, event_id, base.id)
+		var reader := RankingReader.new(_keeper, event_id, base)
 		reader.replaced.connect(_drop_profiles)
 		reader.changed.connect(changed.emit)
 		_readers[event_id] = reader

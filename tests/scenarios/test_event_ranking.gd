@@ -2,8 +2,7 @@ extends "scenario_test.gd"
 ## Who has the most points in an event. They play with a pack of their own, because the map of the
 ## other one has room for two bases. A daily reward is worth 10 points there, and a build 5.
 ##
-## On the engine, the players of all scenarios share their events, and a ranking is only final after
-## every job that began before the end is counted. So no scenario here leaves one that isn't saved.
+## On the engine, a ranking is only final after every job that began before the end is counted.
 
 const PAGE_SIZE := 50
 const SECONDS_UNTIL_READ_AGAIN := 30

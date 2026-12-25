@@ -11,6 +11,7 @@ const AS_OF_MS := 1_800_000_000_000
 const EMPTY := {
 	"id": "base-1",
 	"asOf": "2027-01-15T08:00:00.000Z",
+	"homeWorldId": "world-1",
 	"mapWorldId": "world-1",
 	"position": {"x": 4, "y": 6},
 	"size": 2,

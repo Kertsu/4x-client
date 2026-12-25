@@ -1,0 +1,22 @@
+{
+    "test_a_ranking_needs_a_world": [
+        "POST /auth/sign-in {\"credential\":\"#1\",\"provider\":\"guest\"} -> 201",
+        "POST /bases key #2 -> 201 {\"_amounts\":{\"food\":100.0},\"_builds\":[],\"_debt\":{},\"_formations\":[{\"army\":{},\"defends\":false}],\"_healings\":[],\"_items\":{},\"_levels\":{\"hall\":[0]},\"_marches\":[],\"_per_hour\":{\"food\":0.0},\"_perks\":[],\"_research\":{},\"_researches\":[],\"_storages\":{\"food\":500.0},\"_trainings\":[],\"_units\":{},\"_units_on_marches\":{},\"_wounded\":{},\"as_of_ms\":1767225600000,\"build_queues\":1,\"home_world_id\":\"the world\",\"hospital_capacity\":0,\"id\":\"#3\",\"map_world_id\":\"the world\",\"march_limit\":1,\"march_size\":-1,\"marches_out\":0,\"place\":\"any\",\"research_queues\":1,\"role\":\"\",\"training_queues\":1,\"unclaimed_prizes\":0}",
+        "GET /bases/#3/events -> 200 {\"old_from_ms\":60000,\"states\":[\"active\"],\"windows\":[{\"begins_ms\":1767225600000,\"closes_ms\":1767225750000,\"ends_ms\":1767225700000,\"id\":\"#4\",\"points\":0,\"template_id\":\"race\",\"tiers\":[{\"index\":0,\"is_claimed\":false,\"is_reached\":false,\"is_waiting\":false,\"points\":5,\"reward\":{\"items\":{},\"resources\":{\"food\":1}}}],\"unmet\":[]}]}",
+        "GET /events/#4/leaderboard -> 400 BAD_REQUEST, wait 0",
+        "GET /events/#4/leaderboard?scope=personal -> 400 BAD_REQUEST, wait 0",
+        "GET /events/#4/leaderboard?worldId= -> 400 BAD_REQUEST, wait 0",
+        "GET /events/#4/leaderboard?worldId=the world -> 400 BAD_REQUEST, wait 0",
+        "GET /events/#4/leaderboard?worldId=the world -> 404 UNKNOWN_WORLD, wait 0",
+        "GET /events/#4/leaderboard?worldId=the world -> 200 {\"is_final\":false,\"next\":\"\",\"old_from_ms\":30000,\"own\":null,\"places\":[]}",
+        "GET /events/#4/leaderboard?worldId=the world -> 200 {\"is_final\":false,\"next\":\"\",\"old_from_ms\":30000,\"own\":null,\"places\":[]}",
+        "GET /events/#4/leaderboard?worldId=the world -> 200 {\"is_final\":false,\"next\":\"\",\"old_from_ms\":30000,\"own\":null,\"places\":[]}",
+        "GET /events/#5/leaderboard?worldId=the world -> 404 UNKNOWN_EVENT, wait 0",
+        "GET /events/#6/leaderboard -> 400 BAD_REQUEST, wait 0",
+        "GET /events/#4/leaderboard?worldId=the world&baseId= -> 400 BAD_REQUEST, wait 0",
+        "GET /events/#4/leaderboard?worldId=the world&baseId=nobody -> 400 BAD_REQUEST, wait 0",
+        "GET /events/#4/leaderboard?worldId=the world&baseId=#7 -> 404 NOT_FOUND, wait 0",
+        "GET /events/#8/leaderboard?worldId=the world&baseId=nobody -> 400 BAD_REQUEST, wait 0",
+        "GET /events/#4/leaderboard?worldId=the world&baseId=#9 -> 404 UNKNOWN_WORLD, wait 0"
+    ]
+}
