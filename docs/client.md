@@ -374,6 +374,29 @@ Client.session_ended.connect(show_play_here_button)
 
 Each finished job and each perk that ended is told once, also when that was while the phone was asleep or offline. What ended while the game was closed isn't told. The base simply has it when the player comes back.
 
+### Live updates
+
+The server can tell by itself what is new in the player's [alliance](#the-alliance), over a WebSocket that stays open while the player is in. A game has nothing to do for it:
+
+```gdscript
+Client.alliance.changed.connect(redraw)    # as without it, only sooner
+```
+
+- **What comes at once:** who joined or left, that the player was let in or sent away, that the alliance has ended, and a new announcement. It shows within about a second, on a screen that asks. Everything else still comes when the client asks again, also in the alliance: who asks to join, ranks, titles, another name or leader, and build help.
+- **It only makes things faster.** A message just says what may be old, and the client reads that as before. So nothing is lost when the server has no live updates, a network lets no WebSocket through, or the connection breaks. The client opens another one, after pauses that grow up to ten minutes.
+- **What nobody looks at isn't read,** also when there is news of it. Many messages in one moment lead to one read.
+- **An app in the background has no connection.** It opens one when the player is back, and reads what may have changed.
+- **When the player goes on on another phone,** `session_ended` mostly comes at once, and not only with the next request.
+
+To do without it, say so before `sign_in()`:
+
+```gdscript
+var connection := FourXHttpConnection.new("https://play.example.com")
+connection.has_live_updates = false
+```
+
+Do that for a game in a browser, which can't have it, and for a server that has none, such as one with `LIVE_ENABLED=false`. The client gets by with it, but Godot writes an error into the log every time that a server refuses a WebSocket. What your server needs is under [installing](installing.md#live-updates-on-your-server).
+
 ## Beside the base
 
 What isn't about the base itself has a **part** of its own, behind a property of the client. The daily reward is one, and every part works the same way:
@@ -933,7 +956,7 @@ for base in Client.map.bases_in(area):
 - **Taken or banned,** only the server knows: `NAME_TAKEN`, `TAG_TAKEN`, `NAME_NOT_ALLOWED` and `TAG_NOT_ALLOWED`.
 - **The wait after leaving.** A pack can make players wait before they are in another alliance. That is `ALLIANCE_COOLDOWN`, with the seconds in `needed`. The server doesn't say until when, so the client only knows it after a `leave()` or `disband()` of its own that worked since signing in. After a restart, after one of these that ended with `NO_ANSWER`, and when somebody else sent the player away or ended the alliance, nothing is missing and the server refuses with it.
 - **When the leader leaves,** the highest [rank](#ranks-and-titles) is next, and of several the member who has been in longest. The last one out ends the alliance, and its name and tag are free at once.
-- **Others come and go, and nobody tells the client.** While a screen asks, the client reads the alliance again every 30 seconds, so a new member, a new leader or a new name can take that long to show. `is_ally()` answers from the same, and the tags on the map from the map, which is read every 10 seconds.
+- **Others come and go.** With [live updates](#live-updates), that shows at once. While a screen asks, the client also reads the alliance again every 30 seconds, so without them a new member can take that long to show, and a new leader or a new name always can. `is_ally()` answers from the same, and the tags on the map from the map, which is read every 10 seconds.
 
 When an order here gives its result, such as `found()`, `leave()` or `kick()`, the alliance is up to date, and the map is read again when somebody asks for it. So the tags on it are right a moment later.
 
@@ -969,7 +992,7 @@ await alliance.reject(base_id)
 ```
 
 - **One at a time.** Asking another alliance takes the first request back. Asking the same one again puts the player at the end of its list.
-- **Let in or turned away.** Nobody tells the client, so it looks every 10 seconds while a screen asks for `asked()` or `mine()`. When `asked()` is empty all of a sudden, `mine()` is there for a player who was let in, with the new allies. Otherwise they were turned away, or the alliance has ended: then `look_up()` gives `UNKNOWN_ALLIANCE`. Or it was closed and takes no requests any more: then a report of the kind `alliance.requestDropped`, with the `allianceId`, comes into the inbox within a minute, while a screen asks for reports. The map is read again when the alliance has changed, so the new tag is on it a moment later.
+- **Let in or turned away.** Being let in shows at once with [live updates](#live-updates). Nobody tells of the other, so the client also looks every 10 seconds while a screen asks for `asked()` or `mine()`. When `asked()` is empty all of a sudden, `mine()` is there for a player who was let in, with the new allies. Otherwise they were turned away, or the alliance has ended: then `look_up()` gives `UNKNOWN_ALLIANCE`. Or it was closed and takes no requests any more: then a report of the kind `alliance.requestDropped`, with the `allianceId`, comes into the inbox within a minute, while a screen asks for reports. The map is read again when the alliance has changed, so the new tag is on it a moment later.
 - **Every member gets a [report](#reports) when somebody joins,** the new one too. Its kind is `alliance.memberJoined`, and `payload` has the `allianceId`, the new member as `baseId`, and `joinedBy`: `request` for somebody who asked, which is all that this client can do so far. It has no name, and `players` is empty: `mine().members` has the name by `base_id`, as long as they are in the alliance. Whoever founds an alliance gets none, and nobody is told who leaves.
 - **`requests()` is read only while you ask for it,** and then every 10 seconds. So ask while the player looks at the list. It is empty for a player in no alliance, and until the first answer: `are_requests_known()` tells that apart from nobody asking. Every member can see it.
 - **The names come a moment after the list,** one by one, because the server's list has only ids. Until then `name` and `avatar` are empty, and `changed` tells of each. The client keeps them for 5 minutes, so a new name of somebody who still waits can take that long to show. After the phone slept it reads them again.
@@ -995,7 +1018,7 @@ await alliance.disband()                             # for everybody, at once an
 - **Who may do what.** Only the leader may describe the alliance, hand it over and end it: compare `mine().leader_id` with the member that has `is_own`, and show these buttons or not. Sending somebody away is different: a member can do that too, if their rank lets them, but only with those of a lower rank. So ask `missing_for_kicking()` for every member. It is empty where the button belongs. The client holds no order back, because what it knows can be half a minute old, and the server has the last word.
 - **The description** is kept as it is, with its lines and spaces, and an empty one takes it away. It can have 500 characters, in every game, and most emojis count as two or more. Beyond that it is `DESCRIPTION_TOO_LONG`, with the length in `needed` and the most in `available`. The server doesn't look for banned words in it, and every player can read it.
 - **`UNKNOWN_MEMBER`** means that somebody is no other member: they have left a moment before, or it is the player. To go, there is `leave()`.
-- **Who was sent away** sees it when the client looks again, within 30 seconds while a screen asks for the alliance, or with their next order in it. `changed` comes, `mine()` is null, and the allies and the requests are gone. The map is read again, so the tag goes a moment later. It is the same for all others when the leader ends the alliance. The server says neither who did it nor why.
+- **Who was sent away** sees it at once with [live updates](#live-updates). Without them, it is when the client looks again, within 30 seconds while a screen asks for the alliance, or with their next order in it. `changed` comes, `mine()` is null, and the allies and the requests are gone. The map is read again, so the tag goes a moment later. It is the same for all others when the leader ends the alliance. The server says neither who did it nor why.
 - **They wait like somebody who left,** and so does every member of an alliance that has ended, see above. After that, whoever was sent away can ask to join the same one again.
 
 ### Another name or tag
@@ -1124,7 +1147,7 @@ await alliance.announce(field.text)
 - **Who may write.** The leader, and members whose rank has `postAnnouncements`. `can("postAnnouncements")` tells whether to show the field at all, and `missing_for_announcing()` has `NOT_PERMITTED` for everybody else.
 - **The text** can have 500 characters and several lines. Spaces at its ends don't count, and with nothing else in it, it is `INVALID_ANNOUNCEMENT_TEXT`. An emoji is one character here, unlike in the description, and only those that are put together from several count as more. Beyond that it is `ANNOUNCEMENT_TOO_LONG`, with the length in `needed` and the most in `available`. The server doesn't look for banned words, and nobody can change or delete an announcement.
 - **Once a minute,** whoever writes. `ANNOUNCEMENT_RATE_LIMITED` has the seconds that are left in `needed`. The client counts from the newest announcement that it has read. When somebody else has written since, nothing is missing and the server refuses with it. After that the client knows, and the seconds are right.
-- **They are read only while you ask for them,** or for what is missing for one. So ask while the player looks at them, and a new one shows within 10 seconds. In the minute after an announcement there can't be another, so the client doesn't look for one then. `are_announcements_known()` tells an empty list from one that isn't there yet.
+- **They are read only while you ask for them,** or for what is missing for one. So ask while the player looks at them, and a new one shows at once with [live updates](#live-updates), and within 10 seconds without them. In the minute after an announcement there can't be another, so the client doesn't look for one then. `are_announcements_known()` tells an empty list from one that isn't there yet.
 - **The newest 20 come by themselves,** the older ones when you call `older_announcements()`. They stay in the list while new ones come. The server keeps the newest 50, and what it drops goes from the list too. Without any older ones, `has_older_announcements()` is false. When 20 or more came while nobody asked or without a connection, the list begins anew with the newest, because the client can't know what is in between.
 - **Without a connection,** `older_announcements()` ends with `NO_ANSWER` after half a minute, and the list stays as it was. Call it again. Two calls at once wait for the same ones.
 - **Who wrote it** has the name and picture of now, not of then. An author can have left the alliance or deleted their account, and what they wrote stays. Then the name comes a moment later, and `author_name` is empty until then, as for [those who ask to join](#joining-one).
@@ -1179,7 +1202,7 @@ Besides:
 - Show the power of a base or an alliance, or say how much an alliance wants from those who join.
 - Chat with the members of an alliance.
 - Claim a single payout of a rank or a title, or say when the next one comes.
-- Tell of a new announcement or a new member without a question. The engine can send news of them, but the client doesn't listen yet.
+- Hear of anything but the alliance by [live updates](#live-updates), or use them in a browser. The client goes on asking as often while they work.
 - Count the troops of allies in the garrison, or tell of an attack on the base.
 - Everything else the engine has: attacks on other bases, rallies and so on. An order the client doesn't know can't be given through it.
 - Send units to anything but a hostile army or a node, or show the map of another world. A march of another kind, sent with something else than this client, takes up its place in `limit()` but isn't in `all()`. So do units that help an ally.

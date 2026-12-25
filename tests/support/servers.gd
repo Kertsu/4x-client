@@ -33,6 +33,10 @@ func address() -> String:
 	return _database.address()
 
 
+func listen(request: Request) -> LiveLine:
+	return _database.listen(request)
+
+
 func send(request: Request) -> Answer:
 	if choose.is_valid():
 		var pack: ChangedPack = choose.call(request)

@@ -15,6 +15,7 @@ extends FourXConnection
 ## All of them stand on one map. [method add_player] puts somebody else there without a client.
 
 const Clock := preload("../time/clock.gd")
+const FakeAccounts := preload("fake_accounts.gd")
 const FakeAllianceOrders := preload("fake_alliance_orders.gd")
 const FakeAllianceViews := preload("fake_alliance_views.gd")
 const FakeAlliances := preload("fake_alliances.gd")
@@ -29,6 +30,7 @@ const FakeFloor := preload("fake_floor.gd")
 const FakeHealing := preload("fake_healing.gd")
 const FakeItems := preload("fake_items.gd")
 const FakeJobs := preload("fake_jobs.gd")
+const FakeLive := preload("fake_live.gd")
 const FakeMap := preload("fake_map.gd")
 const FakeMapView := preload("fake_map_view.gd")
 const FakeNodes := preload("fake_nodes.gd")
@@ -72,6 +74,8 @@ const BUSY_RETRY_AFTER := "2"
 var is_reachable := true:
 	set(value):
 		is_reachable = value
+		if not value:
+			_live.drop_all()
 		doorbell_rang.emit()
 
 ## While true, every request is sent back with the question to try again later.
@@ -79,6 +83,10 @@ var is_busy := false:
 	set(value):
 		is_busy = value
 		doorbell_rang.emit()
+
+## Whether clients hear at once what is new in their alliance. Set it to false before they sign in,
+## to see a game on a server without live updates.
+var has_live_updates := true
 
 ## How long every answer takes.
 var answer_delay_seconds := 0.0
@@ -107,9 +115,14 @@ var _nodes: FakeNodes
 var _sessions := FakeSessions.new()
 ## Everybody who has signed in, by their secret.
 var _players: Dictionary[String, FakePlayer] = {}
-## Whom the calls act on: the one who signed in last, or the next new one, when nobody has or when
-## the account of the last one was deleted.
-var _last_player: FakePlayer
+var _accounts: FakeAccounts
+var _live: FakeLive
+## Whom the calls act on, see `fake_accounts.gd`.
+var _last_player: FakePlayer:
+	get:
+		return _accounts.last_player
+	set(value):
+		_accounts.last_player = value
 var _prizes := FakePrizes.new()
 var _rankings := FakeRankings.new(_events, _players, _prizes)
 
@@ -133,7 +146,8 @@ func _init(pack: PackSource, clock: Clock = null) -> void:
 	_alliance_orders = FakeAllianceOrders.new(_pack, _alliances, build_help, _players)
 	_alliance_views = FakeAllianceViews.new(_alliances, build_help)
 	_map_view = FakeMapView.new(_pack, _map, _spawns, _nodes, _profiles)
-	_last_player = FakePlayer.new(_pack, _events)
+	_accounts = FakeAccounts.new(_pack, _events, _players, _sessions, _alliances, _profiles, _nodes)
+	_live = FakeLive.new(_clock, _alliances, _sessions, _now_ms, _refuses_line)
 
 
 ## It forgets everybody when the game is closed.
@@ -155,10 +169,15 @@ func send(request: Request) -> Answer:
 		return _content.sign(_refuse(Answer.BUSY, "SERVER_BUSY", words, BUSY_RETRY_AFTER))
 
 	var answer := _content.sign(_handle(request))
+	_live.settle()
 	if _is_next_answer_lost:
 		_is_next_answer_lost = false
 		return Answer.none()
 	return answer
+
+
+func listen(request: Request) -> LiveLine:
+	return _live.open(request, answer_delay_seconds) if has_live_updates else null
 
 
 func set_amount(resource_id: String, amount: float) -> void:
@@ -543,7 +562,8 @@ func skip(seconds: float) -> void:
 	var since_ms := _now_ms()
 	_ahead_of_ticks_ms += int(seconds * MS_PER_SECOND)
 	_rankings.finish_due(_now_ms(), since_ms)
-	_delete_due_accounts()
+	_accounts.delete_due(_now_ms())
+	_live.settle()
 	doorbell_rang.emit()
 
 
@@ -561,6 +581,7 @@ func update_pack(pack: PackSource) -> void:
 	_map.open(_pack.map)
 	for player: FakePlayer in [_last_player] + _players.values():
 		player.base.add_new(player.is_founded)
+	_live.drop_all()
 	doorbell_rang.emit()
 
 
@@ -603,6 +624,7 @@ func decide_next_roll(item_id: String, entry_id: String) -> void:
 ## phone.
 func end_session(reason: String = "signed-in-elsewhere") -> void:
 	_sessions.end(_last_player, reason)
+	_live.settle()
 	doorbell_rang.emit()
 
 
@@ -642,9 +664,9 @@ func _change(change: Callable) -> void:
 
 func _handle(request: Request) -> Answer:
 	_rankings.finish_due(_now_ms())
-	_delete_due_accounts()
+	_accounts.delete_due(_now_ms())
 	if request.path == "/auth/sign-in":
-		return _sign_in(request)
+		return _accounts.sign_in(request, _now_ms())
 	if request.path == "/auth/refresh":
 		var refresh_token: String = request.body.refreshToken
 		return _sessions.refresh(refresh_token, _now_ms())
@@ -683,7 +705,7 @@ func _handle_player(player: FakePlayer, request: Request) -> Answer:
 	if request.method == Request.POST and request.path == "/bases":
 		return _found_base(player, request)
 	if request.path == "/accounts/me/bases":
-		return _list_bases(player)
+		return _accounts.list_bases(player)
 	if request.path in ["/accounts/me", "/accounts/me/deletion"]:
 		var refusal := _refuse_on_request(player) if request.is_action() else null
 		return refusal if refusal else _sessions.answer_about_account(player, request, _now_ms())
@@ -698,6 +720,17 @@ func _handle_player(player: FakePlayer, request: Request) -> Answer:
 		return _show_part(player, steps.slice(2))
 
 	return _take_order(player, request, steps.slice(2))
+
+
+## For any reason. Like the real server's, the client hears none of them.
+func _refuses_line(request: Request) -> bool:
+	if not is_reachable or is_busy or _floor.find_refusal(request):
+		return true
+	if _sessions.find_refusal(request.token, _now_ms()):
+		return true
+
+	var player := _sessions.get_player(request.token)
+	return not player.is_founded or FakeLive.base_id_in(request) != player.base.id
 
 
 func _show_profile(base_id: String) -> Answer:
@@ -744,40 +777,6 @@ func _show_part(player: FakePlayer, steps: PackedStringArray) -> Answer:
 	return _give(part)
 
 
-## The engine does this in its maintenance. Here it is done when somebody asks for something. The
-## base stays on the map, and nobody plays it any more. Until then it was in its alliance, so what
-## happened at the nodes comes first.
-func _delete_due_accounts() -> void:
-	_nodes.settle_to(_now_ms())
-	for guest_secret: String in _players.keys():
-		var player := _players[guest_secret]
-		if not _sessions.is_deletion_due(player, _now_ms()):
-			continue
-
-		if player.is_founded:
-			player.base = player.base.settled_to(_now_ms())
-			if _alliances.find_of(player.base.id):
-				_alliances.leave(player.base.id, _now_ms())
-			_alliances.take_back(player.base.id)
-			_profiles.reset(player.base.id)
-		_sessions.forget(player)
-		_players.erase(guest_secret)
-		if player == _last_player:
-			_last_player = FakePlayer.new(_pack, _events)
-
-
-## The first player gets what was prepared before anybody signed in.
-func _sign_in(request: Request) -> Answer:
-	var guest_secret: String = request.body.credential
-	var is_new := guest_secret not in _players
-	if is_new:
-		var is_prepared := _last_player not in _players.values()
-		_players[guest_secret] = _last_player if is_prepared else FakePlayer.new(_pack, _events)
-
-	_last_player = _players[guest_secret]
-	return _sessions.sign_in(_last_player, is_new, _now_ms())
-
-
 func _found_base(player: FakePlayer, request: Request) -> Answer:
 	if request.key in player.done_keys:
 		return _show_base(CREATED, player.base)
@@ -793,11 +792,6 @@ func _found_base(player: FakePlayer, request: Request) -> Answer:
 	_map_view.add_base(player.base.id, player.base.tile)
 	player.done_keys.append(request.key)
 	return _show_base(CREATED, player.base)
-
-
-func _list_bases(player: FakePlayer) -> Answer:
-	var bases := [{"baseId": player.base.id}] if player.is_founded else []
-	return Answer.of(FOUND, JSON.stringify({"bases": bases}))
 
 
 ## Null for a base that nobody plays.

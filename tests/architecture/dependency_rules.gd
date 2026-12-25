@@ -15,6 +15,7 @@ const FOLDERS := {
 	"time": [],
 	"pack": ["shared"],
 	"connection": ["shared", "time"],
+	"live": ["time", "connection"],
 	"content": ["shared", "time", "pack", "connection"],
 	"base": ["shared", "time", "connection"],
 	"part": ["shared", "time", "connection", "base"],
@@ -38,7 +39,7 @@ const FOLDERS := {
 	"rename": ["base", "order", "pack"],
 	"profile": ["shared", "time", "pack", "connection", "base", "part", "order", "rename", "vip"],
 	"alliance":
-	["shared", "time", "pack", "connection", "base", "part", "order", "rename", "profile"],
+	["shared", "time", "pack", "connection", "live", "base", "part", "order", "rename", "profile"],
 	"drop": ["shared", "connection", "pack", "part"],
 	"account": ["shared", "connection", "part"],
 	"session": ["shared", "connection"],
@@ -67,6 +68,7 @@ const FOLDERS := {
 		"time",
 		"pack",
 		"connection",
+		"live",
 		"content",
 		"base",
 		"part",
@@ -105,6 +107,7 @@ const ADAPTERS := {
 	"connection/four_x_app.gd": ["OS", "ProjectSettings"],
 	"connection/four_x_http_connection.gd":
 	["HTTPRequest", "HTTPClient", "Node", "SceneTree", "Engine"],
+	"connection/web_socket_line.gd": ["WebSocketPeer", "Node", "SceneTree", "Engine", "WeakRef"],
 	"pack/four_x_pack_folder.gd": ["DirAccess", "FileAccess"],
 	"pack/pack_files.gd": ["DirAccess", "FileAccess"],
 	"session/session_files.gd": ["DirAccess", "FileAccess"],

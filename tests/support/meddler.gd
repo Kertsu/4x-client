@@ -19,6 +19,10 @@ func address() -> String:
 	return _server.address()
 
 
+func listen(request: Request) -> LiveLine:
+	return _server.listen(request)
+
+
 func send(request: Request) -> Answer:
 	var answer: Answer = await _server.send(request)
 	return await meddle.call(request, answer) if meddle else answer

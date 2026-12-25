@@ -5,7 +5,7 @@ const AnnouncementPage := preload("announcement_page.gd")
 const AnnouncingRules := preload("announcing_rules.gd")
 const JsonRecord := preload("../shared/json_record.gd")
 
-## Others write, and nobody tells.
+## Others write, and not everybody is told.
 const LIFE_MS := 10_000
 
 ## Without what the authors show, which the answer doesn't have. Newest first, like the server's.

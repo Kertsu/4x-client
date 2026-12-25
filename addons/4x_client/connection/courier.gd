@@ -111,6 +111,11 @@ func hurry(request: Request = null) -> void:
 		_work()
 
 
+## Whether nothing is on its way.
+func is_idle() -> bool:
+	return _parcels.is_empty()
+
+
 ## Ends everything that is still on its way, undecided, with `answer`.
 func drop_everything(answer: Answer) -> void:
 	var parcels := _parcels.duplicate()

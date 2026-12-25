@@ -2,6 +2,7 @@ extends FourXConnection
 ## The real engine as `run_on_engine.mjs` starts it. It lives in the time of a test.
 
 const HandClock := preload("../support/hand_clock.gd")
+const LiveRelay := preload("../support/live_relay.gd")
 const IsoTime := preload("res://addons/4x_client/shared/iso_time.gd")
 const RequestScript := preload("res://addons/4x_client/connection/request.gd")
 
@@ -75,6 +76,15 @@ func fix_random(numbers: Array[int]) -> void:
 
 func address() -> String:
 	return _engine.address()
+
+
+func listen(request: Request) -> LiveLine:
+	var relay := LiveRelay.new()
+	relay.follow(_engine.listen(request), func() -> bool: return false)
+	# Like in `_reach`.
+	relay.try_again = _engine.listen.bind(request)
+	relay.tries_left = MOST_TRIES
+	return relay
 
 
 func send(request: Request) -> Answer:

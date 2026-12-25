@@ -5,6 +5,8 @@ extends RefCounted
 signal left(base_id: String)
 ## A base has joined an alliance, in whatever way but by founding it.
 signal joined(alliance: FakeAlliance, base_id: String, now_ms: int)
+## News for those of these bases that listen, see `fake_live.gd`.
+signal told(base_ids: Array, message: Dictionary)
 
 const AnnouncingRules := preload("../alliance/announcing_rules.gd")
 const FakeAlliance := preload("fake_alliance.gd")
@@ -180,8 +182,9 @@ func put(base_id: String, alliance_id: String, now_ms: int) -> String:
 
 
 ## Takes a base out of its alliance. After its leader, the member with the highest rank leads it,
-## and of several the one who has been in longest. Without anybody it is gone.
-func leave(base_id: String, now_ms: int) -> void:
+## and of several the one who has been in longest. Without anybody it is gone. With
+## `do_all_go`, nobody is told who left.
+func leave(base_id: String, now_ms: int, do_all_go: bool = false) -> void:
 	var alliance := find_of(base_id)
 	alliance.remove(base_id)
 	_left_ms[base_id] = now_ms
@@ -195,6 +198,9 @@ func leave(base_id: String, now_ms: int) -> void:
 		alliance.set_seat(alliance.leader_id, "")
 	_stints.follow(alliance, now_ms)
 	left.emit(base_id)
+	told.emit([base_id], {"type": "alliance", "alliance": null})
+	if not do_all_go:
+		_tell_members(alliance, "member.left")
 
 
 ## The code that the base is refused with when it describes its alliance like this, or empty.
@@ -332,6 +338,7 @@ func problem_with_announcing(base_id: String, text: String, now_ms: int) -> Stri
 func announce(base_id: String, text: String, now_ms: int) -> Dictionary:
 	var alliance := find_of(base_id)
 	alliance.feed.add(base_id, text, now_ms)
+	_tell_members(alliance, "announcement.posted")
 	return alliance.feed.newest_to_view(alliance.id)
 
 
@@ -344,6 +351,7 @@ func put_announcement(base_id: String, text: String, now_ms: int) -> String:
 	var missing := AnnouncingRules.missing(true, text, alliance.feed.newest_ms(), now_ms)
 	if missing.is_empty():
 		alliance.feed.add(base_id, text, now_ms)
+		_tell_members(alliance, "announcement.posted")
 	return _code_of(missing)
 
 
@@ -381,7 +389,7 @@ func hand_over(alliance: FakeAlliance, member_id: String, now_ms: int) -> void:
 ## Takes everybody out of an alliance, so that it is gone.
 func end(alliance: FakeAlliance, now_ms: int) -> void:
 	for base_id: String in alliance.joined_ms.keys():
-		leave(base_id, now_ms)
+		leave(base_id, now_ms, true)
 
 
 ## The engine's answer about a base, with the fields it has.
@@ -405,6 +413,15 @@ func _add_member(alliance: FakeAlliance, base_id: String, now_ms: int) -> void:
 	alliance.set_seat(base_id, "" if is_leader else _pack.alliance.lowest_rank_id())
 	_stints.follow(alliance, now_ms)
 	_profiles.set_alliance(base_id, alliance)
+	_tell_members(alliance, "member.joined", base_id)
+	told.emit([base_id], {"type": "alliance", "alliance": {"id": alliance.id}})
+
+
+## `newcomer_id` is somebody who learns it from the alliance itself.
+func _tell_members(alliance: FakeAlliance, news: String, newcomer_id: String = "") -> void:
+	var base_ids := alliance.joined_ms.keys()
+	base_ids.erase(newcomer_id)
+	told.emit(base_ids, {"topic": "alliance:%s" % alliance.id, "type": news})
 
 
 ## What is wrong with an order about another member, before anybody looks at who they are.

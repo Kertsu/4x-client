@@ -2,6 +2,7 @@ extends FourXConnection
 ## The line between a client and a server, for a test to listen in on and to disturb.
 
 const Clock := preload("res://addons/4x_client/time/clock.gd")
+const LiveRelay := preload("live_relay.gd")
 const RequestScript := preload("res://addons/4x_client/connection/request.gd")
 
 ## Every request that was sent, oldest first. One that was sent again is here again.
@@ -23,6 +24,14 @@ var busy_path := ""
 var before_sending: Callable
 ## Whether the server may tell the client that something has changed.
 var has_doorbell := false
+## Whether the client can open lines on which the server tells what is new.
+var has_live_updates := false
+## Whether these get to no server, so that the test says itself what comes on them.
+var is_live_by_hand := false
+## What each of these lines was asked for with, oldest first.
+var listened: Array[Request] = []
+## The last of them.
+var live: LiveRelay
 
 var _server: FourXConnection
 var _clock: Clock
@@ -89,3 +98,30 @@ func reads() -> int:
 func _on_doorbell_rang() -> void:
 	if has_doorbell:
 		doorbell_rang.emit()
+
+
+func listen(request: Request) -> LiveLine:
+	if not has_live_updates:
+		return null
+
+	listened.append(request)
+	live = LiveRelay.new()
+	if is_cut:
+		live.end_soon(LiveLine.NO_CODE, _clock)
+	elif not is_live_by_hand:
+		live.follow(_server.listen(request), _is_dead)
+	return live
+
+
+func _is_dead() -> bool:
+	return is_cut
+
+
+## The kinds of messages that have come on the last of these lines, oldest first.
+func heard() -> Array[String]:
+	return live.heard if live else ([] as Array[String])
+
+
+## Whether the last of these lines is still wanted by the client and by the server.
+func is_listening() -> bool:
+	return live != null and not live.is_over

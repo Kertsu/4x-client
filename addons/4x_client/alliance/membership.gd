@@ -5,8 +5,8 @@ const Hierarchy := preload("hierarchy.gd")
 const JsonRecord := preload("../shared/json_record.gd")
 const Membership := preload("membership.gd")
 
-## Other players join, leave and change how they look, and nobody tells. The answer has a profile of
-## every member, so it isn't read as often as the map.
+## Other players join, leave and change how they look, and not everybody is told. The answer has a
+## profile of every member, so it isn't read as often as the map.
 const LIFE_MS := 30_000
 
 ## The same while the player waits to be let in. They look out for that, and the answer is short.

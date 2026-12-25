@@ -38,6 +38,7 @@ The first version. Played through against 4x-engine at commit `c9319c3`.
 - Ask for the player's alliance and its members with `client.alliance`, who on the map is an ally, and what founding one still needs. Found one and leave it.
 - Join an alliance: look one up by its id, ask to join, see whether the request still waits, and take it back. See who asks to join the player's, by name and picture, and let them in or turn them away.
 - Lead an alliance: describe it, send members away, hand it over to one of them, or end it. Whoever was sent away sees it within half a minute.
+- Hear at once who joined or left the alliance, that the player was let in or sent away, and of a new announcement, instead of within half a minute. The client keeps a WebSocket open for that while the player is in, and a game has nothing to do for it. Everything works without it, too: turn it off with `has_live_updates` of `FourXHttpConnection`, before `sign_in()`, for a server that has no live updates. A proxy in front of the server has to let it through, see `docs/installing.md`. The fake server has it as well.
 - Give an alliance another name, another tag or both, as its leader or with a rank that may: ask what it costs and what is missing for it.
 - Give the members of an alliance ranks and titles, when the content pack has them, and ask what is missing for one. Ask what the player may do there with `can()`, and whom they may send away.
 - Ask what a rank or a title of the alliance pays and how often, what of it waits and for how long, and claim it all. It stays after leaving.
