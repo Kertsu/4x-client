@@ -717,6 +717,40 @@ func test_has_words_for_every_report() -> void:
 	assert_string_ends_with(Wording.report(report), "  moon.landed")
 
 
+func test_shows_both_chats_and_writes_in_them() -> void:
+	await _until(func() -> bool: return _text_of("%Status") == "Online")
+	assert_eq(_texts_in("%Chats").split("\n")[0], "World", "it is closed")
+	for box: int in 2:
+		var buttons := screen.get_node("%Chats").get_child(box).find_children(
+			"*", "Button", true, false
+		)
+		var open: Button = buttons[1]
+		assert_eq(open.text, "Open")
+		open.pressed.emit()
+	await _until(func() -> bool: return _texts_in("%Chats").contains("World: nobody has written"))
+	await _until(func() -> bool: return _texts_in("%Chats").contains("Alliance: you are in none"))
+	assert_string_contains(_texts_in("%Chats"), "Missing: an alliance, hall level 2")
+	_press("Alliance")
+	await _until(
+		func() -> bool: return _texts_in("%Chats").contains("Alliance: nobody has written")
+	)
+	assert_string_contains(_texts_in("%Chats"), "Missing: hall level 2")
+	_press("Somebody writes")
+	await _until(func() -> bool: return _texts_in("%Chats").contains("Ada\nHello friends, no. 1"))
+	await _until(func() -> bool: return _texts_in("%Chats").contains("Ada\nHello world, no. 1"))
+
+	var fields := screen.get_node("%Chats").find_children("*", "LineEdit", true, false)
+	var field: LineEdit = fields[0]
+	field.text = "a".repeat(201)
+	await _until(func() -> bool: return _texts_in("%Chats").contains("Missing: 1 characters fewer"))
+	field.text = "Good morning"
+	field.text_submitted.emit(field.text)
+	await _until(func() -> bool: return _texts_in("%Chats").contains("(you)\nGood morning"))
+	assert_eq(field.text, "")
+	assert_string_contains(_texts_in("%Chats"), "seconds of patience")
+	assert_lt(_width_needed(), _width_of_the_window(), "the page still fits")
+
+
 func test_lets_the_player_come_back_from_another_phone() -> void:
 	await _until(func() -> bool: return _text_of("%Status") == "Online")
 

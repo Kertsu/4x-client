@@ -12,7 +12,7 @@ const FILES := KEPT + "/line/files"
 const UNITS := "units.json"
 const MANIFEST := "/content/manifest"
 ## Every file that a client gets of the tests' pack.
-const FILE_COUNT := 19
+const FILE_COUNT := 20
 
 ## What the game came with. The server has the pack in `tests/content`, in which a guard costs 10.
 var app_folder: String

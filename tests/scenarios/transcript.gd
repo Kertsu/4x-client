@@ -18,6 +18,7 @@ extends FourXConnection
 const AccountStatus := preload("res://addons/4x_client/account/account_status.gd")
 const AnnouncementPage := preload("res://addons/4x_client/alliance/announcement_page.gd")
 const BaseState := preload("res://addons/4x_client/base/base_state.gd")
+const ChatPage := preload("res://addons/4x_client/chat/chat_page.gd")
 const DailyRewardStatus := preload("res://addons/4x_client/daily_reward/daily_reward_status.gd")
 const DropTable := preload("res://addons/4x_client/drop/drop_table.gd")
 const EventList := preload("res://addons/4x_client/event/event_list.gd")
@@ -168,6 +169,9 @@ static func _describe(request: Request, answer: Answer, is_mirrored: bool) -> St
 	if answer.body.has("opened"):
 		# What came out of an item is beside the base.
 		fields["opened"] = answer.body.opened
+	if request.is_action() and request.path.ends_with("/messages"):
+		# The client also takes from it which chat it is.
+		fields["channel"] = answer.body.channel
 	if request.path.ends_with("/events"):
 		# The client goes by the times. This holds them against the server's own word.
 		var events: Array = answer.body.events
@@ -252,6 +256,11 @@ static func _take(request: Request, content: JsonRecord) -> Object:
 			return FourXHelpRequest.of(content, "")
 		return HelpList.of(content, 0, "")
 
+	if request.path.get_slice("?", 0).ends_with("/messages"):
+		if request.is_action():
+			return FourXChatMessage.of(content, "")
+		return ChatPage.of(content, 0, "")
+
 	if request.path.begins_with("/map?"):
 		return MapPiece.of(content, content.moment_ms("asOf"), _pack, "")
 
@@ -288,6 +297,11 @@ static func _fields_of(object: Object, is_mirrored: bool) -> Dictionary:
 		# They are the members once more, in the order of ids that are random.
 		fields.erase("ally_ids")
 		fields.erase("hierarchy")
+	if object is FourXChatMessage:
+		# Everything is there once more without the underscore.
+		for name: String in fields.keys():
+			if name.begins_with("_"):
+				fields.erase(name)
 	if object is MapPiece:
 		# By their place, like the engine, but the mirror has changed that.
 		var bases: Array = fields["bases"]

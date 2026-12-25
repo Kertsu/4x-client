@@ -9,6 +9,8 @@ const MINUTES_PER_HOUR := 60
 
 const TOO_OLD := "This version is too old. Get the new one in the store. Your base waits for you."
 
+const CHATS: Dictionary[String, String] = {FourXChat.WORLD: "World", FourXChat.ALLIANCE: "Alliance"}
+
 
 static func resource(client: FourXClient, resource_id: String) -> String:
 	var amount := client.amount_of(resource_id)
@@ -354,6 +356,24 @@ static func offer_reward(client: FourXClient, content: FourXOffer) -> String:
 	return "Gives %s" % "; ".join(parts)
 
 
+static func chat(client: FourXClient, kind: String) -> String:
+	var title := CHATS[kind]
+	if not client.chat.is_known(kind):
+		return "%s: asking the server…" % title
+	var missing_for_any := client.chat.missing_for_posting(kind, "a")
+	if missing_for_any.any(
+		func(entry: FourXMissing) -> bool: return entry.reason == "NOT_IN_ALLIANCE"
+	):
+		return "%s: you are in none" % title
+	return "%s: nobody has written yet" % title if client.chat.messages(kind).is_empty() else title
+
+
+static func chat_author(message: FourXChatMessage) -> String:
+	var tag := "[%s] " % message.author_tag if message.author_tag else ""
+	var you := " (you)" if message.is_own else ""
+	return "%s%s%s" % [tag, message.author_name, you]
+
+
 static func missing(entries: Array[FourXMissing]) -> String:
 	var parts: PackedStringArray = []
 	for entry: FourXMissing in entries:
@@ -362,7 +382,7 @@ static func missing(entries: Array[FourXMissing]) -> String:
 				parts.append("%d more %s" % [entry.needed - entry.available, entry.id])
 			"PREREQUISITE_NOT_MET":
 				parts.append(_requirement(entry))
-			"OFFER_LOCKED":
+			"OFFER_LOCKED", "CHAT_REQUIREMENTS_NOT_MET":
 				var vip := "VIP level %d" % entry.needed
 				parts.append(vip if entry.any_of.is_empty() else _requirement(entry))
 			"OFFER_UNAVAILABLE":
@@ -387,6 +407,12 @@ static func missing(entries: Array[FourXMissing]) -> String:
 				parts.append("a %s" % entry.id)
 			"INVALID_TARGET":
 				parts.append("a job to speed up")
+			"CHAT_TEXT_TOO_LONG":
+				parts.append("%d characters fewer" % (entry.needed - entry.available))
+			"CHAT_RATE_LIMITED":
+				parts.append("%d seconds of patience" % entry.needed)
+			"NOT_IN_ALLIANCE":
+				parts.append("an alliance")
 			"ROLE_ALREADY_CHOSEN":
 				parts.append("you have a role, and it is for good")
 			_:

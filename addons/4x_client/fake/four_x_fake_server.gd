@@ -21,6 +21,7 @@ const FakeAllianceViews := preload("fake_alliance_views.gd")
 const FakeAlliances := preload("fake_alliances.gd")
 const FakeBase := preload("fake_base.gd")
 const FakeBuildHelp := preload("fake_build_help.gd")
+const FakeChat := preload("fake_chat.gd")
 const FakeClaims := preload("fake_claims.gd")
 const FakeContent := preload("fake_content.gd")
 const FakeDispatch := preload("fake_dispatch.gd")
@@ -38,12 +39,12 @@ const FakePlayer := preload("fake_player.gd")
 const FakePrizes := preload("fake_prizes.gd")
 const FakeProfiles := preload("fake_profiles.gd")
 const FakeRankings := preload("fake_rankings.gd")
+const FakeReader := preload("fake_reader.gd")
 const FakeRetirement := preload("fake_retirement.gd")
 const FakeSessions := preload("fake_sessions.gd")
 const FakeSpawns := preload("fake_spawns.gd")
 const FakeStore := preload("fake_store.gd")
 const FakeStreak := preload("fake_streak.gd")
-const FakeVip := preload("fake_vip.gd")
 const Formation := preload("../base/formation.gd")
 const FormationRules := preload("../formation/formation_rules.gd")
 const GameDay := preload("../time/game_day.gd")
@@ -108,6 +109,7 @@ var _profiles: FakeProfiles
 var _alliances: FakeAlliances
 var _alliance_orders: FakeAllianceOrders
 var _alliance_views: FakeAllianceViews
+var _chat: FakeChat
 var _map_view: FakeMapView
 ## The hostile armies and the places to gather from, which belong to nobody.
 var _spawns: FakeSpawns
@@ -125,6 +127,8 @@ var _last_player: FakePlayer:
 		_accounts.last_player = value
 var _prizes := FakePrizes.new()
 var _rankings := FakeRankings.new(_events, _players, _prizes)
+## A new one for every pack.
+var _reader: FakeReader
 
 var _is_next_answer_lost := false
 
@@ -146,8 +150,12 @@ func _init(pack: PackSource, clock: Clock = null) -> void:
 	_alliance_orders = FakeAllianceOrders.new(_pack, _alliances, build_help, _players)
 	_alliance_views = FakeAllianceViews.new(_alliances, build_help)
 	_map_view = FakeMapView.new(_pack, _map, _spawns, _nodes, _profiles)
-	_accounts = FakeAccounts.new(_pack, _events, _players, _sessions, _alliances, _profiles, _nodes)
+	_chat = FakeChat.new(_pack, _alliances, _profiles, _map.world_id)
+	_accounts = FakeAccounts.new(
+		_pack, _events, _players, _sessions, _alliances, _profiles, _nodes, _chat
+	)
 	_live = FakeLive.new(_clock, _alliances, _sessions, _now_ms, _refuses_line)
+	_reader = _new_reader()
 
 
 ## It forgets everybody when the game is closed.
@@ -503,6 +511,21 @@ func add_announcement(base_id: String, text: String) -> void:
 	doorbell_rang.emit()
 
 
+## Lets a player write in a chat, one of [constant FourXChat.WORLD] and
+## [constant FourXChat.ALLIANCE], by the ids that [method set_alliance] takes. They need nothing for
+## it and don't have to wait. If the server would refuse the text, or the player has no such chat,
+## nothing happens.
+func add_chat_message(base_id: String, kind: String, text: String) -> void:
+	var problem := "NOT_FOUND"
+	if _profiles.has(base_id):
+		problem = _chat.put(base_id, kind, text, _now_ms())
+	if problem:
+		push_error("The fake server refuses the message of %s: %s." % [base_id, problem])
+		return
+
+	doorbell_rang.emit()
+
+
 ## Lets a player ask to join an alliance, by the ids that [method set_alliance] takes. They don't
 ## have to wait after leaving another. If they are in one, nothing happens.
 func add_join_request(base_id: String, alliance_id: String) -> void:
@@ -578,6 +601,7 @@ func update_pack(pack: PackSource) -> void:
 	FakeRetirement.note(newer, _pack, _now_ms())
 	_pack.replace_with(newer)
 	_read(pack)
+	_reader = _new_reader()
 	_map.open(_pack.map)
 	for player: FakePlayer in [_last_player] + _players.values():
 		player.base.add_new(player.is_founded)
@@ -641,6 +665,12 @@ func _read(pack: PackSource) -> void:
 		push_error("The fake server can't read the pack: %s" % problem)
 
 
+func _new_reader() -> FakeReader:
+	return FakeReader.new(
+		_pack, _profiles, _alliance_views, _map_view, _events, _prizes, _store, _drops, _chat
+	)
+
+
 func _now_ms() -> int:
 	return _clock.ticks_ms() + _ahead_of_ticks_ms
 
@@ -678,26 +708,11 @@ func _handle(request: Request) -> Answer:
 	if refusal:
 		return refusal
 	var player := _sessions.get_player(request.token)
-	var shown := _show_to_everybody(request)
+	var shown := _reader.show_to_everybody(request, _now_ms())
 	if not shown:
 		shown = _rankings.answer(player, request, _now_ms())
 
 	return shown if shown else _handle_player(player, request)
-
-
-## What every player gets the same answer about. Null when the request is for something else.
-func _show_to_everybody(request: Request) -> Answer:
-	if request.method != Request.GET:
-		return null
-	if request.path.begins_with("/map?"):
-		return _map_view.answer(request.path.get_slice("?", 1), _now_ms())
-	if request.path.begins_with("/drops/"):
-		return _drops.answer(request.path.trim_prefix("/drops/").uri_decode())
-	if request.path.begins_with("/alliances/"):
-		return _alliance_views.look_up(request.path.trim_prefix("/alliances/").uri_decode())
-	if request.path.begins_with("/bases/") and request.path.ends_with("/profile"):
-		return _show_profile(request.path.get_slice("/", 2))
-	return null
 
 
 func _handle_player(player: FakePlayer, request: Request) -> Answer:
@@ -717,7 +732,8 @@ func _handle_player(player: FakePlayer, request: Request) -> Answer:
 	):
 		return _refuse(NOT_FOUND, "NOT_FOUND", "base not found")
 	if request.method == Request.GET:
-		return _show_part(player, steps.slice(2))
+		var part := _reader.show_part(player, steps.slice(2), _now_ms())
+		return part if part else _show_base(FOUND, player.base)
 
 	return _take_order(player, request, steps.slice(2))
 
@@ -731,50 +747,6 @@ func _refuses_line(request: Request) -> bool:
 
 	var player := _sessions.get_player(request.token)
 	return not player.is_founded or FakeLive.base_id_in(request) != player.base.id
-
-
-func _show_profile(base_id: String) -> Answer:
-	if not _profiles.has(base_id):
-		return _refuse(NOT_FOUND, "NOT_FOUND", "base not found")
-
-	return _give(_profiles.to_view(base_id))
-
-
-## `steps` is the path under the base, empty for the base itself.
-func _show_part(player: FakePlayer, steps: PackedStringArray) -> Answer:
-	var base := player.base.settled_to(_now_ms())
-	var where := "/".join(steps)
-	var about_alliance := _alliance_views.answer(base.id, where, _now_ms())
-	if about_alliance:
-		return about_alliance
-
-	var part: Dictionary
-	match where:
-		"sign-in":
-			part = FakeStreak.to_view(_pack, base, _now_ms())
-		"profile/unlocks":
-			part = _profiles.unlocks_to_view(base.id)
-		"vip":
-			part = FakeVip.to_view(_pack, base, _now_ms())
-		"quests":
-			# After this question the engine saves the base. Amounts are added up in other pieces
-			# from there on, which can show in the last digit.
-			player.base = base
-			part = base.quests.to_view(base, _now_ms())
-		"reports":
-			part = player.open_inbox(base)
-		"events":
-			part = _events.to_view(base, _now_ms())
-		"prizes":
-			part = _prizes.to_view(base, _now_ms())
-		"store":
-			part = _store.to_view(base, _now_ms())
-		"drops":
-			return _give(_drops.counts_to_view(base))
-		_:
-			return _show(FOUND, base)
-
-	return _give(part)
 
 
 func _found_base(player: FakePlayer, request: Request) -> Answer:
@@ -838,6 +810,8 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 			refusal = _change_profile(player, settled, body, request.key)
 		"alliance" when _alliance_orders.has(request, steps):
 			refusal = _alliance_orders.take(player, request, steps, _now_ms())
+		"chat" when _chat.has(request, steps):
+			refusal = _chat.take(player, request, steps, _now_ms())
 		"sign-in":
 			refusal = FakeClaims.claim_daily_reward(_pack, player, settled, request.key, _now_ms())
 		"vip" when steps.slice(1) == PackedStringArray(["daily"]):
@@ -861,7 +835,7 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 		return refusal
 
 	# These are no part of the base, so the engine doesn't save the base with them.
-	if order not in ["alliance", "reports"]:
+	if order not in ["alliance", "chat", "reports"]:
 		player.base = settled
 	player.done_keys.append(request.key)
 	if request.key in player.results:
@@ -872,6 +846,8 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 
 ## How the engine says that an order has worked whose answer isn't the base.
 func _status_after(steps: PackedStringArray) -> int:
+	if steps[0] == "chat":
+		return CREATED
 	if "/".join(steps) in ["alliance", "alliance/announcements", "alliance/build-help"]:
 		return CREATED
 	return Answer.NO_CONTENT if steps[-1] == "help" else FOUND

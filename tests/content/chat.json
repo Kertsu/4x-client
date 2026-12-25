@@ -1,0 +1,4 @@
+{
+    "world": { "maxLength": 40, "postIntervalSeconds": 10, "keep": 60 },
+    "alliance": { "requires": { "levels": [{ "buildingId": "hall", "level": 2 }], "vipLevel": 1 } }
+}

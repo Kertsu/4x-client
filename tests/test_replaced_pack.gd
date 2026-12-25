@@ -141,6 +141,10 @@ func _ask_everything(player: FourXClient) -> void:
 	player.profile.missing_for_rename("Rex")
 	player.alliance.missing_for_founding("The Hall", "HALL")
 	player.alliance.rewards()
+	for kind: String in [FourXChat.WORLD, FourXChat.ALLIANCE]:
+		player.chat.messages(kind)
+		player.chat.missing_for_posting(kind, "Hello")
+		player.chat.time_to_post(kind)
 	player.marches.capacity_of({"guard": 1})
 	player.marches.missing_for_spawn("den", {"guard": 1})
 	player.marches.missing_for_node("meadow", {"guard": 1})

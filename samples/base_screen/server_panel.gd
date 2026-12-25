@@ -4,6 +4,8 @@ extends VBoxContainer
 ## `pack` has the one that the game comes with. `is_old` says that the server has another one.
 signal server_chosen(connection: FourXConnection, pack: FourXServerPack, is_old: bool)
 signal new_player_pressed
+## The player wants to be in an alliance, or out of it.
+signal alliance_pressed
 
 const PACK_FOLDER := "res://samples/base_screen/pack"
 ## Of a game that wasn't updated for a while. It has less in it, and a guard costs more.
@@ -36,6 +38,8 @@ const RIVALS: Dictionary[String, int] = {"Ada": 12, "Bob": 3}
 const SECONDS_UNTIL_PRIZE_ENDS := 60
 const PRIZE: Dictionary[String, int] = {"wood": 300, "gems": 5}
 const PRIZE_ITEMS: Dictionary[String, int] = {"speed-up": 1}
+## The neighbour who writes in the chats.
+const WRITER := "Ada"
 const SECONDS_UNTIL_QUEST_STARTS := 10
 const SLEEP_SECONDS := 3600
 const DAY_SECONDS := 24 * 3600
@@ -46,11 +50,16 @@ const APP_VERSION := "1.0.0"
 const NEXT_APP_VERSION := "2.0.0"
 const NEW_CODE := "A_CODE_FROM_A_NEWER_ENGINE"
 
+## The id of the player's alliance, for the neighbour who writes there. Empty for none.
+var alliance_id := ""
+
 var _fake: FourXFakeServer
 ## How much more a guard costs on the fake server than in the pack of the sample.
 var _more_food := 0
-## The ids of the rivals, by their names.
-var _rival_ids: Dictionary[String, String] = {}
+## The ids of the neighbours, by their names.
+var _neighbour_ids: Dictionary[String, String] = {}
+## How many messages the neighbour has written.
+var _written := 0
 ## When the quest of the new season starts there, in Unix seconds. 0 until that has begun.
 var _quest_starts_at := 0
 ## How far the fake server's time is ahead.
@@ -73,6 +82,8 @@ var _slept_seconds := 0
 @onready var _short_offer: Button = %ShortOffer
 @onready var _short_event: Button = %ShortEvent
 @onready var _short_prize: Button = %ShortPrize
+@onready var _somebody_writes: Button = %SomebodyWrites
+@onready var _join_alliance: Button = %JoinAlliance
 @onready var _raise_price: Button = %RaisePrice
 @onready var _need_update: Button = %NeedUpdate
 @onready var _season: Button = %Season
@@ -101,6 +112,8 @@ func _ready() -> void:
 	_short_offer.pressed.connect(_put_offer_on_sale)
 	_short_event.pressed.connect(_start_event)
 	_short_prize.pressed.connect(_add_prize)
+	_somebody_writes.pressed.connect(_write)
+	_join_alliance.pressed.connect(alliance_pressed.emit)
 	_raise_price.pressed.connect(_raise_the_price)
 	_need_update.pressed.connect(
 		func() -> void: _fake.set_min_version(FourXApp.ANDROID, NEXT_APP_VERSION)
@@ -141,7 +154,9 @@ func _choose(server: int) -> void:
 	_fake = FourXFakeServer.new(FourXPackFolder.new(PACK_FOLDER))
 	_fake.answer_delay_seconds = SIGN_IN_DELAY_SECONDS
 	_more_food = 0
-	_rival_ids.clear()
+	_neighbour_ids.clear()
+	alliance_id = ""
+	_written = 0
 	_quest_starts_at = 0
 	_slept_seconds = 0
 	_no_connection.set_pressed_no_signal(false)
@@ -195,9 +210,7 @@ func _start_event() -> void:
 		"building-spree", SECONDS_UNTIL_EVENT_BEGINS, SECONDS_UNTIL_EVENT_ENDS
 	)
 	for rival: String in RIVALS:
-		if rival not in _rival_ids:
-			_rival_ids[rival] = _fake.add_player(rival)
-		_fake.set_event_points(event_id, RIVALS[rival], _rival_ids[rival])
+		_fake.set_event_points(event_id, RIVALS[rival], _id_of(rival))
 
 
 func _add_prize() -> void:
@@ -208,6 +221,21 @@ func _add_prize() -> void:
 		FourXPrize.EVENT_PLACE,
 		{"templateId": "building-spree", "rank": 1}
 	)
+
+
+func _id_of(neighbour: String) -> String:
+	if neighbour not in _neighbour_ids:
+		_neighbour_ids[neighbour] = _fake.add_player(neighbour)
+	return _neighbour_ids[neighbour]
+
+
+func _write() -> void:
+	_written += 1
+	var writer := _id_of(WRITER)
+	_fake.add_chat_message(writer, FourXChat.WORLD, "Hello world, no. %d" % _written)
+	if alliance_id:
+		_fake.set_alliance(writer, alliance_id)
+		_fake.add_chat_message(writer, FourXChat.ALLIANCE, "Hello friends, no. %d" % _written)
 
 
 func _choose_engine() -> void:

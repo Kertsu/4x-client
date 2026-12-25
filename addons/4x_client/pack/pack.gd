@@ -13,6 +13,7 @@ signal replaced
 
 const AllianceDefinition := preload("alliance_definition.gd")
 const BuildingDefinition := preload("building_definition.gd")
+const ChatDefinition := preload("chat_definition.gd")
 const EncounterDefinition := preload("encounter_definition.gd")
 const EncounterLevel := preload("encounter_level.gd")
 const Grants := preload("grants.gd")
@@ -76,6 +77,9 @@ var profile: ProfileDefinition
 ## What alliances are like.
 var alliance: AllianceDefinition
 
+## Which chats there are.
+var chat: ChatDefinition
+
 ## What healing costs and takes.
 var healing: HealingDefinition
 
@@ -129,6 +133,8 @@ func _init(source: PackSource) -> void:
 		grants[Grants.MARCHES] = Grants.DEFAULT_MARCHES
 	grants.merge(Grants.DEFAULTS)
 	vip = VipLadder.new(_read_settings(source, "vip"))
+
+	chat = ChatDefinition.new(_read_settings(source, "chat"))
 
 	var time := _read_settings(source, "time")
 	day_starts_at_hour = time.whole_number("dayStartsAtHourUtc", DEFAULT_DAY_START)

@@ -65,7 +65,7 @@ Client.pack_changed.connect(rebuild_screens)
 
 - **When the signal comes, every question is answered from the new pack:** costs, what is missing, the lists of what there is, and the base. It comes once for each change, and never for a pack that was new at `sign_in()`.
 - **Make lists and rows anew,** and ask again for everything that came from the pack. A `FourXCost`, a `FourXItem` or a `FourXOffer` that the game holds is of the old one. Ids, jobs, perks, marches and reports stay good, and so do orders that are under way.
-- **Some parts have to read again.** What the store, quests, events, VIP, the map, the daily reward, the chances, `alliance.rewards()` and `alliance.build_help()` say has something of the pack in it. So they know nothing at that moment, like right after `sign_in()`: `is_known()`, and for the last two `are_rewards_known()` and `is_build_help_known()`, is false until `changed` comes. The profile, the rest of the alliance, the reports, the prizes and the account keep what they know.
+- **Some parts have to read again.** What the store, quests, events, VIP, the map, the daily reward, the chances, `alliance.rewards()` and `alliance.build_help()` say has something of the pack in it. So they know nothing at that moment, like right after `sign_in()`: `is_known()`, and for the last two `are_rewards_known()` and `is_build_help_known()`, is false until `changed` comes. The profile, the rest of the alliance, the chats that stay open, the reports, the prizes and the account keep what they know.
 - **It comes soon, not at once.** The server names its pack with every answer, and the client asks for nothing only to find out. So a game in which nothing happens hears of it with its next request.
 - **An order can be a moment ahead.** Until the client has read the new pack, the server may ask a price that the screen doesn't show yet. An order or a read in that time also brings what the new server says about the base, such as a larger store, a few seconds before the signal.
 - **When the new pack can't be read,** the game goes on with the old one, and the log has a warning. The client tries again after ten seconds, and then less and less often. A pack that it can't use isn't tried again.
@@ -382,7 +382,7 @@ The server can tell by itself what is new in the player's [alliance](#the-allian
 Client.alliance.changed.connect(redraw)    # as without it, only sooner
 ```
 
-- **What comes at once:** who joined or left, that the player was let in or sent away, that the alliance has ended, and a new announcement. It shows within about a second, on a screen that asks. Everything else still comes when the client asks again, also in the alliance: who asks to join, ranks, titles, another name or leader, and build help.
+- **What comes at once:** who joined or left, that the player was let in or sent away, that the alliance has ended, and a new announcement. The [chat](#chat) of the alliance becomes that of the new one, or empty, but new messages in it aren't told. All of it shows within about a second, on a screen that asks. Everything else still comes when the client asks again, also in the alliance: who asks to join, ranks, titles, another name or leader, and build help.
 - **It only makes things faster.** A message just says what may be old, and the client reads that as before. So nothing is lost when the server has no live updates, a network lets no WebSocket through, or the connection breaks. The client opens another one, after pauses that grow up to ten minutes.
 - **What nobody looks at isn't read,** also when there is news of it. Many messages in one moment lead to one read.
 - **An app in the background has no connection.** It opens one when the player is back, and reads what may have changed.
@@ -1153,6 +1153,40 @@ await alliance.announce(field.text)
 - **Who wrote it** has the name and picture of now, not of then. An author can have left the alliance or deleted their account, and what they wrote stays. Then the name comes a moment later, and `author_name` is empty until then, as for [those who ask to join](#joining-one).
 - **A new member** sees those from before, too. Whoever leaves or is sent away sees none any more, and when an alliance ends, they are gone for good.
 
+## Chat
+
+Players talk with everybody in their world, and with everybody in their alliance:
+
+```gdscript
+var chat := Client.chat
+
+chat.changed.connect(redraw)                         # the client has looked for new ones
+chat.is_open(FourXChat.WORLD)                        # whether the game has this chat
+for message in chat.messages(FourXChat.WORLD):       # the oldest first
+	add_message(message.author_name, message.text)
+
+older_button.visible = chat.has_older_messages(FourXChat.WORLD)
+await chat.older_messages(FourXChat.WORLD)           # puts up to 50 before the others
+
+for missing in chat.missing_for_posting(FourXChat.ALLIANCE, field.text):    # while the player writes
+	show_missing(missing)
+chat.time_to_post(FourXChat.ALLIANCE)                # seconds until the player may write again
+await chat.post(FourXChat.ALLIANCE, field.text)
+```
+
+- **Which chats there are** says `chat.json` of the content pack, by the kinds `world` and `alliance`. Without the file, or without the kind in it, that chat is closed: `is_open()` is false, it is empty, nothing is read, and `post()` gives `NOT_ENABLED`. A [new pack](#a-new-pack-while-the-game-runs) can open and close one while the game runs, so ask again at `pack_changed`.
+- **A chat is read only while you ask about it.** Ask a few times a second while the player looks at it, and what others write shows within 3 to 4 seconds. One that is hidden costs nothing, so don't ask about it. `is_known()` tells an empty chat from one that isn't there yet.
+- **`changed` comes after every look,** also when nobody has written, and it is for both chats. Compare the `id` of the first and the last message with those on the screen before you draw the list again. Don't take `seq` for that: the chat of another alliance counts from 1 again.
+- **Nothing is missing in the list,** nothing is in it twice, and it is in the order of `seq`, which counts up by one with every message. Go by that and not by `posted_ms`: with several servers, a later message can have an earlier moment.
+- **The newest 50 come by themselves,** the older ones with `older_messages()`. The server keeps as many as the pack says in `keep`, and what it drops goes from the list, too, when new ones come. So the list never gets longer than that. After a long sleep, or a long time in which nobody asked, the server can have dropped what came right after the last message in the list. Then the list begins anew with the newest, and `older_messages()` has the rest.
+- **Who wrote it** is in the message as it was then: `author_name`, `author_avatar`, `author_frame` and `author_tag`. `author_id` leads to the base as it is now. When an account is deleted, what it wrote stays, under a name like `Base-1a2b3c4d`. A message that the client has read before that keeps the name it had.
+- **Show the name and the text in a `Label` each.** Both are plain text of another player, so never put them in a `RichTextLabel` with BBCode. They can also have characters that turn the direction of writing around for all that follows. In a `Label` of their own they can only do that to themselves. If you have to join them into one text, put `\u2068` before and `\u2069` after each of them.
+- **The own message is in the list with the result,** together with what others wrote just before it. An answer that gets lost doesn't post it twice. Only after `NO_ANSWER` or `SERVER_BUSY` nobody can say whether it was posted. The list shows it once the connection is back, so let the player look before they send it again.
+- **The text** can have several lines and as many characters as the pack says in `maxLength`, or 500. Spaces at its ends don't count. An emoji is one character, and only those that are put together from several count as more. Too long is `CHAT_TEXT_TOO_LONG`, with the length in `needed` and the most in `available`. A text in which nothing shows is `INVALID_CHAT_TEXT`. The server doesn't look for banned words, and nobody can change or delete a message.
+- **The player waits after each message,** for as long as the pack says in `postIntervalSeconds`, or 5 seconds, and in each chat on its own. `time_to_post()` counts it down, and `missing_for_posting()` has `CHAT_RATE_LIMITED` with the seconds in `needed`. The client counts from the player's last message in the list. After a restart it finds that when it reads the chat. When so many others have written since that it isn't among the newest 50, the server refuses, and `time_to_post()` stays 0: the server says the moment only in words.
+- **Writing can need something:** buildings, research or a VIP level, by `requires` of the pack. `missing_for_posting()` has one `CHAT_REQUIREMENTS_NOT_MET` for each, with the levels in `any_of`, or the VIP level in `needed`. Reading needs nothing.
+- **The chat of the alliance** is that of the alliance the player is in now. A new member sees what was written before them. Whoever leaves or is sent away sees nothing of it any more, and in another alliance, the list is that of the new one. With [live updates](#live-updates), that shows within about a second. For a player in none it is empty, `is_known()` is true all the same, and `missing_for_posting()` has `NOT_IN_ALLIANCE`. That is how to tell it from a chat in which nobody has written.
+
 ## Deleting the account
 
 Both app stores ask for it: a player who can make an account has to be able to delete it inside the game, without writing to anybody. `account` is the part for that:
@@ -1200,9 +1234,9 @@ Besides:
 - Say that an app will soon be too old, before the server refuses it.
 - Find an alliance without its id, or invite somebody.
 - Show the power of a base or an alliance, or say how much an alliance wants from those who join.
-- Chat with the members of an alliance.
+- Say how many messages of a [chat](#chat) are new and mark them as read, or let two players write to each other.
 - Claim a single payout of a rank or a title, or say when the next one comes.
-- Hear of anything but the alliance by [live updates](#live-updates), or use them in a browser. The client goes on asking as often while they work.
+- Hear of anything but the alliance, such as a new message in a [chat](#chat), by [live updates](#live-updates), or use them in a browser. The client goes on asking as often while they work.
 - Count the troops of allies in the garrison, or tell of an attack on the base.
 - Everything else the engine has: attacks on other bases, rallies and so on. An order the client doesn't know can't be given through it.
 - Send units to anything but a hostile army or a node, or show the map of another world. A march of another kind, sent with something else than this client, takes up its place in `limit()` but isn't in `all()`. So do units that help an ally.

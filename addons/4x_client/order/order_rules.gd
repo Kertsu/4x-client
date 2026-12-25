@@ -20,6 +20,17 @@ static func unmet(
 	return missing
 
 
+## The same with the code `reason`, for what isn't an order on the base.
+static func unmet_as(
+	reason: String, pack: Pack, base: BaseState, requirements: Array[Requirement], now_ms: int
+) -> Array[FourXMissing]:
+	var missing := unmet(base, requirements, now_ms)
+	leave_out_retired(pack, base, missing, now_ms)
+	for entry: FourXMissing in missing:
+		entry.reason = reason
+	return missing
+
+
 ## Leaves in `missing` what the player can still do about it. Of several levels that are each
 ## enough, one can be of a building or a research that was taken out, for those who have it already.
 ## Nobody else gets there, but for a job that still runs.

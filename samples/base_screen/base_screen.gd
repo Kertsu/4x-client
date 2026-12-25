@@ -6,6 +6,7 @@ extends Control
 
 const AccountRow := preload("account_row.gd")
 const BuildingRow := preload("building_row.gd")
+const ChatBox := preload("chat_box.gd")
 const DailyRewardRow := preload("daily_reward_row.gd")
 const EventRanking := preload("event_ranking.gd")
 const EventRewards := preload("event_rewards.gd")
@@ -40,6 +41,7 @@ var _store_list: StoreList
 var _event_rewards: EventRewards
 var _event_ranking: EventRanking
 var _prize_list: PrizeList
+var _chat_boxes: Array[ChatBox] = []
 var _inbox: Inbox
 var _account_row: AccountRow
 var _news: PackedStringArray = []
@@ -71,6 +73,7 @@ var _is_account_gone := false
 @onready var _healing: Container = %Healing
 @onready var _units: Container = %Units
 @onready var _research: Container = %Research
+@onready var _chats: Container = %Chats
 @onready var _reports: Container = %Reports
 @onready var _account: Container = %Account
 
@@ -85,6 +88,7 @@ func _ready() -> void:
 	_try_again.pressed.connect(_on_try_again_pressed)
 	_server_panel.server_chosen.connect(_play_on)
 	_server_panel.new_player_pressed.connect(_play_as_new_player)
+	_server_panel.alliance_pressed.connect(_on_alliance_pressed)
 	_server_panel.choose_fake_server()
 
 
@@ -113,6 +117,7 @@ func _play_on(connection: FourXConnection, pack: FourXServerPack, is_old: bool) 
 	_client.store.changed.connect(_redraw)
 	_client.events.changed.connect(_redraw)
 	_client.prizes.changed.connect(_redraw)
+	_client.chat.changed.connect(_redraw)
 	_client.reports.changed.connect(_redraw)
 	_client.reports.arrived.connect(_on_report_arrived)
 	_client.drops.changed.connect(_redraw)
@@ -132,6 +137,7 @@ func _play_on(connection: FourXConnection, pack: FourXServerPack, is_old: bool) 
 
 func _play_as_new_player() -> void:
 	_client.sign_out()
+	_server_panel.alliance_id = ""
 
 	@warning_ignore("missing_await")
 	_sign_in()
@@ -208,6 +214,17 @@ func _on_try_again_pressed() -> void:
 	_sign_in()
 
 
+## Only for the chat of an alliance. The sample of the profiles shows all that an alliance has.
+func _on_alliance_pressed() -> void:
+	var alliance := _client.alliance
+	var is_member := alliance.mine() != null
+	var result := await alliance.leave() if is_member else await alliance.found("The Hall")
+	if not result.ok:
+		_tell("Alliance: %s" % result.reason)
+	var mine := alliance.mine()
+	_server_panel.alliance_id = mine.id if mine else ""
+
+
 func _on_build_finished(build: FourXBuild) -> void:
 	_tell(
 		"The %s is now level %d." % [Wording.building(build.building_id, build.slot), build.level]
@@ -282,6 +299,11 @@ func _add_rows() -> void:
 	_prize_list.told.connect(_tell)
 	_prizes.add_child(_prize_list)
 
+	for kind: String in [FourXChat.WORLD, FourXChat.ALLIANCE]:
+		var box := ChatBox.new(_client, kind)
+		box.told.connect(_tell)
+		_chats.add_child(box)
+		_chat_boxes.append(box)
 	_inbox = Inbox.new(_client)
 	_inbox.told.connect(_tell)
 	_reports.add_child(_inbox)
@@ -328,6 +350,8 @@ func _clear_rows() -> void:
 		label.queue_free()
 	for row: OrderRow in _rows:
 		row.queue_free()
+	for box: ChatBox in _chat_boxes:
+		box.queue_free()
 	if _daily_reward_row:
 		_vip_row.queue_free()
 		_daily_reward_row.queue_free()
@@ -341,6 +365,7 @@ func _clear_rows() -> void:
 		_account_row.queue_free()
 	_resource_labels.clear()
 	_rows.clear()
+	_chat_boxes.clear()
 	_vip_row = null
 	_daily_reward_row = null
 	_quest_list = null
@@ -375,6 +400,8 @@ func _redraw() -> void:
 		_prize_list.redraw()
 		_inbox.redraw()
 		_account_row.redraw()
+	for box: ChatBox in _chat_boxes:
+		box.redraw()
 	for row: OrderRow in _rows:
 		row.redraw()
 

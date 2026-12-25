@@ -79,6 +79,14 @@ extends RefCounted
 ## [member available] the most it can have. Most emojis count as one here.
 ## [br]- [code]ANNOUNCEMENT_RATE_LIMITED[/code]: [member needed] is how many seconds the alliance
 ## still has to wait until somebody can write to all its members again.
+## [br]- [code]NOT_ENABLED[/code]: the game has no such chat.
+## [br]- [code]INVALID_CHAT_TEXT[/code]: the text has nothing that shows.
+## [br]- [code]CHAT_TEXT_TOO_LONG[/code]: the numbers are like those of
+## [code]ANNOUNCEMENT_TOO_LONG[/code].
+## [br]- [code]CHAT_REQUIREMENTS_NOT_MET[/code]: like [code]OFFER_LOCKED[/code], for writing in a
+## chat.
+## [br]- [code]CHAT_RATE_LIMITED[/code]: [member needed] is how many seconds the player still has to
+## wait until they can write there again.
 ## [br]- [code]ALLIANCE_BUILD_HELP_DISABLED[/code]: the game has no build help.
 ## [br]- [code]UNKNOWN_ACTIVE_UPGRADE[/code], [code]BUILD_HELP_ALREADY_REQUESTED[/code]:
 ## [member id] is the building. Its upgrade has ended, or the player has asked for help with it.

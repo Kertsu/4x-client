@@ -24,7 +24,7 @@ extends Node
 ## What isn't about the base itself has a [FourXPart] of its own, such as
 ## [member daily_reward], [member quests], [member map], [member store], [member marches],
 ## [member formations], [member events], [member prizes], [member reports], [member profile],
-## [member alliance], [member vip], [member drops] and [member account].
+## [member alliance], [member chat], [member vip], [member drops] and [member account].
 
 ## There is news about the base: from an order, a job that ended, a march that moved, or a read. Ask
 ## again for what the screen shows.
@@ -97,6 +97,7 @@ const Answer := preload("connection/answer.gd")
 const BaseKeeper := preload("base/base_keeper.gd")
 const BaseState := preload("base/base_state.gd")
 const Catalog := preload("order/catalog.gd")
+const ChatRoom := preload("chat/chat_room.gd")
 const Clock := preload("time/clock.gd")
 const Courier := preload("connection/courier.gd")
 const Deletion := preload("account/deletion.gd")
@@ -158,6 +159,8 @@ var profile: FourXProfile
 ## them, the way into one, leading it, what the player's rank and title pay, and helping each other
 ## to build.
 var alliance: FourXAlliances
+## What players write to everybody in their world, and to their alliance.
+var chat: FourXChat
 ## The VIP ladder: the player's points and level, what the next one takes, and what the level gives
 ## every day.
 var vip: FourXVip
@@ -262,7 +265,14 @@ func _init(
 	reports = FourXReports.new(reports_keeper, _next_payment_ms)
 	_live.missed.connect(reports_keeper.outdate)
 	var alliance_keeper := _new_part_keeper()
-	alliance = FourXAlliances.new(alliance_keeper, _pack, _clock, map_keeper.outdate, _live)
+	var chat_keeper := _new_part_keeper()
+	var alliance_chat := ChatRoom.new(chat_keeper, _pack, FourXChat.ALLIANCE)
+	chat = FourXChat.new(chat_keeper, _pack, _vip_standing, alliance_chat)
+	_live.missed.connect(alliance_chat.outdate)
+	_live.alliance_changed.connect(alliance_chat.outdate)
+	alliance = FourXAlliances.new(
+		alliance_keeper, _pack, _clock, map_keeper.outdate, alliance_chat.follow_alliance, _live
+	)
 	# The map shows its tag, and the alliance shows the name and the picture of every member.
 	alliance_keeper.ordered.connect(map_keeper.outdate)
 	profile_keeper.ordered.connect(alliance_keeper.outdate_for_order)
