@@ -1,0 +1,4 @@
+{
+    "world": { "maxLength": 200 },
+    "alliance": { "requires": { "levels": [{ "buildingId": "hall", "level": 2 }] } }
+}

@@ -29,6 +29,8 @@ Tick "Start with an old pack" to see [the server's pack](client.md#the-servers-p
 
 "Event for 30 s" also shows a ranking. Train some guards while it runs to be among the first three, and 35 seconds after its end a prize is there. "Prize for 1 min" gives one right away, with more in it than the stores have room for. Spend some wood, and the warning goes.
 
+Open a chat at the end of the screen to read it and write in it. Only an open one is read. "Somebody writes" lets a neighbour write in that of the world. Press "Alliance" to found one for its chat, and the neighbour comes along and writes there, too. Writing there needs the second level of the hall. Press it again to leave.
+
 "Need a newer app" lets the fake server refuse the sample, which says there that it is version 1.0.0 on Android. The screen then shows what a player would see. Choose the server again to start over.
 
 The map has a content pack of its own, so its engine is `scripts/run_engine.sh ../pinned-engine samples/map_screen/pack`. Press "New player" a few times to see others on it: those from before still stand there. Tap an army to send guards against it, or a place to gather from to let them fetch something. "Call back" brings them home early. "Let somebody fight for it" sends a neighbour there, with as many guards as the box says: more than yours drive them off, and fewer are beaten. "Save guards" keeps how many go as a formation, and "Send formation" sends it with one tap. Tick "Guards the base" to see who would defend it.
@@ -63,6 +65,8 @@ Luck is the same on both when a scenario says so: `fix_rolls()` gives the number
 `join()` brings a second player. The recorded answers have everything of the first player and then everything of the second, because two servers can answer two players in a different order. So a scenario in which one player waits for what the other did has to await that first.
 
 The engine gives a new base any free place at the edge of the map, so the map in `tests/content/` has room for only two, and is the same when seen in a mirror along its diagonal. `transcript.gd` uses that mirror, so the recorded answers don't depend on who got which place. Keep it that way: put new things on the diagonal. The way there is then as long from both places, too. A third player in a scenario is refused with `MAP_FULL`.
+
+`tests/content/` has a chat for the world that keeps only 60 messages, so that a scenario gets to see how the server drops the oldest. That of the alliance asks for a level and for VIP. The other packs have no chat.
 
 A scenario for three or more players has a script with a pack of its own: `pack_folder()` says which, and `tests/content_with_room/` is one with a bigger map. In `tests/content_for_three/`, all three can be in one alliance, and in `tests/content_with_ranks/` that has ranks and titles. In `tests/content_with_identity/`, another name or tag of an alliance costs something and starts a wait, and in `tests/content_with_help/` its members can help each other to build. Nobody can say who gets which place there, so the recorded answers leave the places out. Don't look at the map in such a scenario. The runner starts the engine again for another pack, on a database of its own.
 

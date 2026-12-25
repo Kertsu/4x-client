@@ -60,16 +60,25 @@ var _build_help: BuildHelp
 var _before: Membership
 ## To call when somebody has come or gone or the tag is another one, because the map shows both.
 var _outdate_map: Callable
+## To call with the id of the alliance whenever the server has said which one it is, or with an
+## empty one for none: `func(alliance_id: String) -> void`.
+var _tell_alliance: Callable
 ## When the player can be in another alliance, as far as the client knows.
 var _wait_ends_ms := FoundingRules.NO_WAIT_MS
 
 
 func _init(
-	keeper: PartKeeper, pack: Pack, clock: Clock, outdate_map: Callable, live: LiveUpdates
+	keeper: PartKeeper,
+	pack: Pack,
+	clock: Clock,
+	outdate_map: Callable,
+	tell_alliance: Callable,
+	live: LiveUpdates
 ) -> void:
 	super(keeper)
 	_pack = pack
 	_outdate_map = outdate_map
+	_tell_alliance = tell_alliance
 	_kept = keeper.keep(PATH, _to_membership)
 	_kept.follows_pack = false
 	_kept.taken.connect(_on_taken)
@@ -797,6 +806,7 @@ func _on_taken(membership: Membership) -> void:
 	if _before and not _before.is_same_on_map(membership):
 		_outdate_map.call()
 	_before = membership
+	_tell_alliance.call(membership.alliance_id())
 
 
 func _to_membership(answer: JsonRecord, at_ms: int) -> Membership:

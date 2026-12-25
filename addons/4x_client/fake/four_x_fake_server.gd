@@ -21,6 +21,7 @@ const FakeAllianceViews := preload("fake_alliance_views.gd")
 const FakeAlliances := preload("fake_alliances.gd")
 const FakeBase := preload("fake_base.gd")
 const FakeBuildHelp := preload("fake_build_help.gd")
+const FakeChat := preload("fake_chat.gd")
 const FakeClaims := preload("fake_claims.gd")
 const FakeContent := preload("fake_content.gd")
 const FakeDispatch := preload("fake_dispatch.gd")
@@ -108,6 +109,7 @@ var _profiles: FakeProfiles
 var _alliances: FakeAlliances
 var _alliance_orders: FakeAllianceOrders
 var _alliance_views: FakeAllianceViews
+var _chat: FakeChat
 var _map_view: FakeMapView
 ## The hostile armies and the places to gather from, which belong to nobody.
 var _spawns: FakeSpawns
@@ -148,7 +150,10 @@ func _init(pack: PackSource, clock: Clock = null) -> void:
 	_alliance_orders = FakeAllianceOrders.new(_pack, _alliances, build_help, _players)
 	_alliance_views = FakeAllianceViews.new(_alliances, build_help)
 	_map_view = FakeMapView.new(_pack, _map, _spawns, _nodes, _profiles)
-	_accounts = FakeAccounts.new(_pack, _events, _players, _sessions, _alliances, _profiles, _nodes)
+	_chat = FakeChat.new(_pack, _alliances, _profiles, _map.world_id)
+	_accounts = FakeAccounts.new(
+		_pack, _events, _players, _sessions, _alliances, _profiles, _nodes, _chat
+	)
 	_live = FakeLive.new(_clock, _alliances, _sessions, _now_ms, _refuses_line)
 	_reader = _new_reader()
 
@@ -506,6 +511,21 @@ func add_announcement(base_id: String, text: String) -> void:
 	doorbell_rang.emit()
 
 
+## Lets a player write in a chat, one of [constant FourXChat.WORLD] and
+## [constant FourXChat.ALLIANCE], by the ids that [method set_alliance] takes. They need nothing for
+## it and don't have to wait. If the server would refuse the text, or the player has no such chat,
+## nothing happens.
+func add_chat_message(base_id: String, kind: String, text: String) -> void:
+	var problem := "NOT_FOUND"
+	if _profiles.has(base_id):
+		problem = _chat.put(base_id, kind, text, _now_ms())
+	if problem:
+		push_error("The fake server refuses the message of %s: %s." % [base_id, problem])
+		return
+
+	doorbell_rang.emit()
+
+
 ## Lets a player ask to join an alliance, by the ids that [method set_alliance] takes. They don't
 ## have to wait after leaving another. If they are in one, nothing happens.
 func add_join_request(base_id: String, alliance_id: String) -> void:
@@ -647,7 +667,7 @@ func _read(pack: PackSource) -> void:
 
 func _new_reader() -> FakeReader:
 	return FakeReader.new(
-		_pack, _profiles, _alliance_views, _map_view, _events, _prizes, _store, _drops
+		_pack, _profiles, _alliance_views, _map_view, _events, _prizes, _store, _drops, _chat
 	)
 
 
@@ -790,6 +810,8 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 			refusal = _change_profile(player, settled, body, request.key)
 		"alliance" when _alliance_orders.has(request, steps):
 			refusal = _alliance_orders.take(player, request, steps, _now_ms())
+		"chat" when _chat.has(request, steps):
+			refusal = _chat.take(player, request, steps, _now_ms())
 		"sign-in":
 			refusal = FakeClaims.claim_daily_reward(_pack, player, settled, request.key, _now_ms())
 		"vip" when steps.slice(1) == PackedStringArray(["daily"]):
@@ -813,7 +835,7 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 		return refusal
 
 	# These are no part of the base, so the engine doesn't save the base with them.
-	if order not in ["alliance", "reports"]:
+	if order not in ["alliance", "chat", "reports"]:
 		player.base = settled
 	player.done_keys.append(request.key)
 	if request.key in player.results:
@@ -824,6 +846,8 @@ func _take_order(player: FakePlayer, request: Request, steps: PackedStringArray)
 
 ## How the engine says that an order has worked whose answer isn't the base.
 func _status_after(steps: PackedStringArray) -> int:
+	if steps[0] == "chat":
+		return CREATED
 	if "/".join(steps) in ["alliance", "alliance/announcements", "alliance/build-help"]:
 		return CREATED
 	return Answer.NO_CONTENT if steps[-1] == "help" else FOUND

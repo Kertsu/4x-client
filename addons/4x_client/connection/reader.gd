@@ -24,6 +24,10 @@ var is_awaited := false:
 		if _request:
 			_request.is_awaited = value
 
+## The path that the last answer is about, for whoever changes `path` between two reads. A read that
+## waited can have left with the one before.
+var answered_path := ""
+
 ## Whether the next read has to know what was there before the next order. Then it is false again.
 var goes_first := false
 
@@ -87,6 +91,7 @@ func _read_until_current() -> void:
 		is_current = answer.sent_ticks_ms >= _outdated_ticks_ms or not answer.is_final()
 		_is_asked_again = false
 		if not _is_stopped:
+			answered_path = _request.path
 			answered.emit(answer)
 		is_current = is_current and not _is_asked_again
 

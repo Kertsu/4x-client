@@ -104,6 +104,24 @@ func test_an_announcement_waits_for_the_reads_after_it() -> void:
 	_expect_silence_after(1.5, ["announcements", "alliance"])
 
 
+func test_a_chat_message_waits_for_its_answer() -> void:
+	_start(func() -> FourXResult: return await client.chat.post(FourXChat.WORLD, "One"))
+	_expect_silence_after(0.5, ["messages"])
+
+
+## Nobody has looked at the chat, so its newest messages are read with the own one.
+func test_a_chat_message_waits_for_the_read_after_it() -> void:
+	_start(func() -> FourXResult: return await client.chat.post(FourXChat.WORLD, "One"))
+	_expect_silence_after(1.5, ["messages", "messages"])
+
+
+## The second call waits for the first one's.
+func test_older_chat_messages_wait_for_their_answer() -> void:
+	_start(func() -> FourXResult: return await client.chat.older_messages(FourXChat.WORLD))
+	_start(func() -> FourXResult: return await client.chat.older_messages(FourXChat.WORLD))
+	_expect_silence_after(0.5, ["messages"])
+
+
 func test_a_sign_in_waits_for_its_answer() -> void:
 	client.sign_out()
 	_start(func() -> FourXResult: return await client.sign_in())

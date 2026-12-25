@@ -59,10 +59,7 @@ static func _cost(pack: Pack, base: BaseState, terms: OfferTerms) -> FourXCost:
 static func _unmet(
 	pack: Pack, base: BaseState, terms: OfferTerms, now_ms: int, vip_level: int
 ) -> Array[FourXMissing]:
-	var entries := OrderRules.unmet(base, terms.requires, now_ms)
-	OrderRules.leave_out_retired(pack, base, entries, now_ms)
-	for entry: FourXMissing in entries:
-		entry.reason = "OFFER_LOCKED"
+	var entries := OrderRules.unmet_as("OFFER_LOCKED", pack, base, terms.requires, now_ms)
 	if terms.vip_level > vip_level and terms.was_locked:
 		entries.append(FourXMissing.new("OFFER_LOCKED", "", terms.vip_level))
 	return entries

@@ -4,6 +4,7 @@ extends RefCounted
 
 const Answer := preload("../connection/answer.gd")
 const FakeAlliances := preload("fake_alliances.gd")
+const FakeChat := preload("fake_chat.gd")
 const FakeEvents := preload("fake_events.gd")
 const FakeNodes := preload("fake_nodes.gd")
 const FakePlayer := preload("fake_player.gd")
@@ -26,6 +27,7 @@ var _sessions: FakeSessions
 var _alliances: FakeAlliances
 var _profiles: FakeProfiles
 var _nodes: FakeNodes
+var _chat: FakeChat
 
 
 func _init(
@@ -35,7 +37,8 @@ func _init(
 	sessions: FakeSessions,
 	alliances: FakeAlliances,
 	profiles: FakeProfiles,
-	nodes: FakeNodes
+	nodes: FakeNodes,
+	chat: FakeChat
 ) -> void:
 	_pack = pack
 	_events = events
@@ -44,6 +47,7 @@ func _init(
 	_alliances = alliances
 	_profiles = profiles
 	_nodes = nodes
+	_chat = chat
 	last_player = FakePlayer.new(pack, events)
 
 
@@ -80,6 +84,7 @@ func delete_due(now_ms: int) -> void:
 				_alliances.leave(player.base.id, now_ms)
 			_alliances.take_back(player.base.id)
 			_profiles.reset(player.base.id)
+			_chat.rename_author(player.base.id)
 		_sessions.forget(player)
 		_players.erase(guest_secret)
 		if player == last_player:

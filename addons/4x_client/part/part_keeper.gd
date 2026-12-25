@@ -199,6 +199,15 @@ func give_order(
 	return answer
 
 
+## Gives an order that changes nothing but what its answer says, a POST to `path` under the base. So
+## nothing is read again, and it gives the server's answer at once.
+func send(path: String, body: Variant) -> Answer:
+	if not _base:
+		return Answer.refusal(FourXResult.NOT_SIGNED_IN)
+
+	return await _courier.deliver(Request.action("/bases/%s/%s" % [_base.state.id, path], body))
+
+
 ## Finds out what is true after an order that may have run without an answer. The read of the base
 ## also shows whether the server still lets the player in.
 func catch_up() -> void:

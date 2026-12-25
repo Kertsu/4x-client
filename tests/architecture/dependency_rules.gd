@@ -40,6 +40,17 @@ const FOLDERS := {
 	"profile": ["shared", "time", "pack", "connection", "base", "part", "order", "rename", "vip"],
 	"alliance":
 	["shared", "time", "pack", "connection", "live", "base", "part", "order", "rename", "profile"],
+	"chat":
+	[
+		"shared",
+		"pack",
+		"connection",
+		"base",
+		"part",
+		"order",
+		"rename",
+		"vip",
+	],
 	"drop": ["shared", "connection", "pack", "part"],
 	"account": ["shared", "connection", "part"],
 	"session": ["shared", "connection"],
@@ -61,6 +72,7 @@ const FOLDERS := {
 		"role",
 		"rename",
 		"alliance",
+		"chat",
 	],
 	CLIENT:
 	[
@@ -91,6 +103,7 @@ const FOLDERS := {
 		"rename",
 		"profile",
 		"alliance",
+		"chat",
 		"vip",
 		"drop",
 		"account",

@@ -3,6 +3,7 @@ extends RefCounted
 
 const Answer := preload("../connection/answer.gd")
 const FakeAllianceViews := preload("fake_alliance_views.gd")
+const FakeChat := preload("fake_chat.gd")
 const FakeDrops := preload("fake_drops.gd")
 const FakeEvents := preload("fake_events.gd")
 const FakeMapView := preload("fake_map_view.gd")
@@ -27,6 +28,7 @@ var _events: FakeEvents
 var _prizes: FakePrizes
 var _store: FakeStore
 var _drops: FakeDrops
+var _chat: FakeChat
 
 
 func _init(
@@ -37,7 +39,8 @@ func _init(
 	events: FakeEvents,
 	prizes: FakePrizes,
 	store: FakeStore,
-	drops: FakeDrops
+	drops: FakeDrops,
+	chat: FakeChat
 ) -> void:
 	_pack = pack
 	_profiles = profiles
@@ -47,6 +50,7 @@ func _init(
 	_prizes = prizes
 	_store = store
 	_drops = drops
+	_chat = chat
 
 
 ## What every player gets the same answer about. Null when the request is for something else.
@@ -72,6 +76,9 @@ func show_part(player: FakePlayer, steps: PackedStringArray, now_ms: int) -> Ans
 	var about_alliance := _alliance_views.answer(base.id, where, now_ms)
 	if about_alliance:
 		return about_alliance
+	var about_chat := _chat.answer(base.id, where)
+	if about_chat:
+		return about_chat
 
 	var part: Dictionary
 	match where:
