@@ -39,6 +39,8 @@ var marches_out: int
 var march_size: int
 ## The most wounded units that the hospital holds. 0 without one.
 var hospital_capacity: int
+## How many prizes the player could claim at the moment of the answer.
+var unclaimed_prizes: int
 
 var _amounts: Dictionary[String, float] = {}
 ## `INF` for a resource without a limit.
@@ -96,6 +98,7 @@ static func of(view: JsonRecord) -> BaseState:
 	state._units = view.whole_numbers("units")
 	state._wounded = view.whole_numbers("wounded")
 	state.hospital_capacity = view.whole_number("hospitalCapacity")
+	state.unclaimed_prizes = view.whole_number("unclaimedPrizes", 0)
 	state._items = view.whole_numbers("items")
 	state._research = view.whole_numbers("research", {})
 
@@ -268,6 +271,19 @@ func amount_at(resource_id: String, now_ms: int) -> float:
 		return maxf(amount, minf(amount + change, storage_of(resource_id)))
 
 	return maxf(0.0, amount + change)
+
+
+## How much of a resource the base could get at `now_ms` and lose nothing. That first pays what the
+## base owes and then fills the store. What comes in by itself does the same, so it takes away from
+## both.
+func room_for(resource_id: String, now_ms: int) -> float:
+	var amount: float = _amounts.get(resource_id, 0.0)
+	var change := rate_of(resource_id) * (now_ms - as_of_ms) / MS_PER_HOUR
+	var kept := maxf(0.0, amount + minf(0.0, change))
+	var room := maxf(0.0, storage_of(resource_id) - kept)
+	var owed: float = _debt.get(resource_id, 0.0)
+
+	return maxf(0.0, owed + room - maxf(0.0, change))
 
 
 ## Whether the answer lists it. It leaves out a resource that is new in the pack until the base gets

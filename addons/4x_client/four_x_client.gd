@@ -23,8 +23,8 @@ extends Node
 ##
 ## What isn't about the base itself has a [FourXPart] of its own, such as
 ## [member daily_reward], [member quests], [member map], [member store], [member marches],
-## [member formations], [member events], [member reports], [member profile], [member alliance],
-## [member vip], [member drops] and [member account].
+## [member formations], [member events], [member prizes], [member reports], [member profile],
+## [member alliance], [member vip], [member drops] and [member account].
 
 ## There is news about the base: from an order, a job that ended, a march that moved, or a read. Ask
 ## again for what the screen shows.
@@ -147,6 +147,8 @@ var marches: FourXMarches
 var formations: FourXFormations
 ## The timed events: those that come, those that run, and those that are over but still pay.
 var events: FourXEvents
+## What the player has won and not collected yet, such as for a place in the ranking of an event.
+var prizes: FourXPrizes
 ## The inbox: what happened to the base, also while the player was away.
 var reports: FourXReports
 ## How other players see this one: a name, a picture, a frame and a motto.
@@ -172,6 +174,7 @@ var _sessions: SessionStore
 ## Everything here has its time and its alarms from this one, so that they end with the client.
 var _clock: StoppableClock
 var _courier: Courier
+var _entry: SignIn
 ## What the player has unlocked, for the profile and for the items that unlock something.
 var _wardrobe: Wardrobe
 ## The player's VIP level, for the parts whose rules ask for it.
@@ -215,6 +218,7 @@ func _init(
 	_courier.update_required.connect(_on_update_required)
 	_courier.app = FourXApp.of_this_game()
 	_connection.doorbell_rang.connect(_bring_up_to_date)
+	_entry = SignIn.new(_courier, _sessions, connection.address())
 	_pack_keeper = PackKeeper.new(_courier, _clock, pack, connection.address())
 	_pack = _pack_keeper.pack
 	_pack_follower = PackFollower.new(_pack_keeper, _clock)
@@ -247,6 +251,7 @@ func _init(
 	var rankings := EventRankings.new(_new_part_keeper(), _clock)
 	events = FourXEvents.new(events_keeper, _pack, _event_standing, rankings)
 	profile_keeper.ordered.connect(rankings.outdate_own_profile)
+	prizes = FourXPrizes.new(_new_part_keeper())
 	reports = FourXReports.new(_new_part_keeper(), _next_payment_ms)
 	var alliance_keeper := _new_part_keeper()
 	alliance = FourXAlliances.new(alliance_keeper, _pack, _clock, map_keeper.outdate)
@@ -320,8 +325,11 @@ func sign_in() -> FourXResult:
 
 ## Forgets the player on this phone. The base stays on the server, but a guest has no way back to
 ## it. Orders that are still on their way end with [constant FourXResult.NO_ANSWER].
+##
+## If another client has signed another player in since this one was made or last tried to sign in,
+## that player stays on the phone, and [method sign_in] leads to them.
 func sign_out() -> void:
-	_sessions.forget_session(_connection.address())
+	_entry.forget_player()
 	_leave_base(Answer.none())
 
 
@@ -774,8 +782,7 @@ func _enter_base() -> FourXResult:
 
 	# Made first, so that it notices when the phone sleeps while the base is on its way.
 	var keeper := BaseKeeper.new(_courier, _clock, _next_payment_ms, _pack.perk_group_of)
-	var entry := SignIn.new(_courier, _sessions, _connection.address())
-	var result := await entry.run()
+	var result := await _entry.run()
 	if not result.ok:
 		return result
 	# The base waits for this, so that it is read with the right pack.
@@ -783,13 +790,13 @@ func _enter_base() -> FourXResult:
 	if not result.ok:
 		return result
 
-	var problem := keeper.begin(entry.base)
+	var problem := keeper.begin(_entry.base)
 	if problem:
 		return FourXResult.refusal(FourXResult.ANSWER_UNREADABLE, problem)
 
 	_keeper = keeper
 	keeper.changes_pack = _change_pack
-	_pack_follower.start(entry.base.pack_hash)
+	_pack_follower.start(_entry.base.pack_hash)
 	keeper.pack_changed.connect(pack_changed.emit)
 	keeper.changed.connect(base_changed.emit)
 	keeper.job_finished.connect(_tell_finished)

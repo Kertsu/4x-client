@@ -62,7 +62,8 @@ func test_leaves_out_what_is_for_servers_only() -> void:
 		"shops.json": [],
 		"drops/eggs.json": [],
 		"readme.json": {},
-		"chat.json": {}
+		"chat.json": {},
+		"notifications.json": {}
 	}
 	server.update_pack(ChangedPack.new(PACK_FOLDER, changes))
 	await client.sign_in()
@@ -72,7 +73,8 @@ func test_leaves_out_what_is_for_servers_only() -> void:
 		"events.json", "shops.json", "drops/eggs.json", "drops.json", "readme.json"
 	]:
 		assert_does_not_have(files, path)
-	assert_has(files, "chat.json", "also what the client doesn't read")
+	for path: String in ["chat.json", "notifications.json"]:
+		assert_has(files, path, "also what the client doesn't read")
 	var shown := await _get_answer("/content/files/%s" % files["pack.json"])
 	assert_eq(shown.body, {"id": "a", "version": "2", "minClientVersion": {"ios": "1.4"}})
 

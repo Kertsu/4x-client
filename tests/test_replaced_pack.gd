@@ -136,6 +136,7 @@ func _ask_everything(player: FourXClient) -> void:
 	player.daily_reward.is_waiting()
 	player.quests.all()
 	player.events.all()
+	player.prizes.all()
 	player.profile.name()
 	player.profile.missing_for_rename("Rex")
 	player.alliance.missing_for_founding("The Hall", "HALL")

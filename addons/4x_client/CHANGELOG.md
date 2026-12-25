@@ -4,7 +4,7 @@ The top entry is the version in this folder.
 
 ## 0.1.0
 
-The first version. Played through against 4x-engine at commit `3e162cd`.
+The first version. Played through against 4x-engine at commit `ec6c305`.
 
 - Sign in as a guest, continue the same base after a restart, and hear when the player continues on another phone. The secret that signs the player in is stored as plain text, so this version is for development only.
 - Play by the server's content pack with `FourXServerPack`, also when it is newer than the game's: `sign_in()` reads what has changed and keeps it on the phone. `FourXPackFolder` takes the game's own as it is. On the fake server, `update_pack()` puts a newer one there.
@@ -33,6 +33,7 @@ The first version. Played through against 4x-engine at commit `3e162cd`.
 - Ask for the timed events with `client.events`: which ones come, run or are over and still pay, for how long, the player's points, what they have to reach first, and the tiers with their rewards.
 - Ask for the ranking of an event with `client.events.ranking()`: who has the most points, with their names, pictures and tags, the player's own place wherever it is, more places when the player wants them, and whether it is final. It can be asked for some weeks after the event. On the fake server, give others points with `set_event_points()`.
 - Claim the rewards of an event, while it runs and for a while after it, and ask how many wait and for how long. What nobody claimed, the server pays by itself, and the base has it soon after, when the game has asked for the events since signing in.
+- Collect what a place in the ranking of an event has won, with `client.prizes`: ask how many prizes wait, what they hold, until when, and what of it the stores have no room for right now, and claim them one by one. On the fake server, a final ranking gives them, and so does `add_prize()`.
 - Ask for the player's name, picture, frame and motto with `client.profile`, what of it is unlocked and what a new name still needs, and change them. Items unlock more pictures and frames.
 - Ask for the player's alliance and its members with `client.alliance`, who on the map is an ally, and what founding one still needs. Found one and leave it.
 - Join an alliance: look one up by its id, ask to join, see whether the request still waits, and take it back. See who asks to join the player's, by name and picture, and let them in or turn them away.
@@ -44,7 +45,7 @@ The first version. Played through against 4x-engine at commit `3e162cd`.
 - See nothing any more of what the content pack has `retired`, unless the base has some of it: `building_ids()` and the other lists leave it out, and `missing_for_upgrade()` and the like say `RETIRED`. What a player has of it goes on. Where one of several levels is enough, `any_of` names only those that can still be reached.
 - See a quest with an `availableFrom` as soon as that moment has come, and one that was retired for as long as it has a step to claim.
 - Write to everybody in the alliance, when the player's rank allows it, and read what others wrote, with who and when. Ask first whether the text is fine and when the alliance can write again.
-- Ask for the reports of what happened to the base, also while the player was away, with `client.reports`: how a march went and what it really brought, purchases, daily rewards and what the server paid by itself.
+- Ask for the reports of what happened to the base, also while the player was away, with `client.reports`: how a march went and what it really brought, purchases, daily rewards, what the server paid by itself and who joined the alliance.
 - Ask how many of these reports are new, hear once of each that arrives, and mark one or all of them as read.
 - Ask for the player's account with `client.account`: its id for the support, and how long it is until it is deleted. Delete it, and take that back until the day has come. After that, signing in gives `ACCOUNT_DELETED` until the game starts over.
 - Listen for finished jobs, perks that ended, a changed base, and the connection going away and coming back.

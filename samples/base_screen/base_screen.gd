@@ -13,6 +13,7 @@ const HealingRow := preload("healing_row.gd")
 const Inbox := preload("inbox.gd")
 const ItemRow := preload("item_row.gd")
 const OrderRow := preload("order_row.gd")
+const PrizeList := preload("prize_list.gd")
 const QuestList := preload("quest_list.gd")
 const ResearchRow := preload("research_row.gd")
 const RoleRow := preload("role_row.gd")
@@ -38,6 +39,7 @@ var _quest_list: QuestList
 var _store_list: StoreList
 var _event_rewards: EventRewards
 var _event_ranking: EventRanking
+var _prize_list: PrizeList
 var _inbox: Inbox
 var _account_row: AccountRow
 var _news: PackedStringArray = []
@@ -61,6 +63,7 @@ var _is_account_gone := false
 @onready var _events: Label = %Events
 @onready var _event_claims: Container = %EventClaims
 @onready var _event_places: Container = %EventPlaces
+@onready var _prizes: Container = %Prizes
 @onready var _jobs: Label = %Jobs
 @onready var _items: Container = %Items
 @onready var _buildings: Container = %Buildings
@@ -109,6 +112,7 @@ func _play_on(connection: FourXConnection, pack: FourXServerPack, is_old: bool) 
 	_client.quests.changed.connect(_redraw)
 	_client.store.changed.connect(_redraw)
 	_client.events.changed.connect(_redraw)
+	_client.prizes.changed.connect(_redraw)
 	_client.reports.changed.connect(_redraw)
 	_client.reports.arrived.connect(_on_report_arrived)
 	_client.drops.changed.connect(_redraw)
@@ -274,6 +278,9 @@ func _add_rows() -> void:
 	_event_ranking = EventRanking.new(_client)
 	_event_ranking.told.connect(_tell)
 	_event_places.add_child(_event_ranking)
+	_prize_list = PrizeList.new(_client)
+	_prize_list.told.connect(_tell)
+	_prizes.add_child(_prize_list)
 
 	_inbox = Inbox.new(_client)
 	_inbox.told.connect(_tell)
@@ -328,6 +335,7 @@ func _clear_rows() -> void:
 		_store_list.queue_free()
 		_event_rewards.queue_free()
 		_event_ranking.queue_free()
+		_prize_list.queue_free()
 		_inbox.queue_free()
 	if _account_row:
 		_account_row.queue_free()
@@ -339,6 +347,7 @@ func _clear_rows() -> void:
 	_store_list = null
 	_event_rewards = null
 	_event_ranking = null
+	_prize_list = null
 	_inbox = null
 	_account_row = null
 
@@ -363,6 +372,7 @@ func _redraw() -> void:
 		_store_list.redraw()
 		_event_rewards.redraw()
 		_event_ranking.redraw()
+		_prize_list.redraw()
 		_inbox.redraw()
 		_account_row.redraw()
 	for row: OrderRow in _rows:

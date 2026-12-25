@@ -1,0 +1,4 @@
+[
+    { "id": "hall", "levels": [{ "buildSeconds": 10, "cost": { "food": 60 } }, { "buildSeconds": 10 }] },
+    { "id": "farm", "levels": [{ "buildSeconds": 10, "productionPerHour": { "food": 1800 } }] }
+]

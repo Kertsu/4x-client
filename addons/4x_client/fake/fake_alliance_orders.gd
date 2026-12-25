@@ -22,6 +22,9 @@ const TOO_MANY_REQUESTS := 429
 
 ## What the engine calls it, for quests and events and in the inbox.
 const TAG_CHANGED := "alliance.tagChanged"
+const MEMBER_JOINED := "alliance.memberJoined"
+## How the engine says that somebody was let in after asking. It has other ways, and here is none.
+const BY_REQUEST := "request"
 ## What stands in `_orders` for the id of a request for help.
 const ANY_ID := "*"
 ## Where that id is in the path.
@@ -66,6 +69,7 @@ func _init(
 	_alliances = alliances
 	_build_help = build_help
 	_players = players
+	alliances.joined.connect(_tell_of_newcomer)
 
 
 ## Whether `request` is one of these orders. `steps` is its path under the base.
@@ -232,10 +236,23 @@ func _tell_of_tag(alliance: FakeAlliance, old_tag: String, by: FakeBase, now_ms:
 	}
 	if old_tag:
 		payload["oldTag"] = old_tag
+	_tell_members(alliance, TAG_CHANGED, now_ms, payload, "allianceId")
+
+
+## Every member who plays gets a report, the new one too.
+func _tell_of_newcomer(alliance: FakeAlliance, base_id: String, now_ms: int) -> void:
+	var payload := {"allianceId": alliance.id, "baseId": base_id, "joinedBy": BY_REQUEST}
+	_tell_members(alliance, MEMBER_JOINED, now_ms, payload, "baseId")
+
+
+## The report takes the place of the one before with the same under `key`, see `fake_reports.gd`.
+func _tell_members(
+	alliance: FakeAlliance, kind: String, now_ms: int, payload: Dictionary, key: String
+) -> void:
 	var report_id := Uuid.random()
 	for member: FakePlayer in _players.values():
 		if member.base.id in alliance.joined_ms:
-			member.base.reports.file(report_id, TAG_CHANGED, now_ms, payload)
+			member.base.reports.replace(report_id, kind, now_ms, payload, key)
 
 
 func _kick(player: FakePlayer, request: Request, now_ms: int) -> String:

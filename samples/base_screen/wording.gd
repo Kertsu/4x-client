@@ -296,6 +296,17 @@ static func place(entry: FourXRankingEntry) -> String:
 	return "%d. %s%s: %d points" % [entry.rank, player, you, entry.points]
 
 
+## What a prize is for, and what the player should know before they claim it.
+static func prize(content: FourXPrize, time_left: float) -> String:
+	var parts: PackedStringArray = ["%s: %s" % [_reason_of(content), reward(content.reward)]]
+	for resource_id: String in content.overflow:
+		parts.append("no room for %d %s" % [content.overflow[resource_id], resource_id])
+	if not is_inf(time_left):
+		parts.append("%s left" % time(time_left))
+
+	return ", ".join(parts)
+
+
 ## The payload has what a report is about, by the engine's names. The date is in UTC.
 static func report(content: FourXReport) -> String:
 	var date := Time.get_datetime_string_from_unix_time(content.happened_ms / 1000, true)
@@ -394,6 +405,20 @@ static func time(seconds: float) -> String:
 		"%d:%02d:%02d"
 		% [minutes / MINUTES_PER_HOUR, minutes % MINUTES_PER_HOUR, whole % SECONDS_PER_MINUTE]
 	)
+
+
+static func _reason_of(content: FourXPrize) -> String:
+	if content.kind != FourXPrize.EVENT_PLACE:
+		# The server is newer than this screen.
+		return content.kind
+
+	var event_id: String = content.details.get("templateId", "an event")
+	var places: PackedStringArray = []
+	if content.details.get("rank") != null:
+		places.append("Place %d" % content.details.rank)
+	if content.details.get("allianceRank") != null:
+		places.append("Place %d of your alliance" % content.details.allianceRank)
+	return "%s in %s" % [" and ".join(places), event_id]
 
 
 ## Amounts of resources, and what of each the stores have no room for.
